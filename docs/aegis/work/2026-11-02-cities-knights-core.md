@@ -9,8 +9,8 @@ which stacks on PR #57). Progress-card effects are P3.
 
 | Id | Edition | Publication | File | SHA-256 | Pages used |
 |---|---|---|---|---|---|
-| CK25 | CATAN – Cities & Knights, 2025 (`v6.250401`, PDF created 2025-03-10) | CN3087 | `CN3087 CATAN–Cities&Knights_ Rulebook.pdf` (16 pp.) | `dac9f01afe9006e3b517aa257363c844eb2a9ff4b6578d3127f5d8d861c9a540` | 2 (objective), 3 (components, improvement board, player aid), 4–5 (setup), 6 (roll dice phase, event die, progress draws), 7 (production chart, 7, trade), 8 (walls, metropolises, improvements, level-3 abilities), 9–10 (knights, knight actions, progress-card rules, winning), 11 (barbarian attack), 12 (Seafarers combination — read for P4 only), 13–16 (progress-card list) |
-| CK56-25 | CATAN – Cities & Knights 5–6, 2025 (`v6.250401`) | CN3088 | `CN3088 CATAN–Cities & Knights 5-6_ Rulebook.pdf` (4 pp.) | `eab1b29e2804f54d5fe79fb1a95e7d3199d37fb73483e4807a247a931be536c9` | 2 (components, introduction), 3 (setup changes, paired turn), 4 (turn summary chart) |
+| CK25 | Cities & Knights, 2025 (`v6.250401`, PDF created 2025-03-10) | CN3087 | 16 pp. | `dac9f01afe9006e3b517aa257363c844eb2a9ff4b6578d3127f5d8d861c9a540` | 2 (objective), 3 (components, improvement board, player aid), 4–5 (setup), 6 (roll dice phase, event die, progress draws), 7 (production chart, 7, trade), 8 (walls, metropolises, improvements, level-3 abilities), 9–10 (knights, knight actions, progress-card rules, winning), 11 (barbarian attack), 12 (Seafarers combination — read for P4 only), 13–16 (progress-card list) |
+| CK56-25 | Cities & Knights 5–6, 2025 (`v6.250401`) | CN3088 | 4 pp. | `eab1b29e2804f54d5fe79fb1a95e7d3199d37fb73483e4807a247a931be536c9` | 2 (components, introduction), 3 (setup changes, paired turn), 4 (turn summary chart) |
 | CK-FAQ | catan.com/faq/cities-knights (HTML, older-edition card names) | — | `faq.html` | `47f50c967d000a5de642bd95ebfe1b6383e8dbfa7988683eb272a6a60a1d3122` | used only where compatible with CK25 (see below) |
 
 Downloads went to a fresh directory outside the repository; pages were read
@@ -36,7 +36,7 @@ board, barbarian track). No code from the downloads was executed.
 | Ship face: barbarian ship one space closer; on the last space the barbarians attack. The first attack moves the robber to the desert, activating it | CK25 p. 6 |
 | City-gate face: each player whose cube range on that track contains the red die draws the top card of that deck, in turn order from the current player | CK25 p. 6 |
 | VP progress cards are placed face up at once, even off-turn; then a player not on turn discards down to 4 progress cards, the player on turn has until the end of the Action phase; discards go face down under their deck | CK25 pp. 6, 10 |
-| 5–6: board as in CATAN 5–6 with the C&K barbarian frame; 18 extra commodity cards; paired players as in CATAN 5–6 (P1 roll + production + action, P2 action phase without trading with other players); either player wins at 13 during their part | CK56-25 pp. 2–3 |
+| 5–6: board as in Katan 5–6 with the C&K barbarian frame; 18 extra commodity cards; paired players as in Katan 5–6 (P1 roll + production + action, P2 action phase without trading with other players); either player wins at 13 during their part | CK56-25 pp. 2–3 |
 
 ### Production, 7, trade (CK25 p. 7)
 

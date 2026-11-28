@@ -10,8 +10,8 @@ are separate and the two expansions are never combined.
 
 | Id | Edition | Publication | File | SHA-256 | Pages used |
 |---|---|---|---|---|---|
-| EP25 | CATAN – Explorers & Pirates, 2025 rulebook (`v6.251001`, PDF created 2025-03-11) | CN3085 | [`CN3085 CATAN – E&P Rulebook.pdf`](https://www.catan.com/sites/default/files/2025-04/CN3085%20CATAN%20%E2%80%93%20E%26P%20Rulebook.pdf) (16 pp.) | `3b337981de81a45d1052e0459909c693156f47152b46761438659653bc308dba` | 2–5 (components), 6–7 (full-game map and setup), 8–12 (turn, production, 7, trade, build, movement, tribute, chase, load, explore, settler), 13–15 (missions: pirate lairs, fish, spices; victory) |
-| EP25-M | CATAN – Explorers & Pirates, 2025 Mission Guide (`v6.251001`) | CN3085 | [`CN3085 CATAN – E&P Missions.pdf`](https://www.catan.com/sites/default/files/2025-04/CN3085%20CATAN%20%E2%80%93%20E%26P%20Missions.pdf) (20 pp.) | `6414208f21fd75b5f43b1b23b32959a343e09174b71163aa416e38e52a52f746` | 2 (scenario list, CATAN components kept/returned), 3 (common setup, turn overview), 4–7 Land Ho!, 8–13 Pirate Lairs, 14–15 Fish for Catan, 16–18 Spices for Catan |
+| EP25 | Explorers & Pirates, 2025 rulebook (`v6.251001`, PDF created 2025-03-11) | CN3085 | [rulebook](https://www.catan.com/sites/default/files/2025-04/CN3085%20CATAN%20%E2%80%93%20E%26P%20Rulebook.pdf) (16 pp.) | `3b337981de81a45d1052e0459909c693156f47152b46761438659653bc308dba` | 2–5 (components), 6–7 (full-game map and setup), 8–12 (turn, production, 7, trade, build, movement, tribute, chase, load, explore, settler), 13–15 (missions: pirate lairs, fish, spices; victory) |
+| EP25-M | Explorers & Pirates, 2025 Mission Guide (`v6.251001`) | CN3085 | [mission guide](https://www.catan.com/sites/default/files/2025-04/CN3085%20CATAN%20%E2%80%93%20E%26P%20Missions.pdf) (20 pp.) | `6414208f21fd75b5f43b1b23b32959a343e09174b71163aa416e38e52a52f746` | 2 (scenario list, Katan components kept/returned), 3 (common setup, turn overview), 4–7 Land Ho!, 8–13 Pirate Lairs, 14–15 Fish for Katan, 16–18 Spices for Katan |
 
 Both files were downloaded twice into fresh directories outside the
 repository (hashes identical), rendered with PyMuPDF 1.24.14 and read as
@@ -38,11 +38,11 @@ or more VP at any point during their own turn wins immediately.
 
 ## Components (EP25 pp. 2–5; EP25-M p. 2)
 
-- From CATAN: 14 terrain hexes (2 hills, 4 forests, 3 pastures, 2 fields,
+- From Katan: 14 terrain hexes (2 hills, 4 forests, 3 pastures, 2 fields,
   3 mountains), number discs 3, 3, 4, 4, 5, 6, 6, 8, 8, 9, 10, 10, 11, 11, 12,
   95 resource cards (19 each), 15 roads and 5 settlements per colour. The
   development cards, bonus VP tiles (Longest Road, Largest Army), cities,
-  robber, desert and the 2, one 5 and one 9 disc are returned. The CATAN frame
+  robber, desert and the 2, one 5 and one 9 disc are returned. The Katan frame
   is turned over: no ports.
 - Per colour: 4 harbour settlements, 3 ships, 2 settlers, 9 crews, 1 pirate
   ship, mission markers.
@@ -136,7 +136,7 @@ Starting-island terrain:
   `(0,-2)` pasture, `(-2,-1)` hills, `(-1,-1)` mountains, `(-3,0)` pasture,
   `(-2,0)` mountains, `(-1,0)` forest, `(-3,1)` fields, `(-2,1)` pasture,
   `(-3,2)` forest, `(-2,2)` mountains, `(-3,3)` hills, `(-2,3)` forest.
-- **Fish, Spices, full game**: the 14 CATAN terrain hexes shuffled onto the
+- **Fish, Spices, full game**: the 14 Katan terrain hexes shuffled onto the
   cream cells (the `(-3,0)` pasture stays); discs fixed as above.
 
 Land Ho! fixed pieces (EP25-M p. 4; corner `k` of a hex is at angle

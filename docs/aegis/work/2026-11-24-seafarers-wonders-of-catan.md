@@ -11,7 +11,7 @@ shared map, rule version `sf-2025.3`), enabled by this slice.
 
 | Id | Edition | Publication | File | SHA-256 | Pages used |
 |---|---|---|---|---|---|
-| SF25 | CATAN – Seafarers, 2025 (`v6.250401`) | CN3083 | `CN3083 CATAN–Seafarers Rulebook 2025 secured reduced.pdf` (20 pp.) | `a499abe2b613afd618dd3c806790400c7e84adebcc9b9ab19a24fb80dd04b099` (same file as `2026-11-01-seafarers.md`) | 1 (Components: the five Wonders of Catan tiles), 2–3 (rules), 18–19 (The Wonders of Catan: setup, additional rules, winning, component table; the map is a two-page spread) |
+| SF25 | Seafarers, 2025 (`v6.250401`) | CN3083 | 20 pp. | `a499abe2b613afd618dd3c806790400c7e84adebcc9b9ab19a24fb80dd04b099` (same file as `2026-11-01-seafarers.md`) | 1 (Components: the five Wonders of Katan tiles), 2–3 (rules), 18–19 (The Wonders of Katan: setup, additional rules, winning, component table; the map is a two-page spread) |
 
 Rendered pages (outside the repository, read as images): `p18.png`
 `969332e26c35e2cbf00d1131440c613d8727d3420a1cc8cb1b2009d111f092a0`, `p19.png`
@@ -138,7 +138,7 @@ The eleven markers (hexes that meet at the vertex, as transcribed):
 
 ## The five wonder tiles (OQ-1 resolved)
 
-SF25 p. 1 (Components, "5 Wonders of Catan tiles") prints the five tiles; the
+SF25 p. 1 prints the five Wonders of Katan tiles under Components; the
 text layer gives the names and the requirement lines and the cost row is read
 from the 900 dpi crop (the icons: brick, lumber, wool, grain, ore). I looked at
 the crop again myself.

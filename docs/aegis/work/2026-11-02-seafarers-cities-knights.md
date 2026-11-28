@@ -13,10 +13,10 @@ and P3's [2026-11-02-cities-knights-progress.md](2026-11-02-cities-knights-progr
 |---|---|---|---|---|
 | COMB | "Rules for Cities and Knights with the Seafarer Expansion", catan.com product page <https://www.catan.com/seafarers> (section "Combination with the Cities & Knights Expansion"), fetched 2026-11-02 13:39 UTC | `seafarers.html` | `8ce6618fa5a8ec368a9b24c7d0c7253e26f85ee5b8d7d219a289aeb1403c05d2` | every clause below |
 | COMB mirror | the same section on <https://www.catan.com/cities-knights>, fetched 2026-11-02 13:39 UTC | `cities-knights.html` | `6be0d9f72ac20585baf708702d7dc7cec6f46f8c0d5e619cddd5ff24d548ecd3` | wording check; its last clause is cut off mid-word ("…have reache"), so the `/seafarers` page is the authority |
-| CK25 | CN3087, CATAN – Cities & Knights 2025 (`v6.250401`) | `CN3087.pdf` | `dac9f01afe9006e3b517aa257363c844eb2a9ff4b6578d3127f5d8d861c9a540` | p. 12 "Combining with CATAN – Seafarers Expansion" (its own combination rules), pp. 6–11 and 13–16 as in P2/P3 |
-| CK56-25 | CN3088, CATAN – Cities & Knights 5–6 2025 (`v6.250401`) | `CN3088.pdf` | `eab1b29e2804f54d5fe79fb1a95e7d3199d37fb73483e4807a247a931be536c9` | p. 3 (player 2 may not trade with other players), p. 4 chart (player 2: trade with the supply, build, knight actions, progress cards) |
-| SF25 | CN3083, CATAN – Seafarers 2025 (`v6.250401`) | `SF25-CN3083.pdf` | `a499abe2b613afd618dd3c806790400c7e84adebcc9b9ab19a24fb80dd04b099` | pp. 2–5 as in P1; no Cities & Knights note anywhere in the book |
-| SF56-25 | CN3084, CATAN – Seafarers 5–6 2025 (`v6.250401`) | `SF56-25-CN3084.pdf` | `746ac86ef5262c666ac204ede77bbd2886960590a9e82c2bcdbe2533e78bb0fe` | pp. 2–4 as in P1 (player 2 takes an Action phase without trading with other players); no Cities & Knights note |
+| CK25 | CN3087, Cities & Knights 2025 (`v6.250401`) | `CN3087.pdf` | `dac9f01afe9006e3b517aa257363c844eb2a9ff4b6578d3127f5d8d861c9a540` | p. 12, combining with the Seafarers Expansion (its own combination rules), pp. 6–11 and 13–16 as in P2/P3 |
+| CK56-25 | CN3088, Cities & Knights 5–6 2025 (`v6.250401`) | `CN3088.pdf` | `eab1b29e2804f54d5fe79fb1a95e7d3199d37fb73483e4807a247a931be536c9` | p. 3 (player 2 may not trade with other players), p. 4 chart (player 2: trade with the supply, build, knight actions, progress cards) |
+| SF25 | CN3083, Seafarers 2025 (`v6.250401`) | `SF25-CN3083.pdf` | `a499abe2b613afd618dd3c806790400c7e84adebcc9b9ab19a24fb80dd04b099` | pp. 2–5 as in P1; no Cities & Knights note anywhere in the book |
+| SF56-25 | CN3084, Seafarers 5–6 2025 (`v6.250401`) | `SF56-25-CN3084.pdf` | `746ac86ef5262c666ac204ede77bbd2886960590a9e82c2bcdbe2533e78bb0fe` | pp. 2–4 as in P1 (player 2 takes an Action phase without trading with other players); no Cities & Knights note |
 | CK-FAQ | catan.com/faq/cities-knights | `faq.html` | `47f50c967d000a5de642bd95ebfe1b6383e8dbfa7988683eb272a6a60a1d3122` | 63 (Bishop never moves the pirate), 64–66 (Diplomat and ships), 94 (open road = open ship rule) |
 | SF-FAQ | catan.com/faq/seafarers | `faq-seafarers.html` | `91d8ad897e2d94b0191f42320d368fe0a0817e13fbc9375b88ba956dcfc60d75` | 18 (a shipping route between two settlements — "or for Cities & Knights also knights" — is closed) |
 
@@ -49,10 +49,10 @@ roads are also possible for ships."
 | COMB-7 | "The number of victory points specified for each scenario should be increased by 2." |
 | COMB-8 | "For a city at a gold field, you only receive resources, not commodities." |
 | COMB-9 | "The merchant may not be placed on a gold field." |
-| COMB-10 | "The rule according to which the robber must not be moved until the barbarians have reached Catan for the first time also applies to the pirate (who is obviously not in the desert), provided that he is included in the scenario." |
+| COMB-10 | (paraphrased) The rule that the robber must not be moved until the barbarians have reached Katan for the first time also applies to the pirate, which does not start in the desert, if the scenario includes it. |
 | COMB-0 | "…certain actions applying to roads are also possible for ships." (the suitability paragraph above) |
 
-## CK25 p. 12 "Combining with CATAN – Seafarers Expansion" (paraphrased)
+## CK25 p. 12, combining with the Seafarers Expansion (paraphrased)
 
 | Id | Clause |
 |---|---|

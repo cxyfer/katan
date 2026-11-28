@@ -37,10 +37,10 @@
 
 | 項目 | 內容 |
 |---|---|
-| 名稱 | CATAN – Seafarers, CN3083, 2025（`v6.250401`），`CN3083 CATAN–Seafarers Rulebook 2025 secured reduced.pdf`，20 頁 |
+| 名稱 | Seafarers, CN3083, 2025（`v6.250401`），20 頁 |
 | sha256 | `a499abe2b613afd618dd3c806790400c7e84adebcc9b9ab19a24fb80dd04b099`，與 `docs/aegis/work/2026-11-01-seafarers.md` 與 `docs/FIDELITY.md` 記錄的是同一份 |
 | 本次用法 | 2026-11-22 以 PyMuPDF 1.24.14 抽出 pp. 6–20 全部文字，並把 pp. 10、18、19 渲染成圖核對；PDF 不進 repo |
-| 頁碼對照 | p. 6–7 Four Islands、p. 8–9 Fog Islands、p. 10–11 Through the Desert、p. 12–13 Forgotten Tribe、p. 14–15 Cloth for Catan、p. 16–17 Pirate Islands、p. 18–19 Wonders of Catan、p. 20 New World |
+| 頁碼對照 | p. 6–7 Four Islands、p. 8–9 Fog Islands、p. 10–11 Through the Desert、p. 12–13 Forgotten Tribe、p. 14–15 Cloth for Katan、p. 16–17 Pirate Islands、p. 18–19 Wonders of Katan、p. 20 New World |
 | 專案過去的用法 | 只用了 pp. 1–5（通用規則與 Heading for New Shores） |
 
 每個劇本的規則文字、配件表與目標分都以 SF25 為準。**版圖是圖不是文字**：地圖在 PDF 的向量圖上，轉錄時從 PDF 渲染（不要用壓縮後的截圖），PDF 本身不進 repo。
@@ -49,7 +49,7 @@
 
 | 項目 | 內容 |
 |---|---|
-| 名稱 | 《CATAN 擴充 卡坦：航海家》繁體中文說明書（栢龍玩具，© 2020；原作 © 1997, 2015 KOSMOS） |
+| 名稱 | 《航海家》擴充繁體中文說明書（栢龍玩具，© 2020；原作 © 1997, 2015 KOSMOS） |
 | 取得方式 | 使用者 2026-11-22 提供的 19 張頁面圖片（bilibili 專欄 `opus/826959171012263988`，上傳者「史终如伊」），第三方上傳，不是官方 2025 版次 |
 | 用途 | 交叉核對配件表與版圖；提供 zh-Hant 劇本與用語（劇本名、地形名、奇觀牌名）。與 SF25 衝突時**以 SF25 為準**（§2.3 列出已知差異） |
 | 頁面指紋 | 頁面 PNG 的 sha256 前 16 碼，p.1–p.19 依序：`889673c03e8f382b` `059ffb8800d39db3` `cef8d693b10e6820` `2900a36b5954d0f6` `e5e9ad75a37b3857` `ec19e9d6be8562d3` `b35151ad6c6f0cf9` `562494f7d978b878` `23529c70e7dd0ba8` `2bfebed25fd86412` `a7c688a03e2affed` `28bfc2b5d84f763f` `60c0fe8a0db3590f` `3b935f6333fc486a` `d219319064024978` `093aacd702103967` `714c45326023cdea` `5392c31bc0788be5` `d33ac86dcb071837` |

@@ -9,18 +9,18 @@ before its fixtures pass.
 
 | Source | Edition | Used for |
 |---|---|---|
-| B25 | CATAN – The Game, CN3081, 2025 | board inventory, setup, production, 7-handling, trade, cards, awards, victory |
-| B56-25 | CATAN – 5–6, CN3082, 2025 | 30-hex paired board, expanded supply/development deck, paired-player roles |
-| SF25 | CATAN – Seafarers, CN3083, 2025 (`v6.250401`), sha256 `a499abe2…b04b099` | ships, ship moves, pirate, gold, Longest Trade Route, Road Building/Knight changes (pp. 2–3); Heading for New Shores 3/4-player maps, tables, island bonus, 14 VP (pp. 4–5); The Four Islands 3/4-player maps, tables, home-island bonus, 13 VP (pp. 6–7); Through the Desert 3/4-player maps (35- and 42-hex frames), tables, main-island start, unexplored-region bonus, 14 VP (pp. 10–11); The Fog Islands 3/4-player maps, tables, fog exploration, 12 VP (pp. 8–9); The Forgotten Tribe shared 49-hex map, tables, gifts (VP tokens, development cards, ports), harbor placement, number-disc limits, 13 VP (pp. 12–13); New World random 42-hex map, component table, red-disc separation, port placement by the players, home-island bonus, 12 VP (p. 20) |
-| SF56-25 | CATAN – Seafarers 5–6, CN3084, 2025 (`v6.250401`), sha256 `746ac86e…bb0fe` | paired turns and Player 2 ship move (pp. 2–3); 5–6 New Shores layout, tables and setup (p. 4); extra 2:1 wool port (p. 1) |
+| B25 | The Game, CN3081, 2025 | board inventory, setup, production, 7-handling, trade, cards, awards, victory |
+| B56-25 | 5–6, CN3082, 2025 | 30-hex paired board, expanded supply/development deck, paired-player roles |
+| SF25 | Seafarers, CN3083, 2025 (`v6.250401`), sha256 `a499abe2…b04b099` | ships, ship moves, pirate, gold, Longest Trade Route, Road Building/Knight changes (pp. 2–3); Heading for New Shores 3/4-player maps, tables, island bonus, 14 VP (pp. 4–5); The Four Islands 3/4-player maps, tables, home-island bonus, 13 VP (pp. 6–7); Through the Desert 3/4-player maps (35- and 42-hex frames), tables, main-island start, unexplored-region bonus, 14 VP (pp. 10–11); The Fog Islands 3/4-player maps, tables, fog exploration, 12 VP (pp. 8–9); The Forgotten Tribe shared 49-hex map, tables, gifts (VP tokens, development cards, ports), harbor placement, number-disc limits, 13 VP (pp. 12–13); New World random 42-hex map, component table, red-disc separation, port placement by the players, home-island bonus, 12 VP (p. 20) |
+| SF56-25 | Seafarers 5–6, CN3084, 2025 (`v6.250401`), sha256 `746ac86e…bb0fe` | paired turns and Player 2 ship move (pp. 2–3); 5–6 New Shores layout, tables and setup (p. 4); extra 2:1 wool port (p. 1) |
 | SF-FAQ | catan.com/faq/seafarers, accessed 2026-11-01, sha256 `91d8ad89…60d75` | clarifications compatible with SF25 (frame inner edge, Road Building order, pirate/coastal theft, moving keeps Longest Trade Route) |
-| EP25 | CATAN – Explorers & Pirates, CN3085, 2025 rulebook (`v6.251001`), sha256 `3b337981…bc308dba` | turn phases, coins, harbour settlements, ships, cargo, movement, exploring, pirate ships, tribute, chase, lairs, fish, spices, victory (pp. 2–15) |
-| EP25-M | CATAN – Explorers & Pirates, CN3085, 2025 Mission Guide (`v6.251001`), sha256 `6414208f…52f746` | scenario list and targets, kept components, common setup, the four mission maps and their setups (pp. 2–18) |
-| CK25 | CATAN – Cities & Knights, CN3087, 2025 (`v6.250401`), sha256 `dac9f01a…c9a540` | event die, progress draws, production chart, commodities, walls, improvements, metropolises, knights, barbarian attack, 13 VP (pp. 2–11); progress decks (pp. 13–16) |
-| CK56-25 | CATAN – Cities & Knights 5–6, CN3088, 2025 (`v6.250401`), sha256 `eab1b29e…36c9` | 18 extra commodities, paired turns (pp. 2–3) |
+| EP25 | Explorers & Pirates, CN3085, 2025 rulebook (`v6.251001`), sha256 `3b337981…bc308dba` | turn phases, coins, harbour settlements, ships, cargo, movement, exploring, pirate ships, tribute, chase, lairs, fish, spices, victory (pp. 2–15) |
+| EP25-M | Explorers & Pirates, CN3085, 2025 Mission Guide (`v6.251001`), sha256 `6414208f…52f746` | scenario list and targets, kept components, common setup, the four mission maps and their setups (pp. 2–18) |
+| CK25 | Cities & Knights, CN3087, 2025 (`v6.250401`), sha256 `dac9f01a…c9a540` | event die, progress draws, production chart, commodities, walls, improvements, metropolises, knights, barbarian attack, 13 VP (pp. 2–11); progress decks (pp. 13–16) |
+| CK56-25 | Cities & Knights 5–6, CN3088, 2025 (`v6.250401`), sha256 `eab1b29e…36c9` | 18 extra commodities, paired turns (pp. 2–3) |
 | CK-FAQ | catan.com/faq/cities-knights, accessed 2026-11-02, sha256 `47f50c96…3122` | clarifications compatible with CK25 only (affected player picks the pillaged city, displaced-knight retreat, promotion limits, progress shortage) |
-| COMB | "Rules for Cities and Knights with the Seafarer Expansion", catan.com/seafarers (mirror on catan.com/cities-knights), accessed 2026-11-02, sha256 `8ce6618f…3c05d2`; with CK25 p. 12 "Combining with CATAN – Seafarers Expansion" | Heading for New Shores with Cities & Knights: 16 VP, knights on ships, pirate chase, pirate waits for the first attack, gold without commodities, no merchant on gold (clauses COMB-0…10 and CK12-0…6 quoted in [the P4 work record](aegis/work/2026-11-02-seafarers-cities-knights.md)) |
-| TB25 | CATAN – Traders & Barbarians, CN3089, 2025 (`v6.250701`) | variants and five scenarios on the base board, 3–4 players (see [Traders & Barbarians](#traders--barbarians-tb25)) |
+| COMB | "Rules for Cities and Knights with the Seafarer Expansion", catan.com/seafarers (mirror on catan.com/cities-knights), accessed 2026-11-02, sha256 `8ce6618f…3c05d2`; with CK25 p. 12 on combining with the Seafarers Expansion | Heading for New Shores with Cities & Knights: 16 VP, knights on ships, pirate chase, pirate waits for the first attack, gold without commodities, no merchant on gold (clauses COMB-0…10 and CK12-0…6 quoted in [the P4 work record](aegis/work/2026-11-02-seafarers-cities-knights.md)) |
+| TB25 | Traders & Barbarians, CN3089, 2025 (`v6.250701`) | variants and five scenarios on the base board, 3–4 players (see [Traders & Barbarians](#traders--barbarians-tb25)) |
 
 The rules are implemented from the specification's paraphrase and the
 publisher's rulebooks. No official artwork or card text is copied.
@@ -43,8 +43,8 @@ publisher's rulebooks. No official artwork or card text is copied.
 | `sf-new-world-2025` | 3, 4 | 12 | **enabled** (SF25 p. 20 random 42-hex map, variable setup, ports placed by the players, `sf-2025.3`; no bot seats) |
 | `ep-land-ho-2025` | 3, 4 | 8 | **enabled** (EP25-M Land Ho! printed start) |
 | `ep-pirate-lairs-2025` | 3, 4 | 12 | **enabled** (EP25-M Pirate Lairs printed start) |
-| `ep-fish-2025` | 3, 4 | 15 | **enabled** (EP25-M Fish for Catan map, variable setup) |
-| `ep-spices-2025` | 3, 4 | 15 | **enabled** (EP25-M Spices for Catan map, variable setup) |
+| `ep-fish-2025` | 3, 4 | 15 | **enabled** (EP25-M Fish for Katan map, variable setup) |
+| `ep-spices-2025` | 3, 4 | 15 | **enabled** (EP25-M Spices for Katan map, variable setup) |
 | `ep-full-2025` | 3, 4 | 17 | **enabled** (EP25 full map, variable setup) |
 | `ck-2025` | 3, 4 | 13 | **enabled** (core rules, the 23 playable progress cards and the merchant; easy and standard bot seats) |
 | `ck-paired-2025` | 5, 6 | 13 | **enabled** (as above, CK56-25 paired turns; easy and standard bot seats) |
@@ -114,7 +114,7 @@ six whole simulated base/paired games are pinned against the active
 | R-SF moves | one move per action window; not a ship built this turn; open end only; closed route between own buildings immovable, also when an opponent building interrupts it; branch ship movable; no move from/to the pirate's hex; target must satisfy placement after lifting; awards and victory judged on the final board only (SF25 p. 2, SF-FAQ 12–14) | `seafarers-ships.test.ts` moves block (8); `seafarers-clauses.test.ts`: no move before the roll, loop back to one building | covered; ship circles and loops are open fixtures (below) |
 | R-SF pirate | 7/Knight choose robber (land) or pirate (sea hex or frame); pirate must change place; theft only from players with a ship on the hex, never a coastal settlement owner (SF25 pp. 2–3, SF-FAQ 4/7) | `seafarers-rules.test.ts` pirate block (4); `seafarers-clauses.test.ts`: Knight sends the pirate to the frame, no theft from own ships or an empty hand | covered |
 | R-SF gold | settlement 1 / city 2 resources of choice, in turn order from the roller, supply shortage, robber blocks gold (SF25 p. 2, SF-FAQ 2) | `seafarers-rules.test.ts` gold block (4); `seafarers-clauses.test.ts`: a 7 gives no gold, supply empty at creation, queued frame on an empty supply, 5–6 turn order from the roller | covered; ordering is a deliberate interpretation |
-| R-EP layout | 50/57/57/64/71 cells per mission map, parrot/goose regions, number discs and targets per mission, printed starting-island terrain (Land Ho!, Pirate Lairs) or the 14 CATAN hexes, region inventories against the hex tables, 14 harbour marks for variable setup, printed start pieces per colour, 2 gold (EP25 pp. 3, 6–7; EP25-M pp. 4, 8, 14, 16) | `packages/rules/test/ep-layout.test.ts` (11) | covered |
+| R-EP layout | 50/57/57/64/71 cells per mission map, parrot/goose regions, number discs and targets per mission, printed starting-island terrain (Land Ho!, Pirate Lairs) or the 14 Katan hexes, region inventories against the hex tables, 14 harbour marks for variable setup, printed start pieces per colour, 2 gold (EP25 pp. 3, 6–7; EP25-M pp. 4, 8, 14, 16) | `packages/rules/test/ep-layout.test.ts` (11) | covered |
 | R-EP turn / trade | production 1 per building, 1 gold for a player who received nothing; a 7 in Land Ho! is discards only; 3:1, 3 → 1 gold, 2 gold → 1 resource twice; coins in player trades; no building or trading in the Movement phase (EP25 pp. 8–9, EP25-M pp. 3, 5) | `ep-rules.test.ts` R-EP-01…04; `ep-clauses.test.ts` R-EP-49, R-EP-50 | covered |
 | R-EP building | harbour settlement on an own coastal settlement (+1 VP, max 4); ship next to an own harbour, never on an unexplored hex's edge, replacing one when none is left; settlers and crews onto an empty slot, with a piece returned when every slot is full; no road or settlement touching an unexplored hex (EP25 pp. 9–10) | R-EP-05…07; `ep-clauses.test.ts` R-EP-25…28, R-EP-48, R-EP-51 | covered |
 | R-EP movement / exploring | 4 MP, 6 with 1 wool; two ships per edge, passing but not stopping on a full edge, and a full edge only when a legal stop is still reachable with the MP the ship has; a stranded ship with no way out ends its movement there (interpretation 15); exploring flips the hex from its region's remaining inventory, pays 1 resource or 2 gold and ends that ship's move; land draws its disc; a settler ship founds a settlement and returns; victory on the own turn (EP25 pp. 10–12, 15) | R-EP-08…13; R-EP-29…35, R-EP-46, R-EP-57; `ep-strand.test.ts` (#97, every profile) | covered; stranded-ship rule is interpretation 15 |
@@ -267,7 +267,7 @@ reviewer can challenge them rather than discover them by accident.
   The VP token count agrees: SF56-25 supplies 48 tokens = 4 small islands × 6
   players × 2, just as SF25's 18 (3 players) and 24 (4 players) are 3 small
   islands × 3 or 4 players × 2.
-- **5–6 main island.** Built with the engine's CATAN 5–6 variable procedure
+- **5–6 main island.** Built with the engine's Katan 5–6 variable procedure
   (shuffled terrain, shuffled number discs on the non-desert hexes, robber on
   the first desert), the same simplification as gap 3 for the base board; the
   B56-25 A–Z disc order is not modelled. Ports are shuffled over the 11
@@ -720,7 +720,7 @@ These are recorded rather than hidden. None of them is presented as verified.
 
 ## Traders & Barbarians (TB25)
 
-Source: CATAN – Traders & Barbarians Expansion, 2025 English rulebook,
+Source: Traders & Barbarians Expansion, 2025 English rulebook,
 CN3089, page footers `v6.250701`, 24 pages, 27,843,748 bytes, SHA-256
 `7c4938dc45480ed28fde1fccbeca450c815b36ee2f4ed57107650013313acaaf`,
 downloaded from catan.com (SPEC §15) on 2026-11-01. The transcription with
@@ -735,7 +735,7 @@ rows (`tb-event-cards*`, alone and with the other variants) are registered
 with `implemented: false, enabled: false` and
 `profile.unavailable.tbEventDeck`: TB25 lists the thirteen events' effects but
 not how many cards carry each event nor the number disc printed on each card,
-so the deck cannot be transcribed from the source. Catan for Two, 5–6 players
+so the deck cannot be transcribed from the source. Katan for Two, 5–6 players
 and every combination with Seafarers, Cities & Knights or between scenarios
 are out of scope (roadmap P5). Easy and standard bots play every enabled row
 (v0.4.4; hard plays only the base game); the event-card rows offer no bot
@@ -763,7 +763,7 @@ Deliberate interpretations (open to challenge, not house rules):
   robber's mover) and reads "only 2 VP" as at most 2; with no valid hex the
   robber may stay on a desert it already occupies.
 - **Fish and old-boot actions** are action-phase actions: TB25 grants a
-  pre-roll window only to Catan for Two's trade tokens. Declining the 7-token
+  pre-roll window only to Katan for Two's trade tokens. Declining the 7-token
   swap also uses that turn's swap (only one production happens per turn).
 - **Gold supply** is the 100 gold of the 40 coins; when it runs short a player
   receives what is left (TB25 is silent).

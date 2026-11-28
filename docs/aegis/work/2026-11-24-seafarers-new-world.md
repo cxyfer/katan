@@ -13,7 +13,7 @@ setup mode `variable`), enabled by this slice.
 
 | Id | Edition | Publication | File | SHA-256 | Pages used |
 |---|---|---|---|---|---|
-| SF25 | CATAN – Seafarers, 2025 (`v6.250401`) | CN3083 | `CN3083 CATAN–Seafarers Rulebook 2025 secured reduced.pdf` (20 pp.) | `a499abe2b613afd618dd3c806790400c7e84adebcc9b9ab19a24fb80dd04b099` (same file as `2026-11-01-seafarers.md`) | 2–3 (rules), 20 (New World: setup, additional rules, victory, further setup options, component table) |
+| SF25 | Seafarers, 2025 (`v6.250401`) | CN3083 | 20 pp. | `a499abe2b613afd618dd3c806790400c7e84adebcc9b9ab19a24fb80dd04b099` (same file as `2026-11-01-seafarers.md`) | 2–3 (rules), 20 (New World: setup, additional rules, victory, further setup options, component table) |
 
 The PDF is not in the repository. Page 20 was rendered to an image (`p20.png`,
 200 dpi, sha256 `c9ee7e8e57b6ff24f568fd140fbae74dc93e6fc56a4ce0cd755b78d13ba22c6b`)

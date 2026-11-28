@@ -33,7 +33,7 @@
 
 - **範圍外**
   - `tb-event-cards*`：`implemented:false`、`enabled:false`（`R/profiles.ts:354-363`，旗標來自 `:301` 的 `EVENT_DECK_CLOSED`）。這些 profile 必須維持 Bot 不可玩，並以測試鎖住（§3.3）。
-  - Catan for Two、5–6 人，以及和其他擴充或劇本的組合（`docs/FIDELITY.md:685-693`）。
+  - Katan for Two、5–6 人，以及和其他擴充或劇本的組合（`docs/FIDELITY.md:685-693`）。
   - Bot 主動提出含 gold 的報價（策略 §4.8）。
   - hard：`hardSupports` 只接受沒有 rules module 的 profile（`B/support.ts:25-27`），T&B 開放後自動只有 easy、standard，不必寫程式。server 測試要涵蓋拒絕 hard 的案例。
 - **限制**
