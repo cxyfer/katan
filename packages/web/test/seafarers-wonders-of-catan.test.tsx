@@ -296,12 +296,12 @@ describe('Wonders of Catan text', () => {
 
   it('the help panel explains setup, the 1-point bonus, claiming, building and both endings in both locales', () => {
     const english = helpFor('en');
-    expect(english.textContent).toContain('The Wonders of Catan');
+    expect(english.textContent).toContain('The Wonders of Katan');
     for (const id of ['setup', 'bonus', 'claim', 'build', 'win']) expect(english.querySelector(`[data-testid="help-wonders-${id}"]`)).not.toBeNull();
     expect(english.textContent).toContain('10 or more points');
     expect(english.textContent).not.toContain('2 VP');
     const chinese = helpFor('zh-Hant');
-    expect(chinese.textContent).toContain('卡坦奇觀特殊規則');
+    expect(chinese.textContent).toContain('喀坦奇觀特殊規則');
     expect(chinese.textContent).toContain('沒有海盜');
     cleanup();
   });
@@ -316,7 +316,7 @@ describe('Wonders of Catan text', () => {
     const complete = makeEvent(3, 'game.finished', { playerId: 'p1', playerIds: ['p1'], reason: 'victory', score: 4, cause: 'wonderComplete' });
     const lead = makeEvent(4, 'game.finished', { playerId: 'p2', playerIds: ['p2'], reason: 'victory', score: 10, cause: 'wonderLead' });
     const target = makeEvent(5, 'game.finished', { playerId: 'p1', reason: 'victory', score: 10, target: 10 });
-    expect(translateEvent('en', complete, names).text).toBe('P1 completed a Wonder of Catan and won with 4 victory points.');
+    expect(translateEvent('en', complete, names).text).toBe('P1 completed a Wonder of Katan and won with 4 victory points.');
     expect(translateEvent('en', lead, names).text).toBe('P2 won with 10 victory points and the highest wonder level.');
     expect(translateEvent('zh-Hant', lead, names).text).toBe('P2 以 10 分且奇觀層數最高獲勝。');
     for (const event of [complete, lead]) {
@@ -340,7 +340,7 @@ describe('Wonders of Catan result screen', () => {
     result('en', 'wonderComplete');
     expect(screen.getByTestId('result-winner').textContent).toContain('P2 wins');
     expect(screen.getByTestId('result-reason').getAttribute('data-cause')).toBe('wonderComplete');
-    expect(screen.getByTestId('result-reason').textContent).toBe('A Wonder of Catan was completed');
+    expect(screen.getByTestId('result-reason').textContent).toBe('A Wonder of Katan was completed');
     expect(screen.getByTestId('result-score').textContent).toContain('no target score');
     expect(screen.getByTestId('result-screen').textContent).not.toContain('Victory target');
     cleanup();

@@ -30,6 +30,15 @@ describe('catalog parity', () => {
     }
   });
 
+  it('shows the Katan name, never the trademarked one, in both locales', () => {
+    // 訊息 id 沿用舊拼法（已存進房間與對局資料），這裡只檢查玩家看得到的文字。
+    for (const locale of ['zh-Hant', 'en'] as const) {
+      for (const [key, value] of Object.entries(catalogs[locale])) {
+        expect(value, `${locale}:${key}`).not.toMatch(/catan|卡坦/i);
+      }
+    }
+  });
+
   it('covers every id in the protocol’s derived ERROR_MESSAGE_IDS list', () => {
     expect(PROTOCOL_ERROR_IDS.length).toBeGreaterThanOrEqual(20);
     for (const id of PROTOCOL_ERROR_IDS) {
