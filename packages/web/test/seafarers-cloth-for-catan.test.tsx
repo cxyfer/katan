@@ -246,7 +246,7 @@ describe('Cloth for Catan text', () => {
 
   it('the help panel explains the third settlement, trade, production, scoring, closed routes, the pirate and both endings', () => {
     const english = helpFor('en');
-    expect(english.textContent).toContain('Cloth for Catan');
+    expect(english.textContent).toContain('Cloth for Katan');
     for (const id of ['setup', 'trade', 'produce', 'score', 'ships', 'pirate', 'win']) expect(english.querySelector(`[data-testid="help-cloth-${id}"]`)).not.toBeNull();
     expect(english.textContent).toContain('14 points');
     expect(english.textContent).toContain('house reading, not an official rule');
