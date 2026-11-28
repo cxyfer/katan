@@ -120,7 +120,7 @@
 | S3 | 探索到金礦 | `gold.choose` | 探索者 | 沿用 `goldRequired`、`goldBank` | 沿用 | 沿用 `plentyPick` |
 | S5 | `seafarers.harbor`（禮物港口） | `harbor.place { edge, harbor }` | 拿到港口的人 | `hints.modules.seafarers.harborChoices`、`targets['harbor.place']` | `harbors[0]`、`edges[0]` | 選讓自己交易率改善最多的邊（§5.4） |
 | S6 | setup 的 `robber` 階段（只有 variable） | `cloth.robber { hex }` | 起始玩家 | `robberChoiceHints` 的 `board.targets` | `targets[0]` | 選自己損失最少、對手損失最多的 12 號格 |
-| S6 | `steal`（海盜偷牌） | `pending.steal`，或 `cloth.steal { victim }` | 移動海盜的人 | `pending.candidates`、`hints.modules.seafarers.clothVictims` | 沿用 base 的 `pending.steal` | 偷布匹能湊成自己的一對、或拆掉領先者的一對時偷布匹，否則偷資源 |
+| S6 | `steal`（海盜偷牌） | `pending.steal`，或 `cloth.steal { victim }` | 移動海盜的人 | `pending.candidates`、`hints.modules.seafarers.clothVictims` | 沿用 base 的 `pending.steal` | 偷布匹能湊成自己的一對、或拆掉領先者的一對時偷布匹，否則偷資源；經 N5 的 `answerPending` 鉤子接入（§6） |
 | S7 | `seafarers.sevenSteal` | `seven.steal { victim \| null }` | 擲出 7 的人 | `hints.modules.seafarers.sevenSteal` | 清單非空偷 `[0]`，否則 `null` | 偷分數最高的對手（同分取手牌多者） |
 | S7 | `seafarers.pirateGift`（打贏海盜） | `pirate.gift { resource }` | 每位打贏的人，依序作答，可能不是行動者 | `hints.modules.seafarers.pirateGift` | 清單第一項 | `plentyPick` |
 | S7 | 騎士牌 | `dev.playKnight`（改裝戰船） | 行動者 | `pirateLine.warshipTarget !== null` | 不打 | §5.6 |
@@ -129,6 +129,7 @@
 
 - **非行動者的指令**：`responseCommands` 增加 `pirate.gift`，因為海盜可能在別人擲骰時攻擊你。SB0 用 B-POLICY 測試確認 `harbor.place` 只會由行動者送出；若不是，也加進清單。
 - **依序作答的 frame**（`pirateGift`、`gold`）：模組自己檢查 `responders[0] === self`，和既有的 gold 一樣。
+- **base 的 pending 不經模組**：`heuristic.ts` 對非模組的 pending 一律走 `basePendingDecision`，`steal` 直接回 `pending.steal`；`answerFrame` 只在模組 frame 才被呼叫，`duty` 只在 base 回 null 時才輪到。所以 S6 的偷布匹需要 N5 的新鉤子，否則策略永遠到不了。
 - **base 和各劇本的衝突**：
   - S7 沒有強盜，7 改走 `sevenSteal`；`robberTargets` 是空的，base 的強盜策略不會被叫到。
   - S7 的騎士牌只能改裝戰船，所以 base 的 `knightDecision`（eager knights）在 S7 要改走 §5.6 的條件，以 `warshipTarget` 為準，不得送一張會被拒絕的騎士牌。
@@ -223,7 +224,7 @@
   - 通路：從自己的建築沿自己的船到部落的頂點。這條路有一部分已經被別人的船占住時，照既有的船路 BFS 處理。
   - 新增 `seafarers.tribe` 計畫，目標是還沒連上、而且還有布匹的部落。
 - **設置**：第三個村落拿起始資源，所以它的點值加上起始資源的估值；第二個村落不加。
-- **海盜**：要有通到部落的通路才能移動海盜（`pirateTargets` 已依此給空清單）。偷牌的選擇見 §4.3。
+- **海盜**：要有通到部落的通路才能移動海盜（`pirateTargets` 已依此給空清單）。偷牌的選擇見 §4.3，由 SF 模組的 `answerPending` 實作（N5）：`hints.modules.seafarers.clothVictims` 非空、而且偷布匹比 base 的 `stealVictim` 更有價值時回 `cloth.steal { victim }`，否則回 `undefined` 交還 base。
 - **封閉的通路**：規則不讓通往部落的船移動（`shipMoveBlocked`），`movableShips` 也不會列出它們，bot 不必另外處理。
 - **布匹耗盡的終局**：第一版不刻意去耗盡部落來提早結束，只把布匹當分數估值。之後要加，另開 follow-up。
 - 沒有最長道路（§4.3 的 `awards`）。
@@ -291,6 +292,7 @@
 | N2 | 新 frame kind 的常數（`FOG_FRAME`、`HARBOR_FRAME`、`PIRATE_GIFT_FRAME`、`SEVEN_STEAL_FRAME`）和指令名（`CLOTH_ROBBER_COMMAND`、`WORLD_HARBOR_COMMAND`、`PIRATE_GIFT_COMMAND`、`SEVEN_STEAL_COMMAND`）匯出給 bot 用，不在 bot 端重寫字串 | SB0，只改 `index.ts` | 需要：目前只匯出 `GOLD_FRAME`（`HARBOR_FRAME` 那個名字是 C&K 的） |
 | N3 | 不新增 hints。§4.3 用到的欄位都已存在 | — | 已確認（`seafarersHints`） |
 | N4 | 規則缺陷 | 另開 rules PR，遵守 `sf-2025.3` 的版本紀律 | 基線未發現 |
+| N5 | `BotModule` 新增 `answerPending?(turn, pending)`，型別是非模組的 pending（`BasePending`）；`heuristic.ts` 在 `basePendingDecision` 之前用 `firstAnswer` 問模組，`undefined` 表示沒意見、照舊走 base，null 再退回保底。沒有模組實作時行為不變 | SB0，只改 `modules/types.ts` 與 `heuristic.ts` | 需要：目前 base 的 `steal` 不經模組（§4.3） |
 
 ## 7. 測試與驗收（SB-D4：放寬並減少）
 
@@ -355,12 +357,12 @@
 
 | 切片 | 內容 | 開放 | 驗收 |
 |---|---|---|---|
-| SB0 | 共用部分：§4.3 全部的保底與 `setup`／`duty` 接手；§4.2 島嶼獎勵泛化（New Shores 逐指令不變）；N1、N2；harness 的劇本 entry、種子數（§7.1）、事件計數；共用 fuzz 與 I9 檔；`responseCommands` 加 `pirate.gift`；`awards` 鉤子關掉 S6、S7 的最長道路 | 不開放任何劇本 | 保底下 8 個 profile 都不再卡死（Q1 的保底混座 0 拒絕）；SF／SFCK 既有測試和 Q2 數字不變；`pnpm verify` |
+| SB0 | 共用部分：§4.3 全部的保底與 `setup`／`duty` 接手；§4.2 島嶼獎勵泛化（New Shores 逐指令不變）；N1、N2、N5；harness 的劇本 entry、種子數（§7.1）、事件計數；共用 fuzz 與 I9 檔；`responseCommands` 加 `pirate.gift`；`awards` 鉤子關掉 S6、S7 的最長道路 | 不開放任何劇本 | 保底下 8 個 profile 都不再卡死（Q1 的保底混座 0 拒絕）；SF／SFCK 既有測試和 Q2 數字不變；`pnpm verify` |
 | SB1 | S2 和 S4：獎勵估值接上計畫，S4 的道路外地 | `four-islands`、`through-the-desert` | Q1、Q2（S2、S4） |
 | SB2 | S9：港口放置策略 | `new-world` | Q1、Q2（S9） |
 | SB3 | S3：探索計畫、`fog.choose`、B-FAIR | `fog-islands` | Q1、Q2、B-FAIR、決定性（S3） |
 | SB4 | S5：禮物計畫、移船拿禮物、`harbor.place`、B-FAIR | `forgotten-tribe` | Q1、Q2、B-FAIR（S5） |
-| SB5 | S6：部落計畫、第三個起始村落、偷布匹、`cloth.robber` | `cloth-for-catan` | Q1、Q2（S6，含 variable） |
+| SB5 | S6：部落計畫、第三個起始村落、偷布匹（`answerPending`，N5）、`cloth.robber` | `cloth-for-catan` | Q1、Q2（S6，含 variable） |
 | SB6 | S8：認領、條件計畫、蓋層、endgame | `wonders-of-catan` | Q1、Q2（S8） |
 | SB7 | S7：船線、戰船、進攻時機、`seven.steal`、`pirate.gift`、決定性 | `pirate-islands` | Q1、Q2、決定性（S7）。若太大就拆成 SB7a（船線與 frame）和 SB7b（戰船與進攻），只有 SB7b 開放 |
 | SB8 | 收尾：Q3 bench 報告、瀏覽器證據、player notes、README 與截圖、work record 定稿 | — | §7.3 |
