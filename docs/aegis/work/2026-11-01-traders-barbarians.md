@@ -20,8 +20,8 @@ of rule or card text.
 
 Read page by page (text extraction plus rendered page images for every map,
 component and example). Pages: 2–3 components, 4 Friendly Robber and Harbors
-of Katan, 4–6 Event Cards, 7–8 Catan for Two, 9–10 Fishing on Katan, 11–12
-Rivers of Katan, 13–14 Merchant Trains, 15–19 Barbarian Attack, 20–24 Traders
+of Catan, 4–6 Event Cards, 7–8 Catan for Two, 9–10 Fishing on Catan, 11–12
+Rivers of Catan, 13–14 Merchant Trains, 15–19 Barbarian Attack, 20–24 Traders
 & Barbarians.
 
 Out of scope and not read for this phase: the T&B 5–6 rulebook (CN3090) and
@@ -116,7 +116,7 @@ with the five scenarios (p. 2).
 ### Rivers of Katan (pp. 11–12)
 
 - Components: two river tiles (a four-hex and a three-hex river), 1 Wealthiest
-  Catanian tile (+1 VP), 4 Poor Catanian tiles (−2 VP), 40 coins (15 × 5 gold,
+  Katanian tile (+1 VP), 4 Poor Katanian tiles (−2 VP), 40 coins (15 × 5 gold,
   25 × 1 gold = 100 gold), 12 bridges (3 per colour), 4 player aids.
 - Setup: return 2 hills, 2 pastures, 2 mountains and the desert. River tiles
   as printed: four-hex river mountains `(-1,-1)`, hills `(-1,0)`, pasture
@@ -125,7 +125,7 @@ with the five scenarios (p. 2).
   1 mountains) are random. Number discs: set aside the 2, place the rest as
   normal from a corner skipping the swamps, then put the 2 on the 12 hex (it
   produces on 2 and 12). Robber on either swamp. Each player takes 3 bridges,
-  an aid and a Poor Catanian tile.
+  an aid and a Poor Katanian tile.
 - Bridge sites: where the river crosses or meets an edge. From the tile art:
   four-hex river at mountains|hills, hills|pasture, pasture|swamp and the
   swamp's lower-left coast; three-hex river at mountains|hills, hills|swamp
@@ -140,8 +140,8 @@ with the five scenarios (p. 2).
   1 resource of choice, up to twice per turn. Coins may be used in trades with
   players; they do not count on a 7, cannot be stolen, and Monopoly cannot
   take them.
-- Wealth: the unique player with most gold holds Wealthiest Catanian (tie: in
-  the supply); every player with the least gold holds a Poor Catanian tile.
+- Wealth: the unique player with most gold holds Wealthiest Katanian (tie: in
+  the supply); every player with the least gold holds a Poor Katanian tile.
 - Victory: 10 VP.
 
 ### Merchant Trains (pp. 13–14)

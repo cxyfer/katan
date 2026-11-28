@@ -11,7 +11,7 @@ are separate and the two expansions are never combined.
 | Id | Edition | Publication | File | SHA-256 | Pages used |
 |---|---|---|---|---|---|
 | EP25 | CATAN – Explorers & Pirates, 2025 rulebook (`v6.251001`, PDF created 2025-03-11) | CN3085 | [`CN3085 CATAN – E&P Rulebook.pdf`](https://www.catan.com/sites/default/files/2025-04/CN3085%20CATAN%20%E2%80%93%20E%26P%20Rulebook.pdf) (16 pp.) | `3b337981de81a45d1052e0459909c693156f47152b46761438659653bc308dba` | 2–5 (components), 6–7 (full-game map and setup), 8–12 (turn, production, 7, trade, build, movement, tribute, chase, load, explore, settler), 13–15 (missions: pirate lairs, fish, spices; victory) |
-| EP25-M | CATAN – Explorers & Pirates, 2025 Mission Guide (`v6.251001`) | CN3085 | [`CN3085 CATAN – E&P Missions.pdf`](https://www.catan.com/sites/default/files/2025-04/CN3085%20CATAN%20%E2%80%93%20E%26P%20Missions.pdf) (20 pp.) | `6414208f21fd75b5f43b1b23b32959a343e09174b71163aa416e38e52a52f746` | 2 (scenario list, CATAN components kept/returned), 3 (common setup, turn overview), 4–7 Land Ho!, 8–13 Pirate Lairs, 14–15 Fish for Katan, 16–18 Spices for Katan |
+| EP25-M | CATAN – Explorers & Pirates, 2025 Mission Guide (`v6.251001`) | CN3085 | [`CN3085 CATAN – E&P Missions.pdf`](https://www.catan.com/sites/default/files/2025-04/CN3085%20CATAN%20%E2%80%93%20E%26P%20Missions.pdf) (20 pp.) | `6414208f21fd75b5f43b1b23b32959a343e09174b71163aa416e38e52a52f746` | 2 (scenario list, CATAN components kept/returned), 3 (common setup, turn overview), 4–7 Land Ho!, 8–13 Pirate Lairs, 14–15 Fish for Catan, 16–18 Spices for Catan |
 
 Both files were downloaded twice into fresh directories outside the
 repository (hashes identical), rendered with PyMuPDF 1.24.14 and read as

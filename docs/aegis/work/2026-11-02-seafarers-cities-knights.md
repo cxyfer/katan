@@ -49,7 +49,7 @@ roads are also possible for ships."
 | COMB-7 | "The number of victory points specified for each scenario should be increased by 2." |
 | COMB-8 | "For a city at a gold field, you only receive resources, not commodities." |
 | COMB-9 | "The merchant may not be placed on a gold field." |
-| COMB-10 | "The rule according to which the robber must not be moved until the barbarians have reached Katan for the first time also applies to the pirate (who is obviously not in the desert), provided that he is included in the scenario." |
+| COMB-10 | "The rule according to which the robber must not be moved until the barbarians have reached Catan for the first time also applies to the pirate (who is obviously not in the desert), provided that he is included in the scenario." |
 | COMB-0 | "…certain actions applying to roads are also possible for ships." (the suitability paragraph above) |
 
 ## CK25 p. 12 "Combining with CATAN – Seafarers Expansion" (paraphrased)

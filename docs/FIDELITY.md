@@ -43,8 +43,8 @@ publisher's rulebooks. No official artwork or card text is copied.
 | `sf-new-world-2025` | 3, 4 | 12 | **enabled** (SF25 p. 20 random 42-hex map, variable setup, ports placed by the players, `sf-2025.3`; no bot seats) |
 | `ep-land-ho-2025` | 3, 4 | 8 | **enabled** (EP25-M Land Ho! printed start) |
 | `ep-pirate-lairs-2025` | 3, 4 | 12 | **enabled** (EP25-M Pirate Lairs printed start) |
-| `ep-fish-2025` | 3, 4 | 15 | **enabled** (EP25-M Fish for Katan map, variable setup) |
-| `ep-spices-2025` | 3, 4 | 15 | **enabled** (EP25-M Spices for Katan map, variable setup) |
+| `ep-fish-2025` | 3, 4 | 15 | **enabled** (EP25-M Fish for Catan map, variable setup) |
+| `ep-spices-2025` | 3, 4 | 15 | **enabled** (EP25-M Spices for Catan map, variable setup) |
 | `ep-full-2025` | 3, 4 | 17 | **enabled** (EP25 full map, variable setup) |
 | `ck-2025` | 3, 4 | 13 | **enabled** (core rules, the 23 playable progress cards and the merchant; easy and standard bot seats) |
 | `ck-paired-2025` | 5, 6 | 13 | **enabled** (as above, CK56-25 paired turns; easy and standard bot seats) |

@@ -379,7 +379,7 @@ export function tribeVertices(topology: BoardTopology): number[] {
     const hexes = spec.hexes.map((cell) => topology.hexes.findIndex((hex) => hex.q === cell.q && hex.r === cell.r));
     const vertex = topology.vertices.findIndex((info) =>
       info.hexes.length === hexes.length && hexes.every((hex) => info.hexes.includes(hex)));
-    if (vertex < 0 || hexes.some((hex) => hex < 0)) throw new Error(`cloth for catan: tribe ${spec.number} has no vertex`);
+    if (vertex < 0 || hexes.some((hex) => hex < 0)) throw new Error(`cloth for katan: tribe ${spec.number} has no vertex`);
     return vertex;
   });
 }
@@ -487,7 +487,7 @@ export function wonderMarkerVertices(topology: BoardTopology): Record<WonderMark
   for (const spec of WC_MARKERS) {
     const hexes = spec.hexes.map(([q, r]) => topology.hexes.findIndex((hex) => hex.q === q + WC_SHIFT.dq && hex.r === r + WC_SHIFT.dr));
     const vertex = topology.vertices.findIndex((info) => info.hexes.length === hexes.length && hexes.every((hex) => info.hexes.includes(hex)));
-    if (vertex < 0 || hexes.some((hex) => hex < 0)) throw new Error(`wonders of catan: ${spec.kind} marker ${JSON.stringify(spec.hexes)} has no vertex`);
+    if (vertex < 0 || hexes.some((hex) => hex < 0)) throw new Error(`wonders of katan: ${spec.kind} marker ${JSON.stringify(spec.hexes)} has no vertex`);
     out[spec.kind].push(vertex);
   }
   return out;

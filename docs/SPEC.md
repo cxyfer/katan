@@ -227,7 +227,7 @@ Room configuration is validated as a complete ruleset, not as independent unchec
 | CK56-25 | CATAN – Cities & Knights 5–6, CN3088, 2025 | 5–6 player supplies, paired-player permissions, event sequence, and scoring. |
 | COMB | Official Seafarers/Cities & Knights combination guidance, reviewed 2026-10-26 | Scenario suitability and explicit interaction overrides. |
 | EP25 | CATAN – Explorers & Pirates, CN3085, 2025 rulebook (`v6.251001`) | Turn phases, coins, harbour settlements, ships with cargo, settlers and crews, movement, exploration, pirate ships, tribute, chase, the three missions and victory. |
-| EP25-M | CATAN – Explorers & Pirates, CN3085, 2025 Mission Guide (`v6.251001`) | Scenario list and targets, CATAN components kept, common setup, and each mission set's map, setup and additions (Land Ho!, Pirate Lairs, Fish for Katan, Spices for Katan). |
+| EP25-M | CATAN – Explorers & Pirates, CN3085, 2025 Mission Guide (`v6.251001`) | Scenario list and targets, CATAN components kept, common setup, and each mission set's map, setup and additions (Land Ho!, Pirate Lairs, Fish for Catan, Spices for Catan). |
 | TB25 | CATAN – Traders & Barbarians, CN3089, 2025 (`v6.250701`) | Variants (p. 4–6) and the five scenarios (pp. 9–24): setup maps, components, rules and victory targets on the base board for 3–4 players. |
 | SFCN-20 | CATAN – Seafarers, Traditional Chinese manual (Broadway Toys, © 2020; original © 1997, 2015 KOSMOS), 19 page images uploaded by a third party; **cross-check only**, not an official 2025 edition | Cross-checks SF25 pp. 6–20 (component tables, maps) and supplies zh-Hant terms; where it differs from SF25, SF25 governs. See `docs/aegis/specs/2026-11-22-seafarers-scenarios.md` §2.3. |
 
@@ -312,9 +312,9 @@ Confirmed D-02 selects **Heading for New Shores** as the first Seafarers scenari
 | `sf-fog-islands-2025` | 3, 4 | SF25 The Fog Islands pp. 8–9; setup modes `fixed`, `variable` (p. 9) | 12 | R-SF, R-SFX-S3, R-SFX-S10a (implemented and enabled; no bot seats) |
 | `sf-through-the-desert-2025` | 3, 4 | SF25 Through the Desert pp. 10–11; setup modes `fixed`, `variable` (p. 11) | 14 | R-SF, R-SFX-S4, R-SFX-S10a (implemented and enabled; no bot seats) |
 | `sf-forgotten-tribe-2025` | 3, 4 | SF25 The Forgotten Tribe pp. 12–13; setup modes `fixed`, `variable` (p. 13) | 13 | R-SF, R-SFX-S5, R-SFX-S10b (implemented and enabled; no bot seats) |
-| `sf-cloth-for-catan-2025` | 3, 4 | SF25 Cloth for Katan pp. 14–15; setup modes `fixed`, `variable` (p. 15, the starting player picks the robber's 12 hex) | 14, or five villages without cloth at the end of a turn | R-SF, R-SFX-S6, R-SFX-S10b (implemented and enabled; no bot seats) |
+| `sf-cloth-for-catan-2025` | 3, 4 | SF25 Cloth for Catan pp. 14–15; setup modes `fixed`, `variable` (p. 15, the starting player picks the robber's 12 hex) | 14, or five villages without cloth at the end of a turn | R-SF, R-SFX-S6, R-SFX-S10b (implemented and enabled; no bot seats) |
 | `sf-pirate-islands-2025` | 3, 4 | SF25 The Pirate Islands pp. 16–17 | 10 and the own fortress retaken | R-SF, R-SFX-S7 (implemented and enabled; no bot seats) |
-| `sf-wonders-of-catan-2025` | 3, 4 | SF25 The Wonders of Katan pp. 18–19; setup modes `fixed`, `variable` (p. 18) | 10 and the most wonder levels, or all four levels | R-SF, R-SFX-S8, R-SFX-S10b (implemented and enabled; no bot seats) |
+| `sf-wonders-of-catan-2025` | 3, 4 | SF25 The Wonders of Catan pp. 18–19; setup modes `fixed`, `variable` (p. 18) | 10 and the most wonder levels, or all four levels | R-SF, R-SFX-S8, R-SFX-S10b (implemented and enabled; no bot seats) |
 | `sf-new-world-2025` | 3, 4 | SF25 New World p. 20 | 12 | R-SF, R-SFX-S9 (implemented and enabled; no bot seats) |
 | `ep-land-ho-2025` | 3, 4 | EP25-M pp. 4–7 Land Ho! printed start | 8 | R-EP (exploration, ships, settlers, coins) |
 | `ep-pirate-lairs-2025` | 3, 4 | EP25-M pp. 8–13 Pirate Lairs printed start | 12 | R-EP plus pirate ships, crews, lairs |

@@ -40,7 +40,7 @@
 | 名稱 | CATAN – Seafarers, CN3083, 2025（`v6.250401`），`CN3083 CATAN–Seafarers Rulebook 2025 secured reduced.pdf`，20 頁 |
 | sha256 | `a499abe2b613afd618dd3c806790400c7e84adebcc9b9ab19a24fb80dd04b099`，與 `docs/aegis/work/2026-11-01-seafarers.md` 與 `docs/FIDELITY.md` 記錄的是同一份 |
 | 本次用法 | 2026-11-22 以 PyMuPDF 1.24.14 抽出 pp. 6–20 全部文字，並把 pp. 10、18、19 渲染成圖核對；PDF 不進 repo |
-| 頁碼對照 | p. 6–7 Four Islands、p. 8–9 Fog Islands、p. 10–11 Through the Desert、p. 12–13 Forgotten Tribe、p. 14–15 Cloth for Katan、p. 16–17 Pirate Islands、p. 18–19 Wonders of Katan、p. 20 New World |
+| 頁碼對照 | p. 6–7 Four Islands、p. 8–9 Fog Islands、p. 10–11 Through the Desert、p. 12–13 Forgotten Tribe、p. 14–15 Cloth for Catan、p. 16–17 Pirate Islands、p. 18–19 Wonders of Catan、p. 20 New World |
 | 專案過去的用法 | 只用了 pp. 1–5（通用規則與 Heading for New Shores） |
 
 每個劇本的規則文字、配件表與目標分都以 SF25 為準。**版圖是圖不是文字**：地圖在 PDF 的向量圖上，轉錄時從 PDF 渲染（不要用壓縮後的截圖），PDF 本身不進 repo。
