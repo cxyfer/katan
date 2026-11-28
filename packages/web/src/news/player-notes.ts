@@ -27,6 +27,40 @@ export interface PlayerNote {
 
 export const PLAYER_NOTES: readonly PlayerNote[] = [
   {
+    version: '0.4.6',
+    date: '2026-11-28',
+    title: {
+      'zh-Hant': '航海家劇本到齊',
+      en: 'The rest of the Seafarers scenarios arrive',
+    },
+    items: [
+      {
+        'zh-Hant': '航海家新增八個 3–4 人劇本：四島群島、未知海域、穿越荒漠、世外部落、布匹產地、海盜巢穴、喀坦奇觀與新世界，3D 與平面棋盤皆可遊玩；這八個劇本電腦對手還不能入座，大廳會標示人數限制。',
+        en: 'Seafarers gains eight scenarios for 3–4 players: The Four Islands, The Fog Islands, Through the Desert, The Forgotten Tribe, Cloth for Katan, The Pirate Islands, The Wonders of Katan and New World, on both the 3D and flat boards; computer opponents cannot take seats in these eight yet, and the lobby shows the player limit.',
+      },
+      {
+        'zh-Hant': '四島群島與穿越荒漠中，你在每座新島嶼或未探索區域蓋的第一個村莊多得 2 分；未知海域中，在迷霧旁造船或鋪路就會翻開新地塊，翻到產資源的陸地還能拿 1 張該地形的資源。',
+        en: 'In The Four Islands and Through the Desert your first settlement on each new island or unexplored region is worth 2 extra victory points; in The Fog Islands, building a ship or road beside the fog reveals a new hex, and a producing land hex pays you one of its resource.',
+      },
+      {
+        'zh-Hant': '世外部落中，你的船隻沿途收集分數標記、發展卡與可自行放置的港口；布匹產地開局有三個村莊，靠貿易路線取得布匹換分；喀坦奇觀則要認領一座奇觀並蓋滿四層。',
+        en: 'In The Forgotten Tribe your ships collect victory point tokens, development cards and harbours that you place yourself; Cloth for Katan starts you with three settlements and turns cloth from trade routes into points; in The Wonders of Katan you claim a wonder and build its four levels.',
+      },
+      {
+        'zh-Hant': '海盜巢穴中，你要把唯一的船線推向自己的海盜堡壘，用騎士卡把船改成戰船，並撐過隨骰子巡弋的海盜艦隊；收復堡壘且在自己回合有 10 分即獲勝。',
+        en: 'In The Pirate Islands you extend a single shipping line toward your pirate fortress, turn ships into warships with knight cards and survive a pirate fleet that cruises with the dice; you win by recapturing your fortress and holding 10 victory points on your own turn.',
+      },
+      {
+        'zh-Hant': '新世界每場隨機生成版圖，由玩家輪流放置港口；四島群島、未知海域、穿越荒漠、世外部落、布匹產地與喀坦奇觀也提供「隨機地圖」開局。',
+        en: 'New World generates a random map each game and players take turns placing the harbours; The Four Islands, The Fog Islands, Through the Desert, The Forgotten Tribe, Cloth for Katan and The Wonders of Katan also offer a variable setup.',
+      },
+      {
+        'zh-Hant': '5–6 人基本版新增「官方 5–6 人版圖」開局：對稱版圖、隨機地形、依官方順序排列的數字圓片與固定港口；城市與騎士不適用。',
+        en: 'The 5–6 player base game adds an official 5–6 player board setup, with a symmetric map, random terrain, number tokens in the official order and fixed harbours; it is not available in Cities & Knights.',
+      },
+    ],
+  },
+  {
     version: '0.4.5',
     date: '2026-11-22',
     title: {
