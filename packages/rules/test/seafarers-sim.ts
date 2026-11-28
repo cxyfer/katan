@@ -254,7 +254,7 @@ export function simulateSeafarers(players: 3 | 4 | 5 | 6, seed: number, maxSteps
       continue;
     }
     const tries: AnyCommand[] = [];
-    // 卡坦奇觀：先蓋已認領的奇觀，再認領（隔一次偏好認領的第 n 張，讓五張牌都有機會）。
+    // 喀坦奇觀：先蓋已認領的奇觀，再認領（隔一次偏好認領的第 n 張，讓五張牌都有機會）。
     if (sea.wonders?.buildable) tries.push({ type: 'wonder.build' });
     if (sea.wonders && sea.wonders.claimable.length > 0) tries.push({ type: 'wonder.choose', wonder: sea.wonders.claimable[step % sea.wonders.claimable.length]! });
     for (const vertex of hints.legalCities) tries.push({ type: 'build.city', vertex });

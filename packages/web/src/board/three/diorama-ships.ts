@@ -286,7 +286,7 @@ export function tribeNumberTokens(geometry: BoardGeometry, tribes: readonly { ve
 }
 
 /**
- * 卡坦奇觀的地圖標記：立在頂點旁的細柱，柱頂是棕色牆塊（Great Wall）、紫色拱橋（Great Bridge）
+ * 喀坦奇觀的地圖標記：立在頂點旁的細柱，柱頂是棕色牆塊（Great Wall）、紫色拱橋（Great Bridge）
  * 或紅色交叉木條（X，設置禁設點）。三種形狀不同，不只靠顏色。
  */
 export function createWonderMarkerModel(kind: 'greatWall' | 'greatBridge' | 'x'): BufferGeometry {

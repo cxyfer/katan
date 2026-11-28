@@ -77,7 +77,7 @@ const keysOf = (record: object): string[] => Object.keys(record).sort();
 const HINT_KEYS_WITHOUT_TRIBE = Object.keys(HINT_KEYS).filter((key) => !['harborChoices', 'targets', 'board', 'clothVictims', 'robberChoice', 'wonders', 'pirateLine', 'pirateGift', 'sevenSteal'].includes(key)).sort();
 /** `home` 只在排除 home 島的劇本（四島群島、新世界）的設置結束後出現，New Shores 不帶。 */
 const VIEW_KEYS_WITHOUT_HOME = Object.keys(VIEW_KEYS).filter((key) => key !== 'home' && key !== 'fog' && key !== 'tribe' && key !== 'cloth' && key !== 'world' && key !== 'wonders' && key !== 'pirateIslands').sort();
-/** `fog` 只在未知海域劇本、`tribe` 只在世外部落、`cloth` 只在布匹產地、`world` 只在新世界、`wonders` 只在卡坦奇觀、`pirateIslands` 只在海盜巢穴出現。 */
+/** `fog` 只在未知海域劇本、`tribe` 只在世外部落、`cloth` 只在布匹產地、`world` 只在新世界、`wonders` 只在喀坦奇觀、`pirateIslands` 只在海盜巢穴出現。 */
 
 // Both maps list the same modules, so a module added to one cannot be forgotten in the other.
 type SameKeys = [keyof ModuleViewMap] extends [keyof ModuleHintsMap]
@@ -173,7 +173,7 @@ describe('seafarers module exports (bot plan RX)', () => {
   });
 
   // D7：只有布匹產地有 clothVictims 提示與 cloth.steal 指令；其他劇本的鍵集合與錯誤碼不變。
-  it('only Cloth for Catan adds clothVictims; elsewhere cloth.steal keeps the unknown-command errors', () => {
+  it('only Cloth for Katan adds clothVictims; elsewhere cloth.steal keeps the unknown-command errors', () => {
     const cloth = emptySeafarersGame(3, 0, 'action', 'sf-cloth-for-catan-2025');
     expect(keysOf(hintsOf(cloth, 'p1'))).toEqual(keysOf(HINT_KEYS).filter((key) => !['harborChoices', 'targets', 'board', 'robberChoice', 'wonders', 'pirateLine', 'pirateGift', 'sevenSteal'].includes(key)));
     for (const profileId of ['sf-new-shores-2025', 'sf-four-islands-2025', 'sf-forgotten-tribe-2025', 'sf-through-the-desert-2025', 'sf-new-world-2025']) {
@@ -198,7 +198,7 @@ describe('seafarers module exports (bot plan RX)', () => {
     }
   });
 
-  // D7：只有卡坦奇觀有 wonders 投影與提示欄位，以及 wonder.* 指令；其他劇本的鍵集合與錯誤碼不變，module state 不多出 wonders。
+  // D7：只有喀坦奇觀有 wonders 投影與提示欄位，以及 wonder.* 指令；其他劇本的鍵集合與錯誤碼不變，module state 不多出 wonders。
   // D7：海盜巢穴的狀態、提示與船線限制只出現在海盜巢穴（其 profile 未啟用，但引擎可建局）。
   it('only The Pirate Islands adds pirateIslands to the view and pirateLine to the hints; no other scenario has them', () => {
     const pirate = emptySeafarersGame(3, 0, 'action', 'sf-pirate-islands-2025');
@@ -272,7 +272,7 @@ describe('seafarers module exports (bot plan RX)', () => {
     }
   });
 
-  it('only The Wonders of Catan adds the wonders view and hint keys; elsewhere wonder.* keeps the unknown-command errors', () => {
+  it('only The Wonders of Katan adds the wonders view and hint keys; elsewhere wonder.* keeps the unknown-command errors', () => {
     const wonders = emptySeafarersGame(3, 0, 'action', 'sf-wonders-of-catan-2025');
     expect(keysOf(projectSeafarers(wonders))).toEqual(keysOf(VIEW_KEYS).filter((key) => !['home', 'fog', 'tribe', 'cloth', 'world', 'pirateIslands'].includes(key)));
     expect(keysOf(hintsOf(wonders, 'p1'))).toEqual(keysOf(HINT_KEYS).filter((key) => !['harborChoices', 'targets', 'board', 'clothVictims', 'robberChoice', 'pirateLine', 'pirateGift', 'sevenSteal'].includes(key)));

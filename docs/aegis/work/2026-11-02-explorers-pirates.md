@@ -11,7 +11,7 @@ are separate and the two expansions are never combined.
 | Id | Edition | Publication | File | SHA-256 | Pages used |
 |---|---|---|---|---|---|
 | EP25 | CATAN – Explorers & Pirates, 2025 rulebook (`v6.251001`, PDF created 2025-03-11) | CN3085 | [`CN3085 CATAN – E&P Rulebook.pdf`](https://www.catan.com/sites/default/files/2025-04/CN3085%20CATAN%20%E2%80%93%20E%26P%20Rulebook.pdf) (16 pp.) | `3b337981de81a45d1052e0459909c693156f47152b46761438659653bc308dba` | 2–5 (components), 6–7 (full-game map and setup), 8–12 (turn, production, 7, trade, build, movement, tribute, chase, load, explore, settler), 13–15 (missions: pirate lairs, fish, spices; victory) |
-| EP25-M | CATAN – Explorers & Pirates, 2025 Mission Guide (`v6.251001`) | CN3085 | [`CN3085 CATAN – E&P Missions.pdf`](https://www.catan.com/sites/default/files/2025-04/CN3085%20CATAN%20%E2%80%93%20E%26P%20Missions.pdf) (20 pp.) | `6414208f21fd75b5f43b1b23b32959a343e09174b71163aa416e38e52a52f746` | 2 (scenario list, CATAN components kept/returned), 3 (common setup, turn overview), 4–7 Land Ho!, 8–13 Pirate Lairs, 14–15 Fish for Catan, 16–18 Spices for Catan |
+| EP25-M | CATAN – Explorers & Pirates, 2025 Mission Guide (`v6.251001`) | CN3085 | [`CN3085 CATAN – E&P Missions.pdf`](https://www.catan.com/sites/default/files/2025-04/CN3085%20CATAN%20%E2%80%93%20E%26P%20Missions.pdf) (20 pp.) | `6414208f21fd75b5f43b1b23b32959a343e09174b71163aa416e38e52a52f746` | 2 (scenario list, CATAN components kept/returned), 3 (common setup, turn overview), 4–7 Land Ho!, 8–13 Pirate Lairs, 14–15 Fish for Katan, 16–18 Spices for Katan |
 
 Both files were downloaded twice into fresh directories outside the
 repository (hashes identical), rendered with PyMuPDF 1.24.14 and read as
@@ -29,8 +29,8 @@ T&B combination PDFs, and the 2-player variants printed in EP25/EP25-M.
 |---|---|---|---|---|---|
 | 1 | Land Ho! | `ep-land-ho-2025` | EP25-M pp. 4–7 | 8 VP | harbour settlements, ships with cargo, settlers, exploration, gold |
 | 2 | Pirate Lairs | `ep-pirate-lairs-2025` | EP25-M pp. 8–13 | 12 VP | crews, pirate ships, tribute, chase, gold fields, pirate lairs mission |
-| 3 | Fish for Catan | `ep-fish-2025` | EP25-M pp. 14–15 | 15 VP | Council of Catan, fish shoals, fish hauls, fish mission |
-| 4 | Spices for Catan | `ep-spices-2025` | EP25-M pp. 16–18 | 15 VP | spice farms, spice sacks, spice abilities, spice mission (no gold fields) |
+| 3 | Fish for Katan | `ep-fish-2025` | EP25-M pp. 14–15 | 15 VP | Council of Katan, fish shoals, fish hauls, fish mission |
+| 4 | Spices for Katan | `ep-spices-2025` | EP25-M pp. 16–18 | 15 VP | spice farms, spice sacks, spice abilities, spice mission (no gold fields) |
 | 5 | Explorers & Pirates | `ep-full-2025` | EP25 pp. 6–15 | 17 VP | all three missions together |
 
 Each mission "uses all rules from" the previous one. A player with the target
@@ -48,7 +48,7 @@ or more VP at any point during their own turn wins immediately.
   ship, mission markers.
 - 6 pirate lair tokens, 6 fish hauls, 24 spice sacks, 76 coins (36 of value 3
   and 40 of value 1 = 148 gold), 3 bonus VP tiles (Greatest Pirate Scourge,
-  Best Fisher, Greatest Spice Merchant), 1 Council of Catan hex, 23 sea hexes,
+  Best Fisher, Greatest Spice Merchant), 1 Council of Katan hex, 23 sea hexes,
   8 sea frame pieces, 3 mission-track frame pieces.
 - 17 parrot hexes: 1 hill, 1 forest, 1 pasture, 1 field, 2 mountains, 2 seas,
   3 gold fields, 3 fish shoals (1, 2, 3), 3 spice farms (Swift Voyage, Fast
@@ -84,7 +84,7 @@ or more VP at any point during their own turn wins immediately.
 | Pirate lairs: 3 crews (any players) capture a lair, resolved after the active player's movement: clockwise from the active player each involved player +2 gold and +1 track; each rolls 1 die + own crews there; highest is hero (tie: more crews; still tied: those reroll); hero +1 track and returns 1 crew; the token flips to its number | EP25 p. 13, EP25-M pp. 11–12 |
 | Fish: once in the Movement phase, before or after moving a ship, roll 1 die; on an explored shoal's number place a fish haul there unless one is there, the pirate is there or the supply is empty; deliver at a Council anchor → +1 fish track | EP25 p. 14, EP25-M p. 15 |
 | Spices: unload 1 crew onto a spice farm (stays forever, 1 per player per farm) to load 1 spice sack (1 per player per farm); deliver at a Council anchor → +1 per sack; the crew grants the farm's ability (Swift Voyage +1 MP, both +2; Pirate Bonus chase also on its number, both 4–6; Fast Gold once per Action phase 1 resource → 1 gold, both twice) | EP25 p. 14, EP25-M pp. 17–18 |
-| Council of Catan: a sea hex with anchors at its top and bottom intersections; land may touch it; no pirate | EP25 pp. 4, 7, EP25-M p. 17 |
+| Council of Katan: a sea hex with anchors at its top and bottom intersections; land may touch it; no pirate | EP25 pp. 4, 7, EP25-M p. 17 |
 | Mission tracks: moving onto an occupied space stacks on top; VP are the printed values next to the marker; the furthest marker holds the 1-VP bonus tile; on a tie the marker at the bottom keeps it | EP25 p. 13, EP25-M p. 9 |
 | Variable setup (from Pirate Lairs): snake order; round 1 a harbour settlement on a marked intersection, round 2 a settlement on the starting island; then, in order, each places a road next to that settlement and a ship with a settler next to the harbour settlement; starting resources: 1 per hex next to the settlement | EP25 p. 7, EP25-M p. 9 |
 
@@ -109,8 +109,8 @@ on the frame piece), `(-2,0) 12`, `(-1,0) 8`, `(-3,1) 10`, `(-2,1) 4`,
 |---|---|---|---|---|
 | Land Ho! (EP25-M p. 4) | 19: `(2,-3) (3,-3) (1,-2) (2,-2) (0,-1) (1,-1) (3,-1) (0,0)…(4,0) (-1,1) (0,1) (2,1) (-1,2) (0,2) (-1,3) (0,3)` | 8: `(4,-3) (5,-3) (3,-2) (4,-2) (5,-2) (2,-1) (4,-1) (5,-1)` | 8: `(1,1) (3,1) (4,1) (1,2) (2,2) (3,2) (1,3) (2,3)` | — |
 | Pirate Lairs (EP25-M p. 8) | 20: `(2,-3) (3,-3) (1,-2) (2,-2) (0,-1) (1,-1) (4,-1) (0,0)…(5,0) (-1,1) (0,1) (3,1) (-1,2) (0,2) (-1,3) (0,3)` | 11: `(4..6,-3) (3..6,-2) (2,-1) (3,-1) (5,-1) (6,-1)` | 11: `(1,1) (2,1) (4,1) (5,1) (1..4,2) (1..3,3)` | — |
-| Fish for Catan (EP25-M p. 14) | 19 (Lairs grid, `(0,0)` is the Council) | 11 (Lairs cells) | 11 (Lairs cells) | `(0,0)` — interpretation, see below |
-| Spices for Catan (EP25-M p. 16) | 22: `(2,-3) (3,-3) (1,-2) (2,-2) (0,-1) (1,-1) (4,-1) (6,-1) (1,0)…(7,0) (-1,1) (0,1) (3,1) (5,1) (-1,2) (0,2) (-1,3) (0,3)` | 13: `(4..7,-3) (3..7,-2) (2,-1) (3,-1) (5,-1) (7,-1)` | 13: `(1,1) (2,1) (4,1) (6,1) (1..5,2) (1..4,3)` | `(0,0)` |
+| Fish for Katan (EP25-M p. 14) | 19 (Lairs grid, `(0,0)` is the Council) | 11 (Lairs cells) | 11 (Lairs cells) | `(0,0)` — interpretation, see below |
+| Spices for Katan (EP25-M p. 16) | 22: `(2,-3) (3,-3) (1,-2) (2,-2) (0,-1) (1,-1) (4,-1) (6,-1) (1,0)…(7,0) (-1,1) (0,1) (3,1) (5,1) (-1,2) (0,2) (-1,3) (0,3)` | 13: `(4..7,-3) (3..7,-2) (2,-1) (3,-1) (5,-1) (7,-1)` | 13: `(1,1) (2,1) (4,1) (6,1) (1..5,2) (1..4,3)` | `(0,0)` |
 | Explorers & Pirates (EP25 pp. 6–7) | 23: `(2,-3) (3,-3) (1,-2) (2,-2) (0,-1) (1,-1) (4,-1) (6,-1) (1,0)…(7,0) (-1,1) (0,1) (3,1) (5,1) (-1,2) (0,2) (-1,3) (0,3)` | 16: `(4..8,-3) (3..8,-2) (2,-1) (3,-1) (5,-1) (7,-1) (8,-1)` | 16: `(1,1) (2,1) (4,1) (6,1) (7,1) (1..6,2) (1..5,3)` | `(0,0)` |
 
 The cell at the east end of the middle row (`(5,0)`, `(6,0)`, `(8,0)` / Spices
@@ -122,8 +122,8 @@ Region contents (hex tables):
 |---|---|---|
 | Land Ho! | 2 sea, hill, forest, pasture, field, 2 mountains | 2 sea, hill, forest, pasture, 2 fields, mountain |
 | Pirate Lairs | Land Ho! parrot + 3 gold fields | Land Ho! goose + 3 gold fields |
-| Fish for Catan | hill, forest, pasture, field, 2 mountains, 3 gold, 2 of the 3 parrot shoals at random | hill, forest, pasture, 2 fields, mountain, 2 gold, 3 shoals |
-| Spices for Catan | sea, hill, forest, pasture, field, 2 mountains, 3 shoals, 3 spice farms | sea, hill, forest, pasture, 2 fields, mountain, 3 shoals, 3 spice farms |
+| Fish for Katan | hill, forest, pasture, field, 2 mountains, 3 gold, 2 of the 3 parrot shoals at random | hill, forest, pasture, 2 fields, mountain, 2 gold, 3 shoals |
+| Spices for Katan | sea, hill, forest, pasture, field, 2 mountains, 3 shoals, 3 spice farms | sea, hill, forest, pasture, 2 fields, mountain, 3 shoals, 3 spice farms |
 | Explorers & Pirates | all 17 parrot hexes minus 1 sea | all 17 goose hexes minus 1 sea |
 
 Starting-island terrain:
@@ -162,7 +162,7 @@ and 0 of `(1,-3)`, `(0,-2)`, `(-1,-1)`, `(-1,0)`, `(-2,1)`, `(-2,2)`,
    Provisional — maintainer decision 2026-11-03: the lair missions are enabled
    with this list; a correction is a one-line change to `LAIR_TOKENS`
    (`core.ts`, pinned by R-EP-42).
-2. **Fish for Catan omits the Council** (resolved source note). The map shows no Council hex although
+2. **Fish for Katan omits the Council** (resolved source note). The map shows no Council hex although
    the mission delivers to it and the table lists one sea fewer than Pirate
    Lairs (19 vs 20). The Council is placed at `(0,0)` as in the Spices and
    full-game maps.

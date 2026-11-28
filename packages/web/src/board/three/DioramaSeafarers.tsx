@@ -175,7 +175,7 @@ function WonderProbe({ counts }: { counts: [number, number, number] }) {
   return null;
 }
 
-/** 卡坦奇觀的標記：同種的合成一組實例，立在頂點上。 */
+/** 喀坦奇觀的標記：同種的合成一組實例，立在頂點上。 */
 function WonderMarkers({ kind, vertices, geometry, material }: Pick<Props, 'geometry' | 'material'> & { kind: 'greatWall' | 'greatBridge' | 'x'; vertices: readonly number[] }) {
   const model = useDioramaGeometry(() => createWonderMarkerModel(kind), [kind]);
   const instances = vertices.flatMap((index) => {
@@ -235,7 +235,7 @@ export function DioramaSeafarers(props: Props) {
       const items = ships.filter((ship) => ship.playerId === player.id);
       return items.length ? <PlayerShips key={player.id} {...props} color={playerColorHex(player.color)} seat={player.seat} items={items} /> : null;
     })}
-    {/* 卡坦奇觀不使用海盜。 */}
+    {/* 喀坦奇觀不使用海盜。 */}
     {!seafarers.wonders && !(seafarers.pirateIslands && board.pirate === null) && <mesh position={pirate.position} rotation={[0, pirate.onFrame ? Math.PI / 2 : 0.4, 0]} geometry={pirateModel}
       material={material} castShadow={quality === 'standard'} dispose={null} />}
     {players.map((player) => {

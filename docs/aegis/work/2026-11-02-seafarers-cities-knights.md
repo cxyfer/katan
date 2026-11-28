@@ -49,7 +49,7 @@ roads are also possible for ships."
 | COMB-7 | "The number of victory points specified for each scenario should be increased by 2." |
 | COMB-8 | "For a city at a gold field, you only receive resources, not commodities." |
 | COMB-9 | "The merchant may not be placed on a gold field." |
-| COMB-10 | "The rule according to which the robber must not be moved until the barbarians have reached Catan for the first time also applies to the pirate (who is obviously not in the desert), provided that he is included in the scenario." |
+| COMB-10 | "The rule according to which the robber must not be moved until the barbarians have reached Katan for the first time also applies to the pirate (who is obviously not in the desert), provided that he is included in the scenario." |
 | COMB-0 | "…certain actions applying to roads are also possible for ships." (the suitability paragraph above) |
 
 ## CK25 p. 12 "Combining with CATAN – Seafarers Expansion" (paraphrased)
@@ -88,7 +88,7 @@ COMB-6; see SFCK-8 in `docs/FIDELITY.md`. Nothing else contradicts.
   replace the development cards; no Largest Army (CK25 p. 3, CK56-25 p. 3,
   SF25 p. 2).
 - Island bonus (+2 per player per small island), Longest Trade Route,
-  metropolises, Defender of Catan, the merchant and progress VP all count.
+  metropolises, Defender of Katan, the merchant and progress VP all count.
 - Paired 5–6: player 1 rolls, produces and acts; player 2 takes an Action
   phase: build, trade with the supply only, move one ship (SF56-25 pp. 2–3),
   knight actions and progress cards except Alchemy (CK56-25 pp. 3–4).

@@ -1,5 +1,5 @@
 /**
- * R-SFX-S6：Cloth for Catan（布匹產地）。版圖與配件表對照 SF25 pp. 14–15（3 人與 4 人共用同一張
+ * R-SFX-S6：Cloth for Katan（布匹產地）。版圖與配件表對照 SF25 pp. 14–15（3 人與 4 人共用同一張
  * 42 格圖）；規則 fixture 為第三個起始村落、部落貿易、布匹生產與供應堆、2 枚 1 分、封閉通路、
  * 海盜與偷布匹、強盜不可進小島、無最長道路、14 分與布匹耗盡終局（含共同勝利與 `GameResult` 相容性）。
  */
@@ -87,7 +87,7 @@ function sail(state: GameState, playerId: string, route: { start: number; edges:
   return next;
 }
 
-describe('Cloth for Catan topology (SF25 pp. 14–15, spec §7.3)', () => {
+describe('Cloth for Katan topology (SF25 pp. 14–15, spec §7.3)', () => {
   it('42 格外框 5-6-7-6-7-6-5，與 sf-new-shores-4 同形（hex／邊／頂點／框內緣邊數）；9 個港口位置', () => {
     const topology = getTopology('sf-cloth-for-catan');
     const reference = getTopology('sf-new-shores-4');
@@ -144,7 +144,7 @@ describe('Cloth for Catan topology (SF25 pp. 14–15, spec §7.3)', () => {
   });
 });
 
-describe('Cloth for Catan layout (SF25 p. 14 配件表)', () => {
+describe('Cloth for Katan layout (SF25 p. 14 配件表)', () => {
   it('地形 海 18、沙漠 2、金礦 2、田野 5、小丘 3、高山 4、草地 4、森林 4 = 42；3 人與 4 人同一張圖', () => {
     for (const players of [3, 4] as const) {
       const { state } = game(players);

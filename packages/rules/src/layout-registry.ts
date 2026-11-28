@@ -50,13 +50,13 @@ const builders = new Map<string, LayoutBuilder>([
   ['sf-fog-islands', (context) => fogIslandsLayout(context, getTopology)],
   // SF25 pp. 12–13 The Forgotten Tribe map (3 and 4 players share one 49-cell map).
   ['sf-forgotten-tribe', (context) => forgottenTribeLayout(context, getTopology)],
-  // SF25 pp. 14–15 Cloth for Catan map (3 and 4 players share one 42-cell map).
+  // SF25 pp. 14–15 Cloth for Katan map (3 and 4 players share one 42-cell map).
   ['sf-cloth-for-catan', (context) => clothForCatanLayout(context, getTopology)],
   // SF25 pp. 16–17 The Pirate Islands map (3 and 4 players share one 49-cell map).
   ['sf-pirate-islands', (context) => pirateIslandsLayout(context, getTopology)],
   // SF25 p. 20 New World: random 42-cell map, ports placed by the players in setup.
   ['sf-new-world', (context) => newWorldLayout(context, getTopology)],
-  // SF25 pp. 18–19 The Wonders of Catan map (3 and 4 players share one 49-cell map).
+  // SF25 pp. 18–19 The Wonders of Katan map (3 and 4 players share one 49-cell map).
   ['sf-wonders-of-catan', (context) => wondersOfCatanLayout(context, getTopology)],
   // EP25 pp. 6–7 / EP25-M pp. 4–16 Explorers & Pirates mission maps.
   ['explorers-pirates', (context) => explorersPiratesLayout(context, getTopology)],

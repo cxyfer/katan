@@ -1,5 +1,5 @@
 /**
- * The Wonders of Catan（卡坦奇觀，SF25 pp. 18–19）：奇觀牌與施工。
+ * The Wonders of Katan（喀坦奇觀，SF25 pp. 18–19）：奇觀牌與施工。
  *
  * - 五張奇觀牌（SF25 p. 1 Components 的牌面）做成資料表 `WONDERS`：名稱、施工條件與每層費用都在
  *   表裡，規則碼只解釋條件欄位（`marker`、`cities`、`score`、`portCities`、`route`），不寫死某張牌。

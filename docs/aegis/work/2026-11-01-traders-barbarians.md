@@ -20,8 +20,8 @@ of rule or card text.
 
 Read page by page (text extraction plus rendered page images for every map,
 component and example). Pages: 2–3 components, 4 Friendly Robber and Harbors
-of Catan, 4–6 Event Cards, 7–8 Catan for Two, 9–10 Fishing on Catan, 11–12
-Rivers of Catan, 13–14 Merchant Trains, 15–19 Barbarian Attack, 20–24 Traders
+of Katan, 4–6 Event Cards, 7–8 Catan for Two, 9–10 Fishing on Katan, 11–12
+Rivers of Katan, 13–14 Merchant Trains, 15–19 Barbarian Attack, 20–24 Traders
 & Barbarians.
 
 Out of scope and not read for this phase: the T&B 5–6 rulebook (CN3090) and
@@ -45,7 +45,7 @@ with the five scenarios (p. 2).
   valid, move it to the desert and steal 1 random card from a player with an
   adjacent building who has more than 2 VP. Combines with all T&B variants and
   scenarios without changes.
-- **Harbors of Catan** (p. 4). One Strongest Ports tile, worth 2 VP: the first
+- **Harbors of Katan** (p. 4). One Strongest Ports tile, worth 2 VP: the first
   player with 3 VP in buildings on ports takes it; a player with more VP in
   buildings on ports takes it immediately. Victory at 11 VP. Combined with
   other CATAN products: +1 VP to that target.
@@ -75,7 +75,7 @@ with the five scenarios (p. 2).
 - **Catan for Two** (pp. 7–8): two players with two neutral players and trade
   tokens. Out of scope (2-player mode deferred).
 
-### Fishing on Catan (pp. 9–10)
+### Fishing on Katan (pp. 9–10)
 
 - Components: 6 fishing ground tiles numbered 4, 5, 6, 8, 9, 10; 1 lake hex
   showing 2, 3, 11, 12; 29 fish tokens (11 × one fish, 10 × two, 8 × three);
@@ -113,7 +113,7 @@ with the five scenarios (p. 2).
   the robber and cannot be traded.
 - Victory: 10 VP, 11 with the old boot.
 
-### Rivers of Catan (pp. 11–12)
+### Rivers of Katan (pp. 11–12)
 
 - Components: two river tiles (a four-hex and a three-hex river), 1 Wealthiest
   Catanian tile (+1 VP), 4 Poor Catanian tiles (−2 VP), 40 coins (15 × 5 gold,

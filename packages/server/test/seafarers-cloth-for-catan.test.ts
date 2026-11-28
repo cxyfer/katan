@@ -1,5 +1,5 @@
 /**
- * Cloth for Catan（S6）經由服務：房間建立、3/4 人開局（同一張 42 格圖、8 個部落共 50 枚布匹）、
+ * Cloth for Katan（S6）經由服務：房間建立、3/4 人開局（同一張 42 格圖、8 個部落共 50 枚布匹）、
  * 第三個起始村落、部落貿易、中途重啟還原，最後以布匹耗盡的共同勝利結束（重連後結果一致）。
  */
 
@@ -61,7 +61,7 @@ const snapshot = async (client: TestClient, gameId: string): Promise<ClothSnapsh
 
 const clothOf = (state: GameState) => (state.moduleState as unknown as { seafarers: { cloth: ClothView } }).seafarers.cloth;
 
-describe('Cloth for Catan over the API', () => {
+describe('Cloth for Katan over the API', () => {
   it('is listed as enabled and selectable, without bot seats', async () => {
     const host = await harness.client('CfcLister');
     const data = host.expectOk<{

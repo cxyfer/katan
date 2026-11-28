@@ -127,7 +127,7 @@ Real games through the real UI and API against the built service (private SQLite
 
 ---
 
-# S10b: The Forgotten Tribe, Cloth for Catan, The Wonders of Catan
+# S10b: The Forgotten Tribe, Cloth for Katan, The Wonders of Katan
 
 Slice S10b of the same spec (D1, D4, §6.4, §6.5, §6.7, §10 S10, §11.2–§11.3). Branch
 `feat/sfx-s10b-variable-setup`, based on `release/v0.4.6` (b9254c8: S0–S6, S8, S9, S10a merged).
@@ -147,8 +147,8 @@ extracted text; no downloaded code was executed.
 | Scenario | Page | Page image sha256 | Text read |
 |---|---|---|---|
 | S5 Forgotten Tribe | p. 13 (right half of the map and VARIABLE SETUP) | `233d7e599c71b13009eb91b4373b8a2f077a6f33ef39c6a290df3db85800773c` | "Set up the frame. Place the small islands and sea hexes as shown on the map. Gather the land hexes and number discs for the large island and place them randomly in the center of the map. Note: The 3 hexes outlined in blue on the right side of the large island should not receive the number discs 5, 6, 8, or 9. Place the robber on a desert. Then place the pirate, ports, VP tokens, and development cards on the indicated locations." |
-| S6 Cloth for Catan | p. 15 (left part of the map and VARIABLE SETUP) | `dd6681fb965254cbd2169e5a2e1138d9ef8e37de3aadae148ccaa2b672607e15` | "Set up the frame, the four small islands, and sea hexes as shown. Set up the villages by placing the number discs and cloth tokens as shown. Gather the land hexes and number discs for the large islands and place them randomly in the empty hex areas. Randomly place ports on the locations shown. Players choose which hex with a number 12 disc should start the game with the robber. Then place the pirate on the indicated location." |
-| S8 Wonders of Catan | pp. 18–19 (VARIABLE SETUP on p. 18, the map with the blue area on pp. 18–19) | p. 18 `969332e26c35e2cbf00d1131440c613d8727d3420a1cc8cb1b2009d111f092a0`, p. 19 `85cbe7881de5b9a70179fc43d4569a5f822e20b90651782812a2271e6d91bd1e` | "Set up the frame. Then place desert, small island, and sea hexes within the frame as shown. MAIN ISLAND: Gather the main island land hexes, number discs, and ports. Place them randomly in the area outlined in blue on the map. Note: The 2 land hexes next to the desert should not receive red number discs (6s and 8s). Finally, place the robber on one of the desert hexes." |
+| S6 Cloth for Katan | p. 15 (left part of the map and VARIABLE SETUP) | `dd6681fb965254cbd2169e5a2e1138d9ef8e37de3aadae148ccaa2b672607e15` | "Set up the frame, the four small islands, and sea hexes as shown. Set up the villages by placing the number discs and cloth tokens as shown. Gather the land hexes and number discs for the large islands and place them randomly in the empty hex areas. Randomly place ports on the locations shown. Players choose which hex with a number 12 disc should start the game with the robber. Then place the pirate on the indicated location." |
+| S8 Wonders of Katan | pp. 18–19 (VARIABLE SETUP on p. 18, the map with the blue area on pp. 18–19) | p. 18 `969332e26c35e2cbf00d1131440c613d8727d3420a1cc8cb1b2009d111f092a0`, p. 19 `85cbe7881de5b9a70179fc43d4569a5f822e20b90651782812a2271e6d91bd1e` | "Set up the frame. Then place desert, small island, and sea hexes within the frame as shown. MAIN ISLAND: Gather the main island land hexes, number discs, and ports. Place them randomly in the area outlined in blue on the map. Note: The 2 land hexes next to the desert should not receive red number discs (6s and 8s). Finally, place the robber on one of the desert hexes." |
 
 ## Constraint hexes, read from the page images
 
@@ -207,7 +207,7 @@ two 12 discs can be on any hex of the large islands (same island or one on each;
   module context got an optional `setupMode` (set only for `initGame`) so the module can tell a variable game
   from a fixed one without storing anything new in the layout.
 * **When.** `initGame` of the seafarers module sets the stage to `robber` only when the scenario is Cloth for
-  Catan and the setup mode is `variable`. Fixed games never enter it and their hints keep the same keys
+  Katan and the setup mode is `variable`. Fixed games never enter it and their hints keep the same keys
   (the robber hint keys appear only in this stage; D7 key-set test unchanged for fixed).
 * **Who.** The starting player (`setup.order[0]`, seat 0 in the engine's order, the player who then also places the
   first settlement) chooses. "Players choose" has no mechanism in the text; a vote would add a second protocol
@@ -227,7 +227,7 @@ two 12 discs can be on any hex of the large islands (same island or one on each;
   settlement targets. The setup guide, the required-action banner and the board intent label are written in
   English and Traditional Chinese (`sf.cloth.robber*`, `event.cloth.robberChosen`); `activeTurnKey` includes
   the stage so the choice is a new step (`remaining` does not change). No bot support is needed: Cloth for
-  Catan is not in the bot scenario list, so bots cannot sit in these rooms.
+  Katan is not in the bot scenario list, so bots cannot sit in these rooms.
 
 ## Interpretation table (continues the S10a numbering)
 

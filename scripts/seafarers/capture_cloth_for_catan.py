@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Cloth for Catan (SF25 pp. 14-15) browser evidence against the built service.
+"""Cloth for Katan (SF25 pp. 14-15) browser evidence against the built service.
 
 Usage (``pnpm build`` first; the output directory must be new and empty):
 
   SF_PORT=3023 SF_TIMEOUT=180000 python3 scripts/seafarers/capture_cloth_for_catan.py <new-empty-output-dir>
 
 Reuses the New Shores harness (``capture.py``: private-SQLite service, Playwright
-helpers, report format) and only adds the Cloth for Catan flow. Real games through
+helpers, report format) and only adds the Cloth for Katan flow. Real games through
 the real UI and API (no mocked snapshots); every command receipt must be accepted:
 
-1. Lobby: Seafarers -> Cloth for Catan, 3-4 players only.
+1. Lobby: Seafarers -> Cloth for Katan, 3-4 players only.
 2. Maps: the shared 42-hex map for 3 and 4 players in SVG and 3D during setup
    (9 harbours, 8 tribe discs with 5 cloth each in both renderers: DOM markers
    in SVG, ``data-tribe-markers`` / ``data-tribe-cloth`` on the 3D canvas); phone for 4.
@@ -93,7 +93,7 @@ def start_cloth(browser, count, lobby_shot=None):
     options = host.locator('#room-capacity option').evaluate_all('(items) => items.map((item) => item.value)')
     assert options == ['3', '4'], options
     if lobby_shot:
-        shot(host, lobby_shot, 'lobby: Seafarers / Cloth for Catan, 3-4 players only')
+        shot(host, lobby_shot, 'lobby: Seafarers / Cloth for Katan, 3-4 players only')
     host.get_by_test_id('create-room').click()
     code = host.get_by_test_id('room-code').inner_text()
     for page in pages[1:]:
@@ -367,7 +367,7 @@ def run():
                 host.locator('#tool-help').click()
                 for key in ('setup', 'trade', 'produce', 'score', 'ships', 'pirate', 'win'):
                     expect(host.get_by_test_id(f'help-cloth-{key}')).to_be_visible()
-                shot(host, 'help-cloth-svg-desktop', 'setup done with three settlements each; help panel shows the Cloth for Catan rules')
+                shot(host, 'help-cloth-svg-desktop', 'setup done with three settlements each; help panel shows the Cloth for Katan rules')
                 finish_live(contexts, pages, identity, game_id)
             for context in contexts:
                 context.close()

@@ -6,7 +6,7 @@
     {
       "name": "lobby-wonders-of-catan",
       "status": "PASS",
-      "note": "lobby: Seafarers / The Wonders of Catan, 3-4 players only",
+      "note": "lobby: Seafarers / The Wonders of Katan, 3-4 players only",
       "sha256": "4e7ca486b5fba987728e8cc95156d6d74c986cb2617ee62e292df653277f965a",
       "viewport": {
         "width": 1366,
@@ -72,7 +72,7 @@
     {
       "name": "help-wonders-svg-desktop",
       "status": "PASS",
-      "note": "setup done; help panel shows the Wonders of Catan rules",
+      "note": "setup done; help panel shows the Wonders of Katan rules",
       "sha256": "40dfe8fce402c38caf158919bdc097bcee0a292d14b4a8a52a11930a0573cb36",
       "viewport": {
         "width": 1366,

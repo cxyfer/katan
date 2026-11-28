@@ -1,5 +1,5 @@
 /**
- * Cloth for Catan（S6）的前端：部落圓片與布匹在 SVG 與 3D 的位置、玩家面板的布匹與分數來源、
+ * Cloth for Katan（S6）的前端：部落圓片與布匹在 SVG 與 3D 的位置、玩家面板的布匹與分數來源、
  * 偷布匹的選擇、說明與事件文字、結果畫面（單一／共同勝利、布匹耗盡不顯示目標分）與音效。
  */
 
@@ -61,7 +61,7 @@ function controllerFor(view: GameView, locale: 'en' | 'zh-Hant' = 'en', actions:
   return { state, dispatch: vi.fn(), actions } as unknown as TableController;
 }
 
-describe('Cloth for Catan board (SVG)', () => {
+describe('Cloth for Katan board (SVG)', () => {
   const svg = (view: GameView) => {
     const geometry = buildGeometry(view.board.topologyId, 100, view.board.terrain);
     return render(<LocaleProvider locale="en"><SvgBoard svgRef={() => undefined} geometry={geometry} view={view}
@@ -109,7 +109,7 @@ describe('Cloth for Catan board (SVG)', () => {
   });
 });
 
-describe('Cloth for Catan board (3D)', () => {
+describe('Cloth for Katan board (3D)', () => {
   it('stands every tribe on its vertex with the stack of cloth pointing away from the island, and gives the 8 discs a number token', () => {
     const view = viewOf(clothState());
     const geometry = buildGeometry(view.board.topologyId, 100, view.board.terrain);
@@ -134,7 +134,7 @@ describe('Cloth for Catan board (3D)', () => {
   });
 });
 
-describe('Cloth for Catan players panel', () => {
+describe('Cloth for Katan players panel', () => {
   function panel(locale: 'en' | 'zh-Hant') {
     cleanup();
     const state = clothState();
@@ -164,7 +164,7 @@ describe('Cloth for Catan players panel', () => {
   });
 });
 
-describe('Cloth for Catan pirate and stealing cloth', () => {
+describe('Cloth for Katan pirate and stealing cloth', () => {
   /** p1 搬了海盜，旁邊 p2（有牌也有布匹）與 p3（只有布匹）都有船。 */
   function stealing(): GameView {
     const state = clothState();
@@ -235,7 +235,7 @@ describe('Cloth for Catan pirate and stealing cloth', () => {
   });
 });
 
-describe('Cloth for Catan text', () => {
+describe('Cloth for Katan text', () => {
   const names = (id: string) => id.toUpperCase();
 
   function helpFor(locale: 'en' | 'zh-Hant') {
@@ -279,7 +279,7 @@ describe('Cloth for Catan text', () => {
     }
   });
 
-  it('setup placements read 1/3 … 3/3 in Cloth for Catan and keep 1/2, 2/2 elsewhere', () => {
+  it('setup placements read 1/3 … 3/3 in Cloth for Katan and keep 1/2, 2/2 elsewhere', () => {
     const line = (params: Record<string, unknown>) => translateEvent('en', makeEvent(1, 'setup.building', { playerId: 'p1', vertex: 5, ...params }), names).text;
     expect(line({ round: 3, rounds: 3 })).toBe('P1 placed a 3/3 settlement at intersection 5.');
     expect(line({ round: 2, rounds: 3 })).toBe('P1 placed a 2/3 settlement at intersection 5.');
@@ -303,7 +303,7 @@ describe('Cloth for Catan text', () => {
   });
 });
 
-describe('Cloth for Catan result screen', () => {
+describe('Cloth for Katan result screen', () => {
   function result(locale: 'en' | 'zh-Hant', edit: (state: GameState) => void) {
     cleanup();
     const state = clothState(4);
@@ -369,7 +369,7 @@ describe('Cloth for Catan result screen', () => {
   });
 });
 
-describe('Cloth for Catan sounds', () => {
+describe('Cloth for Katan sounds', () => {
   it('every winner of a shared victory hears the victory cue; the others hear game over; a single winner is unchanged', () => {
     const shared = makeEvent(1, 'game.finished', { playerId: 'p1', playerIds: ['p1', 'p3'], reason: 'victory', score: 6, cause: 'clothExhausted' });
     expect(cueForEvent(shared, 'p1')).toBe('game.victory');

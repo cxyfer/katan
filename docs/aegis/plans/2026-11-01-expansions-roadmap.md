@@ -246,7 +246,7 @@ As built (2026-11-02, `feat/traders-barbarians`; details in
 `docs/aegis/work/2026-11-01-traders-barbarians.md`):
 
 - Source TB25 = CN3089 (2025, `v6.250701`). Its variants are the Friendly
-  Robber, Harbors of Catan (Strongest Ports, the old "harbourmaster"), Event
+  Robber, Harbors of Katan (Strongest Ports, the old "harbourmaster"), Event
   Cards and Catan for Two. Registered: Friendly Robber, Harbors and both
   together on the base board (enabled); Event Cards alone and with the other
   variants (registered, `implemented: false`: TB25 omits the deck's card list);
@@ -270,7 +270,7 @@ As built (2026-11-02, `feat/traders-barbarians`; details in
 
 Standalone 3/4 players. Land Ho! first (free ship movement, cargo of
 settlers/crew, fog revealed by server randomness and never projected early,
-harbour settlements), then Pirate Lairs, Fish for Catan, Spices for Catan and
+harbour settlements), then Pirate Lairs, Fish for Katan, Spices for Katan and
 the full Explorers & Pirates campaign. Never combinable with Seafarers;
 C&K/T&B combinations deferred.
 
