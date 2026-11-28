@@ -23,7 +23,7 @@ const lowOnForestPasture = numbers.some((disc, hex) => [2, 3, 11, 12].includes(d
 const fixed = buildProfileLayout(getProfile(profileId), { mode: 'fixed', playerCount, rng: seededRng(1) });
 const sameAsFixed = JSON.stringify(fixed.numbers) === JSON.stringify(numbers) && JSON.stringify(fixed.terrain) === JSON.stringify(terrain);
 const robberOnTwelve = numbers[board.robber] === 12;
-// S10b：世外部落右側 3 格不得放 5、6、8、9；卡坦奇觀緊鄰沙漠的 2 格不得放紅色圓片；布匹產地有兩個 12 號格。
+// S10b：世外部落右側 3 格不得放 5、6、8、9；喀坦奇觀緊鄰沙漠的 2 格不得放紅色圓片；布匹產地有兩個 12 號格。
 const cellAt = (cell) => byKey.get(`${cell.q},${cell.r}`);
 const tribeRestrictedBad = FT_VARIABLE_RESTRICTED.some((cell) => [5, 6, 8, 9].includes(numbers[cellAt(cell)]));
 const wondersRedBesideDesert = WC_VARIABLE_NO_RED.some((cell) => red(numbers[cellAt(cell)]));

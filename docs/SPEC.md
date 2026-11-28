@@ -136,7 +136,7 @@ R-CHAT acceptance: mixed-locale clients negotiate in text then confirm a structu
 
 ### 4.6 Presence, host transfer, pause, and abandonment
 
-D-03 is confirmed with configurable room policies and the fixed safeguards in §5.8; these are online room behaviors, not changes to physical CATAN scoring. Defaults are no turn clock/AI, a five-minute disconnect grace period, all-seat consent for pause/resume, and the defined connected-player abandonment option. If enabled, a turn clock is advisory only: expiry prompts players but never chooses a move, discards, skips, or awards a win. The room's disconnect grace period is measured from the server-observed loss of the seat's last authenticated live connection; it is a presence threshold, not a move deadline. The server records `disconnected_at` after a transport close or expiry of its documented heartbeat-liveness deadline, not when the connection was created; successful seat reconnection clears it. After service restart, start a fresh recovery grace period before absence can authorize host transfer or abandonment; do not count server downtime as player inactivity.
+D-03 is confirmed with configurable room policies and the fixed safeguards in §5.8; these are online room behaviors, not changes to physical Katan scoring. Defaults are no turn clock/AI, a five-minute disconnect grace period, all-seat consent for pause/resume, and the defined connected-player abandonment option. If enabled, a turn clock is advisory only: expiry prompts players but never chooses a move, discards, skips, or awards a win. The room's disconnect grace period is measured from the server-observed loss of the seat's last authenticated live connection; it is a presence threshold, not a move deadline. The server records `disconnected_at` after a transport close or expiry of its documented heartbeat-liveness deadline, not when the connection was created; successful seat reconnection clears it. After service restart, start a fresh recovery grace period before absence can authorize host transfer or abandonment; do not count server downtime as player inactivity.
 
 | Situation | Confirmed/default behavior | Authority and recovery |
 |---|---|---|
@@ -219,17 +219,17 @@ Room configuration is validated as a complete ruleset, not as independent unchec
 
 | Source ID | Confirmed authoritative edition | Required coverage |
 |---|---|---|
-| B25 | CATAN – The Game, CN3081, 2025 | Base setup, supply, actions, cards, awards, scoring, and almanac exceptions. |
-| B56-25 | CATAN – 5–6, CN3082, 2025 | Larger setup/supply and paired-player roles, action permissions, and victory timing. |
-| SF25 | CATAN – Seafarers, CN3083, 2025 (20 pp.) | Ships, pirate, gold, routes (pp. 2–3), and the exact selected scenario's map/setup/scoring: Heading for New Shores (pp. 4–5), the seven further scenarios and New World (pp. 6–20). |
-| SF56-25 | CATAN – Seafarers 5–6, CN3084, 2025 | Scenario layouts/supply for 5–6 and each paired actor's ship actions. |
-| CK25 | CATAN – Cities & Knights, CN3087, 2025 | Replacement setup/production/cards, knights, events, city improvements, and victory. |
-| CK56-25 | CATAN – Cities & Knights 5–6, CN3088, 2025 | 5–6 player supplies, paired-player permissions, event sequence, and scoring. |
+| B25 | The Game, CN3081, 2025 | Base setup, supply, actions, cards, awards, scoring, and almanac exceptions. |
+| B56-25 | 5–6, CN3082, 2025 | Larger setup/supply and paired-player roles, action permissions, and victory timing. |
+| SF25 | Seafarers, CN3083, 2025 (20 pp.) | Ships, pirate, gold, routes (pp. 2–3), and the exact selected scenario's map/setup/scoring: Heading for New Shores (pp. 4–5), the seven further scenarios and New World (pp. 6–20). |
+| SF56-25 | Seafarers 5–6, CN3084, 2025 | Scenario layouts/supply for 5–6 and each paired actor's ship actions. |
+| CK25 | Cities & Knights, CN3087, 2025 | Replacement setup/production/cards, knights, events, city improvements, and victory. |
+| CK56-25 | Cities & Knights 5–6, CN3088, 2025 | 5–6 player supplies, paired-player permissions, event sequence, and scoring. |
 | COMB | Official Seafarers/Cities & Knights combination guidance, reviewed 2026-10-26 | Scenario suitability and explicit interaction overrides. |
-| EP25 | CATAN – Explorers & Pirates, CN3085, 2025 rulebook (`v6.251001`) | Turn phases, coins, harbour settlements, ships with cargo, settlers and crews, movement, exploration, pirate ships, tribute, chase, the three missions and victory. |
-| EP25-M | CATAN – Explorers & Pirates, CN3085, 2025 Mission Guide (`v6.251001`) | Scenario list and targets, CATAN components kept, common setup, and each mission set's map, setup and additions (Land Ho!, Pirate Lairs, Fish for Catan, Spices for Catan). |
-| TB25 | CATAN – Traders & Barbarians, CN3089, 2025 (`v6.250701`) | Variants (p. 4–6) and the five scenarios (pp. 9–24): setup maps, components, rules and victory targets on the base board for 3–4 players. |
-| SFCN-20 | CATAN – Seafarers, Traditional Chinese manual (Broadway Toys, © 2020; original © 1997, 2015 KOSMOS), 19 page images uploaded by a third party; **cross-check only**, not an official 2025 edition | Cross-checks SF25 pp. 6–20 (component tables, maps) and supplies zh-Hant terms; where it differs from SF25, SF25 governs. See `docs/aegis/specs/2026-11-22-seafarers-scenarios.md` §2.3. |
+| EP25 | Explorers & Pirates, CN3085, 2025 rulebook (`v6.251001`) | Turn phases, coins, harbour settlements, ships with cargo, settlers and crews, movement, exploration, pirate ships, tribute, chase, the three missions and victory. |
+| EP25-M | Explorers & Pirates, CN3085, 2025 Mission Guide (`v6.251001`) | Scenario list and targets, Katan components kept, common setup, and each mission set's map, setup and additions (Land Ho!, Pirate Lairs, Fish for Katan, Spices for Katan). |
+| TB25 | Traders & Barbarians, CN3089, 2025 (`v6.250701`) | Variants (p. 4–6) and the five scenarios (pp. 9–24): setup maps, components, rules and victory targets on the base board for 3–4 players. |
+| SFCN-20 | Seafarers, Traditional Chinese manual (Broadway Toys, © 2020; original © 1997, 2015 KOSMOS), 19 page images uploaded by a third party; **cross-check only**, not an official 2025 edition | Cross-checks SF25 pp. 6–20 (component tables, maps) and supplies zh-Hant terms; where it differs from SF25, SF25 governs. See `docs/aegis/specs/2026-11-22-seafarers-scenarios.md` §2.3. |
 
 Direct source links are in §15. Before enabling a profile, record the exact downloaded edition, publication identifier, content hash, relevant pages/sections, and date for HTML guidance in its implementation evidence. A changing download URL alone is not a version lock. Scenario-specific rules override expansion general rules; expansion rules override base rules. Compatible official clarifications resolve ambiguities. An old FAQ's special-building answer cannot override B56-25. Conflicting sources remain an explicit unresolved fixture until reconciled; do not invent a house rule.
 
@@ -312,9 +312,9 @@ Confirmed D-02 selects **Heading for New Shores** as the first Seafarers scenari
 | `sf-fog-islands-2025` | 3, 4 | SF25 The Fog Islands pp. 8–9; setup modes `fixed`, `variable` (p. 9) | 12 | R-SF, R-SFX-S3, R-SFX-S10a (implemented and enabled; no bot seats) |
 | `sf-through-the-desert-2025` | 3, 4 | SF25 Through the Desert pp. 10–11; setup modes `fixed`, `variable` (p. 11) | 14 | R-SF, R-SFX-S4, R-SFX-S10a (implemented and enabled; no bot seats) |
 | `sf-forgotten-tribe-2025` | 3, 4 | SF25 The Forgotten Tribe pp. 12–13; setup modes `fixed`, `variable` (p. 13) | 13 | R-SF, R-SFX-S5, R-SFX-S10b (implemented and enabled; no bot seats) |
-| `sf-cloth-for-catan-2025` | 3, 4 | SF25 Cloth for Catan pp. 14–15; setup modes `fixed`, `variable` (p. 15, the starting player picks the robber's 12 hex) | 14, or five villages without cloth at the end of a turn | R-SF, R-SFX-S6, R-SFX-S10b (implemented and enabled; no bot seats) |
+| `sf-cloth-for-catan-2025` | 3, 4 | SF25 Cloth for Katan pp. 14–15; setup modes `fixed`, `variable` (p. 15, the starting player picks the robber's 12 hex) | 14, or five villages without cloth at the end of a turn | R-SF, R-SFX-S6, R-SFX-S10b (implemented and enabled; no bot seats) |
 | `sf-pirate-islands-2025` | 3, 4 | SF25 The Pirate Islands pp. 16–17 | 10 and the own fortress retaken | R-SF, R-SFX-S7 (implemented and enabled; no bot seats) |
-| `sf-wonders-of-catan-2025` | 3, 4 | SF25 The Wonders of Catan pp. 18–19; setup modes `fixed`, `variable` (p. 18) | 10 and the most wonder levels, or all four levels | R-SF, R-SFX-S8, R-SFX-S10b (implemented and enabled; no bot seats) |
+| `sf-wonders-of-catan-2025` | 3, 4 | SF25 The Wonders of Katan pp. 18–19; setup modes `fixed`, `variable` (p. 18) | 10 and the most wonder levels, or all four levels | R-SF, R-SFX-S8, R-SFX-S10b (implemented and enabled; no bot seats) |
 | `sf-new-world-2025` | 3, 4 | SF25 New World p. 20 | 12 | R-SF, R-SFX-S9 (implemented and enabled; no bot seats) |
 | `ep-land-ho-2025` | 3, 4 | EP25-M pp. 4–7 Land Ho! printed start | 8 | R-EP (exploration, ships, settlers, coins) |
 | `ep-pirate-lairs-2025` | 3, 4 | EP25-M pp. 8–13 Pirate Lairs printed start | 12 | R-EP plus pirate ships, crews, lairs |
@@ -344,7 +344,7 @@ Each Traders & Barbarians scenario or variant set is its own profile on the base
 | `tb-barbarian-attack-2025` | `tb-barbarian-attack` | variable | 12 | enabled |
 | `tb-traders-barbarians-2025` | `tb-traders-barbarians` | variable | 13 | enabled |
 
-Scenario maps use the frame as printed on the TB25 maps (topology `tb-r2`; the T&B scenario adds interior paths, `tb-traders-r2`). R-TB fixtures cover each row's setup, components with finite supplies, every new command and response, scoring and victory, privacy of hidden tokens and decks, and simulated three- and four-player games (FIDELITY §Traders & Barbarians). Variant-with-scenario pairings, Catan for Two, 5–6 players and combinations with Seafarers or Cities & Knights are not registered. Since v0.4.4 every enabled row offers easy and standard bot seats (`hard` plays only the base game); the event-card rows offer none.
+Scenario maps use the frame as printed on the TB25 maps (topology `tb-r2`; the T&B scenario adds interior paths, `tb-traders-r2`). R-TB fixtures cover each row's setup, components with finite supplies, every new command and response, scoring and victory, privacy of hidden tokens and decks, and simulated three- and four-player games (FIDELITY §Traders & Barbarians). Variant-with-scenario pairings, Katan for Two, 5–6 players and combinations with Seafarers or Cities & Knights are not registered. Since v0.4.4 every enabled row offers easy and standard bot seats (`hard` plays only the base game); the event-card rows offer none.
 
 ### 5.8 Room-policy settings and post-start approval
 
@@ -793,19 +793,19 @@ Operational values such as public rate limits, room caps, interrupted/finished-g
 
 ### External references
 
-- Official base game overview and rulebook download: [CATAN](https://www.catan.com/catan)
-- Official 5–6 player expansion overview: [Play CATAN with 5 to 6 Players](https://www.catan.com/explore-catan/catan-basegame-expansions/play-catan-5-6-players)
+- Official base game overview and rulebook download: [Base game](https://www.catan.com/catan)
+- Official 5–6 player expansion overview: [Play with 5 to 6 Players](https://www.catan.com/explore-catan/catan-basegame-expansions/play-catan-5-6-players)
 - Official Seafarers overview, rules, and player-count information: [Seafarers](https://www.catan.com/seafarers)
 - Official Cities & Knights overview and Seafarers combination notes: [Cities & Knights](https://www.catan.com/cities-knights)
-- Official expansion family and scenario compatibility overview: [CATAN Basegame + Expansions](https://www.catan.com/explore-catan/catan-core-family-games)
+- Official expansion family and scenario compatibility overview: [Basegame + Expansions](https://www.catan.com/explore-catan/catan-core-family-games)
 - Colyseus rooms and lifecycle: [Rooms](https://docs.colyseus.io/room)
 - Colyseus graceful shutdown guidance: [Graceful Shutdown](https://docs.colyseus.io/server/graceful-shutdown)
-- CATAN intellectual-property policy: [Guidelines Dealing with Intellectual Property](https://www.catan.com/guidelines-dealing-intellectual-property-catan)
+- Intellectual-property policy: [Guidelines Dealing with Intellectual Property](https://www.catan.com/guidelines-dealing-intellectual-property-catan)
 
 #### Edition-specific rule sources
 
-- **B25:** [CATAN – The Game, CN3081 (2025)](https://www.catan.com/sites/default/files/2025-03/CN3081%20CATAN%E2%80%93The%20Game%20Rulebook%20secure%20%281%29.pdf).
-- **B56-25:** [CATAN – 5–6, CN3082 (2025)](https://www.catan.com/sites/default/files/2025-03/CN3082%20CATAN%20%E2%80%93%205-6%20Rulebook%202025%20reduced.pdf), especially p.3 paired turns, card timing and victory.
+- **B25:** [The Game, CN3081 (2025)](https://www.catan.com/sites/default/files/2025-03/CN3081%20CATAN%E2%80%93The%20Game%20Rulebook%20secure%20%281%29.pdf).
+- **B56-25:** [5–6, CN3082 (2025)](https://www.catan.com/sites/default/files/2025-03/CN3082%20CATAN%20%E2%80%93%205-6%20Rulebook%202025%20reduced.pdf), especially p.3 paired turns, card timing and victory.
 - **SF25:** [Seafarers, CN3083 (2025)](https://www.catan.com/sites/default/files/2025-03/CN3083%20CATAN%E2%80%93Seafarers%20Rulebook%202025%20secured%20reduced.pdf), pp.2–5 general rules and Heading for New Shores.
 - **SF56-25:** [Seafarers 5–6, CN3084 (2025)](https://www.catan.com/sites/default/files/2025-03/CN3084%20CATAN%20%E2%80%93%20Seafarers_%205-6%20Player_%20Rulebook.pdf), pp.2–4 paired roles, scenario inheritance and Heading for New Shores.
 - **CK25:** [Cities & Knights, CN3087 (2025)](https://www.catan.com/sites/default/files/2025-03/CN3087%20CATAN%E2%80%93Cities%26Knights_%20Rulebook.pdf).

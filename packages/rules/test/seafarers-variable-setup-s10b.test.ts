@@ -1,5 +1,5 @@
 /**
- * R-SFX-S10b：世外部落（SF25 p. 13）、布匹產地（p. 15）、卡坦奇觀（p. 18）的 variable setup。
+ * R-SFX-S10b：世外部落（SF25 p. 13）、布匹產地（p. 15）、喀坦奇觀（p. 18）的 variable setup。
  * 1,000 個種子：配件數量、約束、固定元素不變、確定性；fixed 不變；S6 選強盜步驟；variable 整局模擬。
  */
 
@@ -291,7 +291,7 @@ describe('S6 選強盜步驟（variable，SF25 p. 15）', () => {
   });
 });
 
-describe('S8 卡坦奇觀 variable（SF25 p. 18，1,000 種子）', () => {
+describe('S8 喀坦奇觀 variable（SF25 p. 18，1,000 種子）', () => {
   it('沙漠、小島、海洋、港口位置不變；大島 22 格洗牌；緊鄰沙漠的 2 格沒有 6、8；強盜在沙漠', () => {
     const fixed = layoutOf('wonders-of-catan', 3, 'fixed', 1);
     const fixedLand = landOf(fixed);

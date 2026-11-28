@@ -11,7 +11,7 @@ rule table, S2 four islands). Profile `sf-fog-islands-2025` (3 and 4 players,
 
 | Id | Edition | Publication | File | SHA-256 | Pages used |
 |---|---|---|---|---|---|
-| SF25 | CATAN – Seafarers, 2025 (`v6.250401`) | CN3083 | `CN3083 CATAN–Seafarers Rulebook 2025 secured reduced.pdf` (20 pp.) | `a499abe2b613afd618dd3c806790400c7e84adebcc9b9ab19a24fb80dd04b099` (same file as `2026-11-01-seafarers.md`) | 2–3 (rules), 8 (The Fog Islands, 3 players: map, component table, setup, exploration, victory), 9 (4 players: map, component table, variable-setup text) |
+| SF25 | Seafarers, 2025 (`v6.250401`) | CN3083 | 20 pp. | `a499abe2b613afd618dd3c806790400c7e84adebcc9b9ab19a24fb80dd04b099` (same file as `2026-11-01-seafarers.md`) | 2–3 (rules), 8 (The Fog Islands, 3 players: map, component table, setup, exploration, victory), 9 (4 players: map, component table, variable-setup text) |
 
 The PDF is not in the repository. Pages were rendered at 200 dpi outside the
 repository (`p08.png` sha256 prefix `adb6783798ebb8a5`, `p09.png`

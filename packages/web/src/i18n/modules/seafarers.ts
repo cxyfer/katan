@@ -130,7 +130,7 @@ export const seafarers: ModuleCatalog = {
     'sf.help.tribe.gifts': 'Build or move a ship onto a path with a gift to take it. VP tokens count 1 point each. A development card counts as bought this turn: play it on a later turn, or reveal a victory point card at once.',
     'sf.help.tribe.ports': 'A port you take goes beside one of your coastal settlements, with one path between ports. With no legal spot it waits in front of you and is placed as soon as there is one; a placed port works at once.',
     'sf.help.tribe.win': 'There is no island bonus. The first player to reach {target} points on their turn wins.',
-    // --- Cloth for Catan ---------------------------------------------------------
+    // --- Cloth for Katan ---------------------------------------------------------
     'event.cloth.trade': '{player} opened trade with the tribe {number}{gainedSuffix}.',
     'event.cloth.produced': 'Tribe {number} paid out cloth: {gains}{shortSuffix}.',
     'event.cloth.stolen': '{player}’s pirate took a cloth token from {victim}.',
@@ -204,7 +204,7 @@ export const seafarers: ModuleCatalog = {
     'sf.help.world.islands': 'Place both starting settlements (each with a road or a ship) on one island or two: those are your home islands. Your first settlement on every other island earns +1 victory point, even if others got there first; home islands earn nothing.',
     'sf.help.world.regenerate': 'Only the host can propose redrawing the board, every player must agree and one refusal cancels it. It can be repeated until the first port is placed.',
     'sf.help.world.win': 'The first player to reach {target} points on their turn wins.',
-    // --- The Wonders of Catan ----------------------------------------------------
+    // --- The Wonders of Katan ----------------------------------------------------
     'event.wonder.chosen': '{player} claimed the {wonder}.',
     'event.wonder.built': '{player} built level {level} of the {wonder}.',
     'error.E_WONDER_HELD': 'You may only claim one wonder.',

@@ -243,7 +243,7 @@ describe('pan and zoom', () => {
     expect(screen.queryByTestId('target-vertex-3')).toBeNull();
   });
 
-  it('names the third setup round of Cloth for Catan, and round 2 stays round 2 elsewhere', async () => {
+  it('names the third setup round of Cloth for Katan, and round 2 stays round 2 elsewhere', async () => {
     const third = makeView({
       setup: { seat: 0, stage: 'building', round: 2, third: true, remaining: 3 },
       hints: makeHints({ legalSettlements: [2] }),

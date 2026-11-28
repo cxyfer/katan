@@ -153,7 +153,7 @@ export function TribeMarker({ x, y, number, cloth, up, linked, label, testId }: 
 }
 
 /**
- * 卡坦奇觀的地圖標記（交叉點）：Great Wall 是棕色方塊、Great Bridge 是紫色方塊、設置禁設點 X 是紅色叉。
+ * 喀坦奇觀的地圖標記（交叉點）：Great Wall 是棕色方塊、Great Bridge 是紫色方塊、設置禁設點 X 是紅色叉。
  * 形狀與文字標題不只靠顏色區分；標記不擋點擊（`pointerEvents: none`）。
  */
 export function WonderMarker({ x, y, kind, label, testId }: { x: number; y: number; kind: 'greatWall' | 'greatBridge' | 'x'; label: string; testId?: string }) {

@@ -265,7 +265,7 @@ function holdForRoll(state: TableState, events: readonly GameEvent[]): Partial<T
       citiesKnights: citiesKnightsView(current.view) ? current.view : null,
       tradersBarbarians: current.view.modules?.tradersBarbarians ? current.view : null,
       explorersPirates: current.view.modules?.explorersPirates ? current.view : null,
-      // 布匹產地的布匹與卡坦奇觀的可負擔層數都會隨擲骰改變，演出期間用擲骰前的投影。
+      // 布匹產地的布匹與喀坦奇觀的可負擔層數都會隨擲骰改變，演出期間用擲骰前的投影。
       // 海盜巢穴：玩家面板的被圍住提示（`pirateLine.backtrackBlocked: 'pirate'`）會透露海盜的新落點，也用擲骰前的投影與提示。
       seafarers: current.view.modules?.seafarers && ((current.view.modules.seafarers as { cloth?: unknown; wonders?: unknown; pirateIslands?: unknown }).cloth || (current.view.modules.seafarers as { wonders?: unknown }).wonders || (current.view.modules.seafarers as { pirateIslands?: unknown }).pirateIslands) ? current.view : null,
       board: rollChangesBoard(current.view) ? current.view : null,

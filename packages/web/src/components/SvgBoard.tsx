@@ -124,7 +124,7 @@ export function SvgBoard({ svgRef, geometry, view, arrivals = [], active = null,
         <g transform={`translate(${viewBoxCenter.x + pan.x} ${viewBoxCenter.y + pan.y}) scale(${zoom}) translate(${-viewBoxCenter.x} ${-viewBoxCenter.y})`}>
           <StaticTiles geometry={geometry} terrain={board.terrain} numbers={board.numbers} ids={ids} />
           <TbSvgUnder geometry={geometry} view={view} />
-          {/* 卡坦奇觀：Great Wall、Great Bridge 與 X 標記（交叉點），畫在村落與城市之下，蓋在標記上的建築仍看得到。 */}
+          {/* 喀坦奇觀：Great Wall、Great Bridge 與 X 標記（交叉點），畫在村落與城市之下，蓋在標記上的建築仍看得到。 */}
           {(['greatWall', 'greatBridge', 'x'] as const).flatMap((kind) => (seafarersView(view)?.wonders?.markers[kind] ?? []).map((index) => {
             const vertex = geometry.vertices[index];
             return vertex ? <WonderMarker key={`${kind}-${index}`} testId={`wonder-marker-${kind}-${index}`} x={vertex.x} y={vertex.y} kind={kind} label={t(`sf.wonder.marker.${kind}`)} /> : null;
@@ -276,7 +276,7 @@ export function SvgBoard({ svgRef, geometry, view, arrivals = [], active = null,
           })}
           {/* 海盜巢穴：航道、beachhead、堡壘旁的 lair 與船線的下一個目標。 */}
           <SvgPirateIslands geometry={geometry} view={view} nameResolver={nameResolver} />
-          {/* 卡坦奇觀不使用海盜。 */}
+          {/* 喀坦奇觀不使用海盜。 */}
           {seafarersView(view) && !seafarersView(view)!.wonders && !(seafarersView(view)!.pirateIslands && board.pirate === null) && (() => {
             const hex = board.pirate === null ? null : geometry.hexes[board.pirate];
             const spot = hex ? { x: hex.cx, y: hex.cy + 4 } : pirateFrameSpot(geometry);

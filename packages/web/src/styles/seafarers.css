@@ -19,7 +19,7 @@
 .world-harbor p { margin: .25rem 0; }
 .world-harbor .button { width: 100%; min-height: 34px; margin-top: .3rem; font-size: .74rem; }
 
-/* 卡坦奇觀：奇觀牌與進度（SVG 與 3D 共用，手機單欄） */
+/* 喀坦奇觀：奇觀牌與進度（SVG 與 3D 共用，手機單欄） */
 .wonders-panel { margin-top: 0.75rem; }
 .wonders-panel__cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); }
 .wonders-panel__card { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.5rem; border: 1px solid var(--line, #c9b48a); border-radius: 6px; font-size: 0.85rem; }

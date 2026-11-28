@@ -1,5 +1,5 @@
 /**
- * Explorers & Pirates boards (CATAN – Explorers & Pirates, CN3085, 2025).
+ * Explorers & Pirates boards (Explorers & Pirates, CN3085, 2025).
  *
  * Transcribed from the printed maps and hex tables:
  *   - Land Ho!: EP25-M (Mission Guide) p. 4;

@@ -7,7 +7,7 @@ publication remain open. See the [verification record](../work/2026-10-29-island
 
 The user rejected the visual result of PR #8 and supplied Hearthsea video,
 screenshots, and the heart-island site as references. The requested deliverable
-is a modeled Catan board with distinct terrain, harbors, settlements and roads,
+is a modeled Katan board with distinct terrain, harbors, settlements and roads,
 and usable camera movement and zoom. The user's instruction to continue
 implementation authorizes this work; the previous proposal's fixed-camera
 restriction is superseded by this request.

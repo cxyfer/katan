@@ -15,7 +15,7 @@ confirmed by the user), the boxed-in-line backtracking rule (`stuckLineBacktrack
 
 | Id | Edition | Publication | File | SHA-256 | Pages used |
 |---|---|---|---|---|---|
-| SF25 | CATAN – Seafarers, 2025 (`v6.250401`) | CN3083 | `CN3083 CATAN–Seafarers Rulebook 2025 secured reduced.pdf` (20 pp.) | `a499abe2b613afd618dd3c806790400c7e84adebcc9b9ab19a24fb80dd04b099` (same file as `2026-11-01-seafarers.md`) | 2–3 (rules), 16–17 (The Pirate Islands: setup, pirate movement and attacks, shipbuilding, building on the pirate island, warships, conquering a fortress, winning, component table; the map is a two-page spread) |
+| SF25 | Seafarers, 2025 (`v6.250401`) | CN3083 | 20 pp. | `a499abe2b613afd618dd3c806790400c7e84adebcc9b9ab19a24fb80dd04b099` (same file as `2026-11-01-seafarers.md`) | 2–3 (rules), 16–17 (The Pirate Islands: setup, pirate movement and attacks, shipbuilding, building on the pirate island, warships, conquering a fortress, winning, component table; the map is a two-page spread) |
 
 Rendered pages (outside the repository, read as images): `p16.png`
 `da6bbf55db6623043729ecd72d56da79c17f8b0056143869e1f6695fbdae3e73`, `p17.png`
@@ -554,7 +554,7 @@ every UI command. `docs/screenshots/seafarers-pirate-islands/report.json` lists 
 
 | # | Item | Decision |
 |---|---|---|
-| R1 | `robberMoves` | A knight turned into a warship is not a robber move: `BanditMove` has an optional `robberMove: false` (set by `knightToWarship`) and the engine skips `stats.robberMoves` for it; `devCardsPlayed.knight` and `playedKnights` still count. Every other profile still counts it (test with Cloth for Catan, D7). This replaces the "statistics counter only" limitation above |
+| R1 | `robberMoves` | A knight turned into a warship is not a robber move: `BanditMove` has an optional `robberMove: false` (set by `knightToWarship`) and the engine skips `stats.robberMoves` for it; `devCardsPlayed.knight` and `playedKnights` still count. Every other profile still counts it (test with Cloth for Katan, D7). This replaces the "statistics counter only" limitation above |
 | R2 | 3D lair and banner spot | The shore-edge filter forgot land-to-frame edges (`edge.hexes.length === 1`), so the red (0,0) and orange (-3,6) fortresses fell back to the hex-centre direction. It now uses the same test as `isSeaEdge`. Test: for all four fortresses the spot is aligned with a shore edge (not the fallback). The 22 browser cases were re-run (0 page errors, 16 kept); the red banner now stands on the shore beside the fortress |
 | R3 | Result statistics | `buildStatsRows` subtracts unrecaptured fortresses (`lairs > 0`) from the settlement count, like `PlayersPanel`. Test: 2 buildings, 1 counted; 2 after the recapture |
 | R4 | Test name | The "free ship is not converted" test now adds a free coastal ship, makes every line ship a warship, and expects `E_NO_WARSHIP_TARGET` and that the free ship is not recorded as a warship |

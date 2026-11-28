@@ -1,5 +1,5 @@
 /**
- * The Wonders of Catan（S8）的前端：Great Wall／Great Bridge／X 標記在 SVG 與 3D、沒有海盜、奇觀牌（可認領、可蓋）與
+ * The Wonders of Katan（S8）的前端：Great Wall／Great Bridge／X 標記在 SVG 與 3D、沒有海盜、奇觀牌（可認領、可蓋）與
  * 每位玩家的進度、小島獎勵 1 分、說明與事件文字、結果畫面（完成奇觀與「10 分且層數最高」都不顯示目標分）與音效。
  */
 
@@ -58,7 +58,7 @@ function controllerFor(view: GameView, locale: 'en' | 'zh-Hant' = 'en', actions:
 
 const names = (id: string) => id.toUpperCase();
 
-describe('Wonders of Catan board (SVG)', () => {
+describe('Wonders of Katan board (SVG)', () => {
   const svg = (view: GameView) => {
     const geometry = buildGeometry(view.board.topologyId, 100, view.board.terrain);
     return render(<LocaleProvider locale="en"><SvgBoard svgRef={() => undefined} geometry={geometry} view={view}
@@ -90,7 +90,7 @@ describe('Wonders of Catan board (SVG)', () => {
   });
 });
 
-describe('Wonders of Catan board (3D)', () => {
+describe('Wonders of Katan board (3D)', () => {
   it('every marker vertex exists in the geometry and each kind has its own model', () => {
     const view = viewOf(wondersState());
     const geometry = buildGeometry(view.board.topologyId, 100, view.board.terrain);
@@ -104,7 +104,7 @@ describe('Wonders of Catan board (3D)', () => {
   });
 });
 
-describe('Wonders of Catan panel', () => {
+describe('Wonders of Katan panel', () => {
   const panel = (state: GameState, actions: Record<string, unknown> = {}, locale: 'en' | 'zh-Hant' = 'en') => {
     cleanup();
     const view = viewOf(state);
@@ -164,7 +164,7 @@ describe('Wonders of Catan panel', () => {
     cleanup();
   });
 
-  it('renders nothing outside The Wonders of Catan and reads in zh-Hant', () => {
+  it('renders nothing outside The Wonders of Katan and reads in zh-Hant', () => {
     cleanup();
     const other = createGame({ profileId: 'sf-new-shores-2025', players: ['p1', 'p2', 'p3'].map((id, seat) => ({ id, nickname: id, color: COLORS[seat]! })), setupMode: 'fixed', rng: seededRng(4) });
     const { container } = render(<LocaleProvider locale="en"><WondersPanel controller={controllerFor(viewOf(other))} /></LocaleProvider>);
@@ -287,7 +287,7 @@ describe('Wonders of Catan panel', () => {
   });
 });
 
-describe('Wonders of Catan text', () => {
+describe('Wonders of Katan text', () => {
   function helpFor(locale: 'en' | 'zh-Hant') {
     cleanup();
     render(<LocaleProvider locale={locale}><HelpPanel controller={controllerFor(viewOf(wondersState()), locale)} /></LocaleProvider>);
@@ -327,7 +327,7 @@ describe('Wonders of Catan text', () => {
   });
 });
 
-describe('Wonders of Catan result screen', () => {
+describe('Wonders of Katan result screen', () => {
   function result(locale: 'en' | 'zh-Hant', cause: 'wonderComplete' | 'wonderLead' | undefined) {
     cleanup();
     const state = wondersState(4);
@@ -367,7 +367,7 @@ describe('Wonders of Catan result screen', () => {
   });
 });
 
-describe('Wonders of Catan sounds', () => {
+describe('Wonders of Katan sounds', () => {
   it('claiming and building have a cue and the winner hears the victory cue', () => {
     expect(cueForEvent(makeEvent(1, 'wonder.chosen', { playerId: 'p1', wonder: 'greatWall' }), 'p1')).toBe('build.city');
     expect(cueForEvent(makeEvent(2, 'wonder.built', { playerId: 'p1', wonder: 'greatWall', level: 1 }), 'p2')).toBe('build.city');

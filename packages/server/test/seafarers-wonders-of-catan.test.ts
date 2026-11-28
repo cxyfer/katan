@@ -1,5 +1,5 @@
 /**
- * The Wonders of Catan（S8）經由服務：房間建立、3/4 人開局（同一張 49 格圖、9 個隨機港口、強盜在沙漠、
+ * The Wonders of Katan（S8）經由服務：房間建立、3/4 人開局（同一張 49 格圖、9 個隨機港口、強盜在沙漠、
  * 沒有海盜）、起始村落只在大島且不在標記點、認領與施工、中途重啟還原，最後完成奇觀結束。
  */
 
@@ -55,7 +55,7 @@ interface Receipt {
 const snapshot = async (client: TestClient, gameId: string): Promise<WondersSnapshot> =>
   client.expectOk<WondersSnapshot>(await client.get(`/api/games/${gameId}`));
 
-describe('The Wonders of Catan over the API', () => {
+describe('The Wonders of Katan over the API', () => {
   it('is listed as enabled and selectable, without bot seats', async () => {
     const host = await harness.client('WocLister');
     const data = host.expectOk<{

@@ -12,7 +12,7 @@ enabled by this slice.
 
 | Id | Edition | Publication | File | SHA-256 | Pages used |
 |---|---|---|---|---|---|
-| SF25 | CATAN – Seafarers, 2025 (`v6.250401`) | CN3083 | `CN3083 CATAN–Seafarers Rulebook 2025 secured reduced.pdf` (20 pp.) | `a499abe2b613afd618dd3c806790400c7e84adebcc9b9ab19a24fb80dd04b099` (same file as `2026-11-01-seafarers.md`) | 2–3 (rules, setup), 10 (Through the Desert, 3 players: map, component table, setup, victory), 11 (4 players: map, component table, variable-setup text) |
+| SF25 | Seafarers, 2025 (`v6.250401`) | CN3083 | 20 pp. | `a499abe2b613afd618dd3c806790400c7e84adebcc9b9ab19a24fb80dd04b099` (same file as `2026-11-01-seafarers.md`) | 2–3 (rules, setup), 10 (Through the Desert, 3 players: map, component table, setup, victory), 11 (4 players: map, component table, variable-setup text) |
 
 The PDF is not in the repository. The pages were rendered to images
 (`p10.png`, `p11.png`, plus 400 dpi crops) outside the repository and read as

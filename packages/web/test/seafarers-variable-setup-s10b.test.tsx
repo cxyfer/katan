@@ -1,5 +1,5 @@
 /**
- * S10b：世外部落、布匹產地、卡坦奇觀的 variable setup 在前端：大廳可選、SVG 渲染 variable 版圖；
+ * S10b：世外部落、布匹產地、喀坦奇觀的 variable setup 在前端：大廳可選、SVG 渲染 variable 版圖；
  * 布匹產地的選強盜（12 號圓片格）在 SVG 與 3D 共用的棋盤目標上可操作，提示、事件文字與兩種語言。
  */
 
@@ -91,7 +91,7 @@ describe.each(SCENARIOS)('%s variable board in the SVG renderer', (id) => {
   }
 });
 
-describe('Cloth for Catan: choosing the robber in the variable setup', () => {
+describe('Cloth for Katan: choosing the robber in the variable setup', () => {
   const twelves = (view: GameView): number[] => view.board.numbers.flatMap((n, hex) => n === 12 ? [hex] : []);
 
   it('the starting player gets an armed hex board on the two 12 hexes; everyone else gets none', () => {

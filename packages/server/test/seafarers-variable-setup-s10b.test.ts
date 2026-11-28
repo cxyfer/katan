@@ -1,5 +1,5 @@
 /**
- * S10b：世外部落、布匹產地、卡坦奇觀的 variable setup 經由服務：建 variable 房、開始、版圖符合約束；
+ * S10b：世外部落、布匹產地、喀坦奇觀的 variable setup 經由服務：建 variable 房、開始、版圖符合約束；
  * 布匹產地開局先由起始玩家選強盜（`robber` 階段），選擇前後重啟都能還原，snapshot 與投影一致。
  */
 

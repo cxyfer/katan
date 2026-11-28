@@ -77,7 +77,7 @@ export function allowBuilding(state: GameState, playerId: string, vertex: number
   // 海盜巢穴（SF25 p. 16）：起始村落只放東島；海盜群島上只有自己的 beachhead 可以蓋。
   if (scenario === 'pirate-islands') return pirateBuildingAllowed(state, playerId, vertex, options);
   if (!options.setup) return true;
-  // 卡坦奇觀（SF25 p. 18）：起始村落只放大島，不可在 Great Bridge、Great Wall 與 X 標記的交叉點；
+  // 喀坦奇觀（SF25 p. 18）：起始村落只放大島，不可在 Great Bridge、Great Wall 與 X 標記的交叉點；
   // 之後（非設置）可以在 Great Wall／Great Bridge 標記處蓋村落（那是施工條件）。
   if (scenario === 'wonders-of-catan') return islandsAt(state, vertex).includes(MAIN_ISLAND) && !isSetupForbidden(state, vertex);
   if (scenario === 'fog-islands') return onKnownLand(state, vertex);

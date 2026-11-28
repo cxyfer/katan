@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Seafarers variable setup browser evidence against the built service
 (S10a: Four Islands p. 7, Fog Islands p. 9, Through the Desert p. 11;
-S10b: Forgotten Tribe p. 13, Cloth for Catan p. 15, Wonders of Catan p. 18).
+S10b: Forgotten Tribe p. 13, Cloth for Katan p. 15, Wonders of Katan p. 18).
 
 Usage (``pnpm build`` first; the output directory must be new and empty):
 
@@ -20,9 +20,9 @@ for each scenario and 3 / 4 players (``SF_SCENARIOS=cloth-for-catan,...`` runs o
    2/3/11/12 on forest or pasture; Through the Desert has no adjacent red discs and no red
    disc on gold; the robber sits on the 12 disc (Four Islands, Fog Islands) or on the desert
    (Through the Desert); Forgotten Tribe has none of 5/6/8/9 on the three right-edge hexes of the
-   large island and the robber on a desert; Wonders of Catan has no red disc on the two land hexes
-   beside the desert and the robber on a desert; Cloth for Catan has two 12 discs.
-   Cloth for Catan starts in the ``robber`` setup stage: the starting player picks one of the two
+   large island and the robber on a desert; Wonders of Katan has no red disc on the two land hexes
+   beside the desert and the robber on a desert; Cloth for Katan has two 12 discs.
+   Cloth for Katan starts in the ``robber`` setup stage: the starting player picks one of the two
    12 hexes on the board (3 players in SVG, 4 players in 3D) and confirms; the API shows the robber
    on the chosen hex and the setup back at the starting settlements.
 3. The board is captured in SVG (3 and 4 players) and 3D (4 players) on desktop; the 4-player SVG also on a phone viewport.
@@ -108,7 +108,7 @@ def start_variable(browser, scenario, count, lobby_shot=None):
 
 
 def choose_robber(page, contexts, identity, game_id, renderer, shot_name):
-    """Cloth for Catan variable setup: the starting player picks one of the two 12 hexes on the board and confirms."""
+    """Cloth for Katan variable setup: the starting player picks one of the two 12 hexes on the board and confirms."""
     path = f'/api/games/{game_id}'
     before = snap(contexts[0], path)['view']
     assert before['turn']['setup']['stage'] == 'robber', before['turn']['setup']

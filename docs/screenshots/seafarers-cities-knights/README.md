@@ -13,7 +13,7 @@ is stopped (`ckkit.Server.patch_game`): after setup each game is put after
 the first barbarian attack (so the pirate is in play), with a second own
 ship, knights on a sea intersection and on roads, and the pirate next to the
 ship knight; for the score capture, island bonus, the science metropolis, a
-Defender of Catan point, the merchant and Longest Trade Route are written for
+Defender of Katan point, the merchant and Longest Trade Route are written for
 player 1. Other seats and filler turns are played over the API.
 
 | File | Renderer | Viewport | State |

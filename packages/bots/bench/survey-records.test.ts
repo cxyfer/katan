@@ -112,7 +112,7 @@ describe('parseShard', () => {
     expect(parseShard('c.jsonl', text(META, [game(0), unfinished])).games[1]!.finished).toBe(false);
   });
 
-  it('co-winners (Cloth for Catan, D12): every co-winner is won with a 1/k share, so a game still credits 1 win', () => {
+  it('co-winners (Cloth for Katan, D12): every co-winner is won with a 1/k share, so a game still credits 1 win', () => {
     const co = (seats: number[]): Json => ({
       ...game(1, { winner: seats[0], coWinners: seats }),
       seats: [0, 1, 2].map((index) => ({ ...seat(index, 'standard', null), won: seats.includes(index), ...(seats.includes(index) ? { winShare: 1 / seats.length } : {}) })),
