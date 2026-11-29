@@ -329,7 +329,9 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
     - endgame：
       - 自己層數已嚴格領先時，任何讓分數到達 10 的建造都算勝利。
       - 分數 ≥ 10 但沒有嚴格領先時，city 與 settlement 不算勝利。
-      - 防守：對手在第 3 層，或對手 ≥ 8 分且層數 ≥ 自己時，不和他交易，強盜優先壓他。在模組層用 `rescore`、`trade` 鉤子處理，不改 base。
+      - 防守（威脅者：對手在第 3 層，或對手 ≥ 8 分且層數 ≥ 自己）：
+        - 強盜：由 SF 既有的 `banditCandidates`（`packages/bots/src/modules/seafarers/bandit.ts`）在 S8 給威脅者的格加分。`banditChoice` 只合併 base 與模組的 `banditCandidates`，不經 `rescore`（`packages/bots/src/base/robber.ts:105-118`）。
+        - 交易：base 的 `acceptMargin` 已經拒絕分數 ≥ 目標分 − 2 的提案者（`packages/bots/src/trade.ts:152`，S8 即 ≥ 8 分），不另做。「只在第 3 層、分數未到 8」的威脅者，第一版不拒絕交易：`BotTradeHooks` 只估 goods，看不到報價與對手，要做就得新增知道對手的交易鉤子，留給 SB6 依 Q3 決定是否另開 follow-up。
     - easy 與 standard 的計畫相同，只在 choose、非致勝的 build、與立即建造的比較中用 topK = 3。
   - `packages/bots/test/harness.ts`：量測「最長無創新高的擲骰段」；接近 N 時啟用 `progress`（S8 用全體奇觀層數總和），`PROFILE_LIMITS` 定稿。不啟用時 N 維持 80。
   - `packages/server/test/seafarers-scenario-bots.test.ts`：加 S8 一列。

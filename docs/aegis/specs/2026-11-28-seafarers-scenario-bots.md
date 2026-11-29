@@ -386,7 +386,9 @@
 - **endgame**：`winCause` 取代了目標分路線（`packages/rules/src/engine.ts:612-616`），base 只看分數的判斷要在 S8 修正：
   - 自己層數已嚴格領先時，任何讓分數到達 10 的建造都算勝利。
   - 分數 ≥ 10 但沒有嚴格領先時，city 與 settlement 不算勝利。
-  - 防守：對手在第 3 層，或對手 ≥ 8 分且層數 ≥ 自己時，不和他交易，強盜優先壓他。這些在模組層用 `rescore`、`trade` 鉤子處理，不改 base。
+  - 防守（威脅者：對手在第 3 層，或對手 ≥ 8 分且層數 ≥ 自己）：
+    - 強盜：由 SF 既有的 `banditCandidates`（`packages/bots/src/modules/seafarers/bandit.ts`）在 S8 給威脅者的格加分。`banditChoice` 只合併 base 與模組的 `banditCandidates`，不經 `rescore`（`packages/bots/src/base/robber.ts:105-118`）。
+    - 交易：base 的 `acceptMargin` 已經拒絕分數 ≥ 目標分 − 2 的提案者（`packages/bots/src/trade.ts:152`，S8 即 ≥ 8 分），不另做。「只在第 3 層、分數未到 8」的威脅者，第一版不拒絕交易：`BotTradeHooks` 只估 goods，看不到報價與對手，要做就得新增知道對手的交易鉤子，留給 SB6 依 Q3 決定是否另開 follow-up。
 - **小島獎勵**：1 分，`skip: 'main'`（§4.2）。
 - 沒有海盜：`pirateTargets` 是空的。
 - Q2 指標：每局 `wonder.built` 的平均次數；easy 和 standard 座位各自至少認領過一次（整個 profile 合計）。
