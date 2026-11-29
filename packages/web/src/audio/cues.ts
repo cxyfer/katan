@@ -139,8 +139,11 @@ export function cueForEvent(event: GameEvent, selfId: string | null): SoundCue |
     case 'trade.withdrawn':
     case 'trade.expired':
       return 'trade.cancel';
-    case 'game.finished':
-      return mine ? 'game.victory' : 'game.over';
+    case 'game.finished': {
+      // 共同勝利（布匹耗盡）：每位勝者都播勝利音效。
+      const winners = Array.isArray(event.params?.playerIds) ? event.params.playerIds : [];
+      return mine || (selfId !== null && winners.includes(selfId)) ? 'game.victory' : 'game.over';
+    }
     case 'game.abandoned':
       return 'game.over';
     case 'ship.built':
@@ -149,11 +152,52 @@ export function cueForEvent(event: GameEvent, selfId: string | null): SoundCue |
     case 'ship.moved':
       return 'ship.move';
     case 'pirate.moved':
+    case 'pirate.cruised':
+      return 'pirate.move';
+    // 海盜巢穴：被攻擊並輸了（被棄牌）沿用偷牌音效；贏了選牌沿用金礦；7 的偷牌與一般偷牌同音。
+    case 'pirate.attacked':
+      return event.params?.result !== 'lost' || event.params?.count === 0 ? null : selfId !== null && playerId(event, 'playerId') === selfId ? 'robber.stolenFromYou' : 'robber.steal';
+    case 'pirate.gifted':
+      return event.params?.resource === null ? null : 'gold.pick';
+    // 戰船與進攻堡壘：改裝戰船沿用建造船的音效；贏了或收復沿用島嶼獎勵，輸了沿用被搶的音效，平手沿用移船；海盜離場沿用海盜移動。
+    case 'warship.converted':
+      return 'ship.build';
+    case 'fortress.attacked':
+      return event.params?.result === 'won' ? 'island.bonus' : event.params?.result === 'tie' ? 'ship.move' : selfId !== null && playerId(event, 'playerId') === selfId ? 'robber.stolenFromYou' : 'robber.steal';
+    case 'fortress.recaptured':
+      return 'build.city';
+    case 'pirate.removed':
       return 'pirate.move';
     case 'gold.chosen':
       return 'gold.pick';
+    case 'seven.stole':
+      return selfId !== null && playerId(event, 'victim') === selfId ? 'robber.stolenFromYou' : 'robber.steal';
     case 'island.bonus':
+    case 'tribe.gift':
       return 'island.bonus';
+    // 新世界：港口放下與版圖重新產生（重新產生沿用迷霧散去的音效）。
+    case 'world.harborPlaced':
+      return 'ship.build';
+    case 'world.regenerated':
+      return 'explore.reveal';
+    // 未知海域翻開一格：與 E&P 探索同一個迷霧散去的音效。
+    case 'fog.revealed':
+      return 'explore.reveal';
+    // 喀坦奇觀：認領與每蓋一層沿用建造音效。
+    case 'wonder.chosen':
+    case 'wonder.built':
+      return 'build.city';
+    case 'harbor.placed':
+      return 'ship.build';
+    // 布匹產地：與部落建立貿易沿用島嶼獎勵的音效；自己拿到布匹用生產音效；偷布匹與偷牌同音。
+    case 'cloth.trade':
+      return 'island.bonus';
+    case 'cloth.produced': {
+      const gains = event.params?.gains;
+      return selfId !== null && gains && typeof gains === 'object' && selfId in gains ? 'production.self' : null;
+    }
+    case 'cloth.stolen':
+      return selfId !== null && playerId(event, 'victim') === selfId ? 'robber.stolenFromYou' : 'robber.steal';
     // Explorers & Pirates reuses the sea cues and adds the fog lifting and mission progress.
     case 'ep.shipBuilt':
     case 'ep.setupShip':

@@ -10,10 +10,12 @@ import {
   requireProfile,
   resolveCombination,
   type PlayerColor,
+  type SetupMode,
 } from '@katan/rules';
 import {
   DEFAULT_POLICY,
   type AbandonProposalView,
+  type RegenerateProposalView,
   type SuspendProposalView,
   type BotLevel,
   type GameOrderMode,
@@ -70,7 +72,7 @@ export function resolveRoomProfile(input: {
   profileId?: string;
   ruleset?: RulesetRequest;
   capacity: number;
-  setupMode: 'fixed' | 'variable';
+  setupMode: SetupMode;
 }): string {
   const reject = (reason: string): never => {
     throw new ServiceError('E_UNSUPPORTED_COMBINATION', 'error.E_UNSUPPORTED_COMBINATION', {
@@ -285,6 +287,20 @@ export class RoomService {
       }
     }
 
+    // 重新產生版圖提案（New World）只在進行中的對局有意義。
+    let pendingRegenerate: RegenerateProposalView | null = null;
+    if (room.game_id && room.status === 'playing') {
+      const regenerate = await this.repo.findOpenGameProposal(room.game_id, 'regenerate');
+      if (regenerate) {
+        pendingRegenerate = {
+          id: regenerate.id,
+          proposedBy: regenerate.proposed_by,
+          consents: await this.repo.listGameConsents(regenerate.id),
+          createdAt: regenerate.created_at,
+        };
+      }
+    }
+
     // 全桌暫停提案只在進行中的對局有意義；暫停中則改列出已表示準備繼續的真人（§4.8）。
     let pendingSuspend: SuspendProposalView | null = null;
     let resumeReady: string[] | null = null;
@@ -312,7 +328,7 @@ export class RoomService {
       status: room.status as RoomStatus,
       hostId: room.host_id,
       profileId: room.profile_id,
-      setupMode: room.setup_mode as 'fixed' | 'variable',
+      setupMode: room.setup_mode as SetupMode,
       orderMode: parseOrderMode(room.order_mode) ?? 'join',
       capacity: room.capacity,
       policy: this.policyOf(room),
@@ -325,6 +341,7 @@ export class RoomService {
       pendingPolicy,
       pendingAbandon,
       pendingSuspend,
+      pendingRegenerate,
       resumeReady,
       ...(viewerId ? { viewerEntryEpoch: this.entryEpochOf(roomId, viewerId) } : {}),
     };
@@ -422,7 +439,7 @@ export class RoomService {
       capacity: number;
       profileId?: string;
       ruleset?: RulesetRequest;
-      setupMode: 'fixed' | 'variable';
+      setupMode: SetupMode;
       orderMode: GameOrderMode;
       policy?: Partial<RoomPolicy>;
     },
@@ -768,7 +785,7 @@ export class RoomService {
       capacity?: number;
       profileId?: string;
       ruleset?: RulesetRequest;
-      setupMode?: 'fixed' | 'variable';
+      setupMode?: SetupMode;
       orderMode?: GameOrderMode;
       policy?: Partial<RoomPolicy>;
     },
@@ -783,7 +800,7 @@ export class RoomService {
       capacity?: number;
       profileId?: string;
       ruleset?: RulesetRequest;
-      setupMode?: 'fixed' | 'variable';
+      setupMode?: SetupMode;
       orderMode?: GameOrderMode;
       policy?: Partial<RoomPolicy>;
     },
@@ -795,7 +812,7 @@ export class RoomService {
     if (room.status !== 'lobby') {
       throw new ServiceError('E_ROOM_STARTED', 'error.E_ROOM_STARTED', {}, 409);
     }
-    const setupMode = input.setupMode ?? (room.setup_mode as 'fixed' | 'variable');
+    const setupMode = input.setupMode ?? (room.setup_mode as SetupMode);
     const orderMode =
       input.orderMode === undefined
         ? parseOrderMode(room.order_mode)

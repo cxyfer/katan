@@ -12,6 +12,7 @@ export * from './topology-registry.ts';
 export * from './rng.ts';
 export * from './layout.ts';
 export * from './layout-registry.ts';
+export * from './official-56-board.ts';
 export * from './sample-boards.ts';
 export * from './seafarers-boards.ts';
 export { EP_SCENARIOS, epScenario, type EpScenarioId, type EpMission, type EpRegion, type EpTile } from './explorers-pirates-boards.ts';
@@ -38,6 +39,9 @@ export { CARGO_SIZE as EP_CARGO_SIZE, HOLD_CAPACITY as EP_HOLD_CAPACITY } from '
 export type { Cargo as EpCargo, SpiceAbility as EpSpiceAbility, EpSite } from './modules/explorersPirates/state.ts';
 export { SHIP_COST } from './modules/seafarers/ships.ts';
 export { GOLD_FRAME } from './modules/seafarers/gold.ts';
+export { WONDERS, WONDER_IDS, WONDER_LEVELS } from './modules/seafarers/wonders.ts';
+export { FT_VARIABLE_RESTRICTED, WC_VARIABLE_NO_RED } from './seafarers-scenario-boards.ts';
+export type { WonderDef, WonderId, WonderCondition } from './modules/seafarers/wonders.ts';
 export type { CitiesKnightsView, CitiesKnightsHints } from './modules/citiesKnights/index.ts';
 export {
   CITIES_KNIGHTS,

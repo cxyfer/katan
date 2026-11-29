@@ -31,7 +31,7 @@ import {
 } from './analysis.ts';
 import { buildProfileLayout } from './layout-registry.ts';
 import type { CommandErrorCode } from './messages.ts';
-import { moduleCommandTypes, rulesModulesOf } from './modules/registry.ts';
+import { moduleCommandTypes, moduleHandles, rulesModulesOf } from './modules/registry.ts';
 import type {
   BuildEvent,
   BanditMove,
@@ -42,8 +42,8 @@ import type {
   RulesKit,
   RulesModule,
 } from './modules/types.ts';
-import { advancePending, clearPending, enqueuePending, normalizePending, pendingQueueOf } from './pending.ts';
-import { requireProfile, type ProfileDefinition } from './profiles.ts';
+import { advancePending, clearPending, enqueuePending, insertPendingNext, normalizePending, pendingQueueOf } from './pending.ts';
+import { requireProfile, type ProfileDefinition, type SetupMode } from './profiles.ts';
 import { shuffle, type Rng } from './rng.ts';
 import {
   addResource,
@@ -66,6 +66,7 @@ import {
   type CommandOutcome,
   type DevCardType,
   type GameEvent,
+  type GameEndCause,
   type GameState,
   type HarborType,
   type Offer,
@@ -75,6 +76,7 @@ import {
   type PlayerColor,
   type PlayerState,
   type Resource,
+  type SetupState,
 } from './types.ts';
 
 export type Command =
@@ -131,7 +133,7 @@ export interface CreateGamePlayer {
 export interface CreateGameOptions {
   profileId: string;
   players: CreateGamePlayer[];
-  setupMode: 'fixed' | 'variable';
+  setupMode: SetupMode;
   rng: Rng;
 }
 
@@ -221,7 +223,7 @@ export function createGame(options: CreateGameOptions): GameState {
     playerIds: players.map((player) => player.id),
     setupMode: options.setupMode,
   });
-  const ctx = moduleContext(profile, options.rng);
+  const ctx = { ...moduleContext(profile, options.rng), setupMode: options.setupMode };
   for (const module of rulesModulesOf(profile)) module.initGame?.(state, ctx);
   return state;
 }
@@ -310,7 +312,9 @@ const KIT: RulesKit = {
   },
   afterBoardChange,
   checkVictory,
+  endGame,
   enqueuePending,
+  insertPendingNext,
   completePending: (state, rng) => completePending(state, rng ?? null),
   resolveRollOutcome: (state, roll, rng) => resolveRollOutcome(state, roll, rng ?? null),
   finishSetupStep,
@@ -604,6 +608,12 @@ function checkVictory(state: GameState): void {
   const player = currentPlayer(state);
   const score = scoreOf(state, player.id, { includeHidden: true });
   const target = victoryTargetOf(state, player.id);
+  // 模組可以取代「達到目標分」的判定（喀坦奇觀）；沒有模組表態時走原本的 target 路徑，輸出不變。
+  const custom = moduleWinCause(state, player.id, score);
+  if (custom !== undefined) {
+    if (custom !== null) endGame(state, [player.id], custom);
+    return;
+  }
   if (score >= target) {
     state.result = { playerId: player.id, reason: 'victory', atSeq: state.seq };
     state.turn.phase = 'gameOver';
@@ -617,6 +627,35 @@ function checkVictory(state: GameState): void {
       target,
     });
   }
+}
+
+/** 第一個對這位行動者表態的模組的勝利判定；`undefined` 表示沒有模組表態。 */
+function moduleWinCause(state: GameState, playerId: string, score: number): GameEndCause | null | undefined {
+  const modules = modulesOf(state);
+  if (modules.length === 0) return undefined;
+  const ctx = viewContext(state);
+  for (const module of modules) {
+    const cause = module.winCause?.(state, playerId, score, ctx);
+    if (cause !== undefined) return cause;
+  }
+  return undefined;
+}
+
+/**
+ * 模組直接結束遊戲（布匹產地：回合結束時 ≥5 個部落沒有布匹）。`winners` 依座位序，非空；
+ * `result.playerId` 是第一位勝者（舊讀者仍看得到一位），`playerIds` 是全部勝者。
+ * 只有 `checkVictory` 的 target 路徑維持原本的輸出（沒有 `playerIds`、`cause`）。
+ */
+function endGame(state: GameState, winners: readonly string[], cause: GameEndCause): void {
+  if (state.result || state.turn.phase === 'setup' || state.turn.phase === 'gameOver' || winners.length === 0) return;
+  const first = winners[0]!;
+  const score = scoreOf(state, first, { includeHidden: true });
+  state.result = { playerId: first, reason: 'victory', atSeq: state.seq, playerIds: winners.slice(), cause };
+  state.turn.phase = 'gameOver';
+  clearPending(state);
+  expireOffers(state, 'gameOver');
+  sampleTimeline(state);
+  emit(state, 'game.finished', { playerId: first, playerIds: winners.slice(), reason: 'victory', score, cause });
 }
 
 function afterBoardChange(state: GameState): void {
@@ -763,7 +802,8 @@ function trackPeakHands(state: GameState): void {
 }
 
 function modulePendingCommand(state: GameState, type: string): boolean {
-  return modulesOf(state).some((module) => module.pendingCommands?.includes(type));
+  const profile = requireProfile(state.profileId);
+  return modulesOf(state).some((module) => module.pendingCommands?.includes(type) && (module.commandScenarios?.[type] ?? profile.scenario) === profile.scenario);
 }
 
 function moduleDisabledCommand(state: GameState, type: string): boolean {
@@ -890,7 +930,7 @@ function dispatchModuleCommand(
 ): CommandOutcome {
   const profile = requireProfile(state.profileId);
   for (const module of rulesModulesOf(profile)) {
-    const handler = module.commands?.[command.type];
+    const handler = moduleHandles(module, command.type, profile) ? module.commands![command.type] : undefined;
     if (handler) return handler(state, actorId, command, moduleContext(profile, rng, module.id));
   }
   return fail('E_INVALID_COMMAND');
@@ -918,9 +958,12 @@ function setupPlaceBuilding(state: GameState, actorId: string, vertex: number, r
   state.board.buildings[vertex] = { player: actorId, city: setupPlacesCity(state, actorId, setup.round) };
   setup.stage = 'road';
   setup.lastVertex = vertex;
-  emit(state, 'setup.building', { playerId: actorId, vertex, round: setup.round });
+  // 布匹產地有三輪：第三輪事件帶 round: 3，並多一個 rounds: 3；其他 profile 的事件不變。
+  emit(state, 'setup.building', setup.third !== undefined
+    ? { playerId: actorId, vertex, round: setup.third ? 3 : setup.round, rounds: 3 }
+    : { playerId: actorId, vertex, round: setup.round });
 
-  if (setup.round === 2) {
+  if (setup.round === 2 && setupGrantsResources(state, actorId, setup)) {
     const topo = topologyOf(state);
     const hexes = topo.vertices[vertex]!.hexes;
     const gained: Partial<Record<Resource, number>> = {};
@@ -940,6 +983,14 @@ function setupPlaceBuilding(state: GameState, actorId: string, vertex: number, r
   const city = state.board.buildings[vertex]!.city;
   afterBuild(state, { playerId: actorId, piece: city ? 'city' : 'settlement', vertex, setup: true, free: true }, rng);
   return { ok: true, state, events: [] };
+}
+
+/** 起始資源預設在第二輪發；模組可改成別輪（布匹產地：第三個村落）。 */
+function setupGrantsResources(state: GameState, playerId: string, setup: SetupState): boolean {
+  const modules = modulesOf(state);
+  if (modules.length === 0) return true;
+  const ctx = viewContext(state);
+  return modules.every((module) => module.setupStartingResources?.(state, { playerId, round: setup.round, third: setup.third === true }, ctx) ?? true);
 }
 
 function setupPlacesCity(state: GameState, playerId: string, round: 1 | 2): boolean {
@@ -991,6 +1042,8 @@ function finishSetupStep(state: GameState): void {
   setup.stage = 'building';
   setup.lastVertex = null;
   setup.round = setup.index < state.players.length ? 1 : 2;
+  // 第三輪（布匹產地）：模組在 initGame 放 `third: false` 表示有這一輪；前兩輪各 n 步。
+  if (setup.third !== undefined) setup.third = setup.index >= state.players.length * 2;
 
   if (setup.index >= setup.order.length) {
     state.turn.setup = null;
@@ -1297,7 +1350,7 @@ function freeRouteCapacity(state: GameState, playerId: string): number {
 
 /** Engine versions approved for the Road Building grant introduced by PR #82. */
 function grantsBothRoads(engineVersion: string): boolean {
-  return ['base-2025.4', 'sf-2025.2', 'tb-2025.2'].includes(engineVersion);
+  return ['base-2025.4', 'sf-2025.2', 'sf-2025.3', 'tb-2025.2'].includes(engineVersion);
 }
 
 /** Free placements the profile's modules offer (ships), supply included. */
@@ -1434,7 +1487,7 @@ function playKnight(state: GameState, actorId: string, hex: number | null, rng: 
   state.turn.devCardPlayed = true;
   const stats = playerStats(state, actorId);
   stats.devCardsPlayed.knight += 1;
-  stats.robberMoves += 1;
+  if (!bandit || bandit.robberMove !== false) stats.robberMoves += 1;
   if (bandit) {
     emit(state, 'dev.knight', { playerId: actorId, hex, playedKnights: player.playedKnights, pirate: true });
     afterBoardChange(state);
@@ -2165,7 +2218,28 @@ function moduleHints(state: GameState, playerId: string): { modules?: Record<str
   const modules = modulesOf(state).filter((module) => module.actionHints);
   if (modules.length === 0) return {};
   const ctx = viewContext(state);
-  return { modules: Object.fromEntries(modules.map((module) => [module.id, module.actionHints!(state, playerId, ctx)])) };
+  // 模組提示看到的 frame 與 projection、基礎提示相同：停滯的基礎 frame 讓給下一個排隊的 frame。
+  const { pending, queue } = effectivePending(state);
+  const seen: GameState = pending === state.pending ? state : { ...state, pending, pendingQueue: [...queue] };
+  return { modules: Object.fromEntries(modules.map((module) => [module.id, module.actionHints!(seen, playerId, ctx)])) };
+}
+
+/**
+ * Redraws the starting board (New World, only before the first port is placed). Called by the
+ * service after every human seat consented; it is not a player command. Returns the new state.
+ */
+export function regenerateBoard(state: GameState, rng: Rng): CommandOutcome {
+  if (state.result) return fail('E_GAME_OVER');
+  const profile = requireProfile(state.profileId);
+  const module = rulesModulesOf(profile).find((candidate) => candidate.regenerate);
+  if (!module) return fail('E_INVALID_COMMAND', { reason: 'not-in-ruleset' });
+  const next = clone(state);
+  const { result: rejection, events } = collectEvents(next, () => {
+    const outcome = module.regenerate!(next, moduleContext(profile, rng, module.id));
+    return outcome.ok ? undefined : outcome;
+  });
+  if (rejection) return rejection;
+  return { ok: true, state: next, events };
 }
 
 /** Command types the profile's rules modules handle, for protocol validation. */

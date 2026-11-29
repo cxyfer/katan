@@ -30,6 +30,14 @@ describe('ruleset registry', () => {
       'ck-paired-2025',
       'sf-ck-new-shores-2025',
       'sf-ck-new-shores-paired-2025',
+      'sf-four-islands-2025',
+      'sf-fog-islands-2025',
+      'sf-through-the-desert-2025',
+      'sf-forgotten-tribe-2025',
+      'sf-cloth-for-catan-2025',
+      'sf-pirate-islands-2025',
+      'sf-wonders-of-catan-2025',
+      'sf-new-world-2025',
       'ep-land-ho-2025',
       'ep-pirate-lairs-2025',
       'ep-fish-2025',
@@ -40,7 +48,7 @@ describe('ruleset registry', () => {
 
   it('enables only the profiles whose rules and fixtures have passed', () => {
     const enabled = PROFILES.filter((profile) => profile.enabled && !profile.id.startsWith('tb-')).map((profile) => profile.id);
-    const all = ['base-2025', 'base-paired-2025', 'sf-new-shores-2025', 'sf-new-shores-paired-2025', 'ck-2025', 'ck-paired-2025', 'sf-ck-new-shores-2025', 'sf-ck-new-shores-paired-2025', 'ep-land-ho-2025', 'ep-pirate-lairs-2025', 'ep-fish-2025', 'ep-spices-2025', 'ep-full-2025'];
+    const all = ['base-2025', 'base-paired-2025', 'sf-new-shores-2025', 'sf-new-shores-paired-2025', 'ck-2025', 'ck-paired-2025', 'sf-ck-new-shores-2025', 'sf-ck-new-shores-paired-2025', 'sf-four-islands-2025', 'sf-fog-islands-2025', 'sf-through-the-desert-2025', 'sf-forgotten-tribe-2025', 'sf-cloth-for-catan-2025', 'sf-pirate-islands-2025', 'sf-wonders-of-catan-2025', 'sf-new-world-2025', 'ep-land-ho-2025', 'ep-pirate-lairs-2025', 'ep-fish-2025', 'ep-spices-2025', 'ep-full-2025'];
     expect(enabled).toEqual(all);
     expect(selectableProfiles().filter((profile) => !profile.id.startsWith('tb-')).map((profile) => profile.id)).toEqual(all);
     expect(selectableProfiles(5).map((profile) => profile.id)).toEqual(['base-paired-2025', 'sf-new-shores-paired-2025', 'ck-paired-2025', 'sf-ck-new-shores-paired-2025']);
@@ -168,6 +176,42 @@ describe('ruleset registry', () => {
       expect(getProfile(id)!.devDeck).toEqual([]);
       expect(getProfile(id)!.ruleVersion).toBe('sf-ck-2025.1');
     }
+  });
+
+  it('registers the eight further Seafarers scenarios for 3–4 players only (S0; S2–S5 and S9 are open)', () => {
+    const ids = [
+      ['sf-four-islands-2025', 'four-islands', 13], ['sf-fog-islands-2025', 'fog-islands', 12],
+      ['sf-through-the-desert-2025', 'through-the-desert', 14], ['sf-forgotten-tribe-2025', 'forgotten-tribe', 13],
+      ['sf-cloth-for-catan-2025', 'cloth-for-catan', 14], ['sf-pirate-islands-2025', 'pirate-islands', 10],
+      ['sf-wonders-of-catan-2025', 'wonders-of-catan', 10], ['sf-new-world-2025', 'new-world', 12],
+    ] as const;
+    // 已啟用的切片：S2–S9（版圖與規則證據齊全；S7 在 S7c 啟用）。
+    const live = new Set<string>(['sf-four-islands-2025', 'sf-fog-islands-2025', 'sf-through-the-desert-2025', 'sf-forgotten-tribe-2025', 'sf-cloth-for-catan-2025', 'sf-pirate-islands-2025', 'sf-wonders-of-catan-2025', 'sf-new-world-2025']);
+    for (const [id, scenario, target] of ids) {
+      const profile = getProfile(id)!;
+      const open = live.has(id);
+      expect(profile, id).toMatchObject({
+        scenario, victoryTarget: target, playerCounts: [3, 4], ruleVersion: 'sf-2025.3',
+        expansions: ['seafarers'], requiredBoxes: ['base', 'seafarers'],
+        implemented: open, enabled: open, hasPirate: true, longestRouteIncludesShips: true,
+      });
+      expect(profile.pieces.ships).toBe(15);
+      // S10a：四島群島、未知海域、穿越荒漠；S10b：世外部落、布匹產地、喀坦奇觀另有 variable setup（SF25 pp. 7、9、11、13、15、18）。
+      const withVariable = ['four-islands', 'fog-islands', 'through-the-desert', 'forgotten-tribe', 'cloth-for-catan', 'wonders-of-catan'].includes(scenario);
+      expect(profile.setupModes).toEqual(scenario === 'new-world' ? ['variable'] : withVariable ? ['fixed', 'variable'] : ['fixed']);
+      expect(profile.sources.map((source) => source.id)).toEqual(['B25', 'SF25', 'SFCN-20']);
+      expect(selectableProfiles().map((item) => item.id).includes(id)).toBe(open);
+      const base = { expansions: ['seafarers'], scenario, variants: [], setupMode: profile.setupModes[0]! };
+      // 5、6 人先被人數檢查擋下；3、4 人因 disabled 被擋下。
+      for (const playerCount of [5, 6, 2, 7]) expect(resolveCombination({ ...base, playerCount }), `${id} ${playerCount}`).toEqual({ ok: false, reason: 'bad-player-count' });
+      for (const playerCount of [3, 4]) {
+        const result = resolveCombination({ ...base, playerCount });
+        if (open) expect(result).toMatchObject({ ok: true });
+        else expect(result).toEqual({ ok: false, reason: 'disabled' });
+      }
+    }
+    // sf-2025.2（兩個 New Shores profile）不變。
+    expect(getProfile('sf-new-shores-2025')!.ruleVersion).toBe('sf-2025.2');
   });
 
   it('stores the profile rule version in new snapshots', () => {

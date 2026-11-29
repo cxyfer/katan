@@ -1,8 +1,9 @@
-/** survey 分片的解析：meta 與每局、每座位的欄位都必填且型別正確，沒有欄位被靜默略過。 */
+/** survey 分片的解析與觀測欄位。 */
 
 import { describe, expect, it } from 'vitest';
-import { parseShard } from './survey-records.ts';
-import { ShardMergeError } from './survey-merge.ts';
+import { checkpointVp, openingMetrics } from './survey-observations.ts';
+import { parseRoles, parseShard, rolesFor, winCredit } from './survey-records.ts';
+import { mergeShards, ShardMergeError } from './survey-merge.ts';
 
 const PROFILE = 'sf-new-shores-2025';
 
@@ -111,12 +112,76 @@ describe('parseShard', () => {
     expect(parseShard('c.jsonl', text(META, [game(0), unfinished])).games[1]!.finished).toBe(false);
   });
 
+  it('co-winners (Cloth for Katan, D12): every co-winner is won with a 1/k share, so a game still credits 1 win', () => {
+    const co = (seats: number[]): Json => ({
+      ...game(1, { winner: seats[0], coWinners: seats }),
+      seats: [0, 1, 2].map((index) => ({ ...seat(index, 'standard', null), won: seats.includes(index), ...(seats.includes(index) ? { winShare: 1 / seats.length } : {}) })),
+    });
+    const parsed = parseShard('co.jsonl', text(META, [game(0), co([0, 2])])).games[1]!;
+    expect(parsed.coWinners).toEqual([0, 2]);
+    expect(parsed.seats.map((entry) => winCredit(entry))).toEqual([0.5, 0, 0.5]);
+    expect(parsed.seats.reduce((sum, entry) => sum + winCredit(entry), 0)).toBe(1);
+    // 單一勝者的記錄與過去相同：份額 1，沒有 coWinners。
+    expect(parseShard('co.jsonl', text(META, [game(0), game(1)])).games.map((g) => g.coWinners)).toEqual([undefined, undefined]);
+    // 不一致：缺少份額、少於兩位、第一位不是 winner、勝者與 won 不符。
+    const noShare = { ...co([0, 2]), seats: [0, 1, 2].map((index) => ({ ...seat(index, 'standard', null), won: index !== 1 })) };
+    expect(() => parseShard('co.jsonl', text(META, [game(0), noShare]))).toThrow('needs winShare 0.5');
+    expect(() => parseShard('co.jsonl', text(META, [game(0), { ...co([0, 2]), coWinners: [0] }]))).toThrow(ShardMergeError);
+    expect(() => parseShard('co.jsonl', text(META, [game(0), { ...co([0, 2]), winner: 2 }]))).toThrow('inconsistent coWinners');
+  });
+
+  it('rejects malformed co-winner records', () => {
+    const mk = (seats: number[], winners: number[], shareOf: (index: number) => number | undefined, extra: Json = {}): Json => ({
+      ...game(1, { winner: seats[0], coWinners: seats, ...extra }),
+      seats: [0, 1, 2].map((index) => {
+        const share = shareOf(index);
+        return { ...seat(index, 'standard', null), won: winners.includes(index), ...(share === undefined ? {} : { winShare: share }) };
+      }),
+    });
+    const parse = (record: Json) => () => parseShard('bad.jsonl', text(META, [game(0), record]));
+    // 重複座位、順序顛倒、座位超出範圍。
+    expect(parse(mk([0, 0], [0], () => 0.5))).toThrow('inconsistent coWinners');
+    expect(parse(mk([2, 0], [0, 2], () => 0.5))).toThrow('inconsistent coWinners');
+    expect(parse(mk([0, 5], [0], () => 0.5))).toThrow('inconsistent coWinners');
+    // winShare 與人數不一致、缺少、或給了敗者／單一勝者。
+    expect(parse(mk([0, 2], [0, 2], (i) => (i === 1 ? undefined : 1)))).toThrow('needs winShare 0.5');
+    expect(parse(mk([0, 2], [0, 2], (i) => (i === 0 ? 0.5 : undefined)))).toThrow('needs winShare');
+    expect(parse(mk([0, 2], [0, 2], () => 0.5))).toThrow('winShare but is not a co-winner');
+    const singleWithShare = { ...game(1), seats: [0, 1, 2].map((index) => ({ ...seat(index, 'standard', 0), ...(index === 0 ? { winShare: 1 } : {}) })) };
+    expect(parse(singleWithShare)).toThrow('winShare but is not a co-winner');
+    // won 與 coWinners 不一致。
+    expect(parse(mk([0, 2], [0, 1], () => 0.5))).toThrow('disagrees');
+  });
+
   it('checks the focus rotation against --roles', () => {
     const meta = { ...META, roles: 'standard:naive' };
     const ok = game(1, { seats: [seat(0, 'naive', 0), seat(1, 'standard', 0), seat(2, 'naive', 0)] });
     expect(parseShard('r.jsonl', text(meta, [game(0, { seats: [seat(0, 'standard', 0), seat(1, 'naive', 0), seat(2, 'naive', 0)] }), ok])).games).toHaveLength(2);
     const wrong = game(1, { seats: [seat(0, 'standard', 0), seat(1, 'naive', 0), seat(2, 'naive', 0)] });
     expect(() => parseShard('r.jsonl', text(meta, [game(0, { seats: [seat(0, 'standard', 0), seat(1, 'naive', 0), seat(2, 'naive', 0)] }), wrong]))).toThrow('expected');
+  });
+
+  it('accepts hard and hard0 as single roles, focus/rest roles and script roles', () => {
+    expect(rolesFor(parseRoles('hard'), 3, 1)).toEqual(['hard', 'hard', 'hard']);
+    expect(rolesFor(parseRoles('hard0'), 3, 1)).toEqual(['hard0', 'hard0', 'hard0']);
+    expect(rolesFor(parseRoles('hard0:standard'), 3, 2)).toEqual(['standard', 'standard', 'hard0']);
+    expect(rolesFor(parseRoles('hard:hard0'), 3, 1)).toEqual(['hard0', 'hard', 'hard0']);
+    const seats = [seat(0, 'standard', 0), seat(1, 'hard0', 0), seat(2, 'standard', 0)];
+    const meta = { ...META, roles: 'hard0:standard', scriptRoles: 'hard0', from: 1, games: 1 };
+    expect(parseShard('hard0.jsonl', text(meta, [game(1, { seats })])).games[0]!.seats.map(({ role }) => role)).toEqual(['standard', 'hard0', 'standard']);
+  });
+
+  it('validates optional observations and merges new shards with legacy shards unchanged', () => {
+    const observations = { openExpected: 17 / 36, openRank: 1, vp5: 2, vp15: null, vpCards: 0 };
+    const seatsWith = (extra: Json): Json[] => [0, 1, 2].map((index) => ({ ...seat(index, 'standard', 0), ...extra }));
+    const old = parseShard('old.jsonl', text({ ...META, games: 1 }, [game(0)]));
+    const parseNew = (extra: Json) => parseShard('new.jsonl', text({ ...META, from: 1, games: 1 }, [game(1, { seats: seatsWith(extra) })]));
+    const merged = mergeShards([old, parseNew(observations)]);
+    expect(merged.games[0]!.seats[0]).toEqual(seat(0, 'standard', 0));
+    expect(merged.games[1]!.seats[0]).toMatchObject(observations);
+    for (const [key, value] of Object.entries({ openExpected: '0.47', openRank: 1.5, vp5: false, vp15: [], vpCards: null })) {
+      expect(() => parseNew({ ...observations, [key]: value })).toThrow(`needs ${key}`);
+    }
   });
 
   it('requires and types the meta fields', () => {
@@ -144,4 +209,45 @@ describe('parseShard', () => {
     expect(() => parseShard('e.jsonl', JSON.stringify({ meta: META }) + '\n{oops\n')).toThrow('line 2 is not valid JSON');
     expect(() => parseShard('e.jsonl', JSON.stringify({ meta: META }) + '\n[1]\n')).toThrow('is not a game record');
   });
+});
+
+describe('survey observations', () => {
+  it('uses both settlements for production and gives tied seats the same rank', () => {
+    expect(openingMetrics([[7, 8], [10, 5], [7, 6]])).toEqual([
+      { openExpected: 15 / 36, openRank: 1 },
+      { openExpected: 15 / 36, openRank: 1 },
+      { openExpected: 13 / 36, openRank: 3 },
+    ]);
+    expect(openingMetrics([[7, 8], [10]])).toEqual([
+      { openExpected: 15 / 36, openRank: null },
+      { openExpected: null, openRank: null },
+    ]);
+  });
+
+  it('samples the start of the next round and never treats the final score as a checkpoint', () => {
+    const throughRound5 = [[2, 2], [2, 2], [2, 2], [3, 2], [3, 3]];
+    const nextRound = [...throughRound5, [4, 3]];
+    expect(checkpointVp([...throughRound5, [10, 3]], 5, 0, true)).toBeNull();
+    expect(checkpointVp([...nextRound, [10, 4]], 5, 1, true)).toBe(3);
+    expect(checkpointVp(nextRound, 5, 0, false)).toBe(4);
+  });
+});
+
+describe('survey report with a shared victory', () => {
+  it('credits seats 0 and 2 half a win each in the seat table (merge report)', async () => {
+    const { mkdtempSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { spawnSync } = await import('node:child_process');
+    const share = (index: number, seats: number[]): Json => ({ ...seat(index, 'standard', null), won: seats.includes(index), ...(seats.includes(index) ? { winShare: 1 / seats.length } : {}) });
+    const co: Json = { ...game(0, { winner: 0, coWinners: [0, 2] }), seats: [0, 1, 2].map((index) => share(index, [0, 2])) };
+    const dir = mkdtempSync(join(tmpdir(), 'katan-survey-co-'));
+    const file = join(dir, 'shard.jsonl');
+    writeFileSync(file, text({ ...META, games: 1 }, [co]));
+    const run = spawnSync(process.execPath, [join(import.meta.dirname, 'survey.mjs'), '--merge', file], { encoding: 'utf8' });
+    expect(run.status, run.stderr).toBe(0);
+    // 座位勝利數：0.5、0、0.5（合計仍是 1 局）。
+    expect(run.stdout).toMatch(/\| 1 \| 1 \| 0\.5 \|/);
+    expect(run.stdout).toMatch(/\| 3 \| 1 \| 0\.5 \|/);
+  }, 60_000);
 });

@@ -9,6 +9,7 @@
 import type { Locale } from '@katan/protocol';
 import type { GameEvent } from '@katan/rules';
 import { t } from './index.ts';
+import { islandWording } from './islandWording.ts';
 import { formatDice, formatGrantMap, formatResourceMap, formatTradeMap } from './format.ts';
 import { moduleEventParams } from './modules/events.ts';
 
@@ -55,7 +56,8 @@ export function eventParams(
       return {
         player: player(),
         vertex: num(p.vertex),
-        roundSuffix: num(p.round) === 2 ? '2/2 ' : '1/2 ',
+        // 布匹產地的事件帶 rounds: 3（共三輪）；其他 profile 沒有這個欄位，維持 1/2、2/2。
+        roundSuffix: `${num(p.round) || 1}/${num(p.rounds) || 2} `,
       };
     case 'setup.road':
       return { player: player(), edge: num(p.edge) };
@@ -183,12 +185,15 @@ export function eventParams(
       };
     case 'game.abandoned':
       return { reason: t(locale, `play.resultReason.${str(p.reason, 'abandoned')}`) };
-    case 'game.finished':
+    case 'game.finished': {
+      // 共同勝利（布匹耗盡）：`playerIds` 列出全部勝者；其他終局只有 `playerId`。
+      const winners = Array.isArray(p.playerIds) ? p.playerIds.map((id) => nameOf(String(id))) : [];
       return {
-        player: player(),
+        player: winners.length > 1 ? winners : player(),
         score: num(p.score),
         target: num(p.target),
       };
+    }
     default:
       // Module events format their own parameters; an id nobody knows how to
       // parameterise still renders its own text.
@@ -196,13 +201,30 @@ export function eventParams(
   }
 }
 
-export function translateEvent(locale: Locale, event: GameEvent, nameOf: NameResolver): EventText {
+export function translateEvent(
+  locale: Locale,
+  event: GameEvent,
+  nameOf: NameResolver,
+  /** 劇本（profile 的 scenario）：四島群島沒有「小島」、穿越荒漠是「未探索區域」，島嶼獎勵事件各用另一句。 */
+  options: { scenario?: string | null } = {},
+): EventText {
   const params = eventParams(locale, event, nameOf);
   // Canonical id shape from `@katan/protocol`: `event.<engine event type>`.
   // A pirate action reuses a robber event with `pirate: true` and its own
   // text; a ship reuses a road event with `ship: true` the same way.
   const base = `event.${event.type}`;
-  const variant = event.params?.pirate === true ? `${base}.pirate` : event.params?.ship === true ? `${base}.ship` : null;
+  const wording = event.type === 'island.bonus' ? islandWording(options.scenario) : null;
+  // 布匹耗盡的終局不提目標分；共同勝利另有一句。
+  const finished = event.type === 'game.finished' && event.params?.cause === 'clothExhausted'
+    ? `${base}.${Array.isArray(event.params.playerIds) && event.params.playerIds.length > 1 ? 'clothShared' : 'clothExhausted'}`
+    : null;
+  const wonderFinish = event.type === 'game.finished' && (event.params?.cause === 'wonderComplete' || event.params?.cause === 'wonderLead')
+    ? `${base}.${event.params.cause}` : null;
+  // 海盜巢穴：騎士牌改裝戰船；贏家靠收復堡壘。
+  const pirateIslands = options.scenario === 'pirate-islands';
+  const warshipKnight = pirateIslands && event.type === 'dev.knight' ? `${base}.warship` : null;
+  const fortressFinish = event.type === 'game.finished' && event.params?.cause === 'fortressRecaptured' ? `${base}.fortressRecaptured` : null;
+  const variant = finished ?? wonderFinish ?? warshipKnight ?? fortressFinish ?? (wording ? `${base}.${wording}` : event.params?.pirate === true ? `${base}.pirate` : event.params?.ship === true ? `${base}.ship` : null);
   const messageId = variant && t(locale, variant) !== variant ? variant : base;
   const text = t(locale, messageId, params);
   return {

@@ -7,12 +7,14 @@ import type { TableState } from '../state/table.ts';
 import { useT } from '../i18n/context.tsx';
 import { pipsFor, playerColorHex, resourceLetter, seatDash, terrainFill, terrainLetter, terrainSymbol } from '../board/terrain.ts';
 import { placementArrival } from '../board/effects.ts';
-import { BoardArtDefs, BoardBuilding, boardArtIds, type BoardArtIds, HarborMarker, IslandShore, NumberToken, RobberPiece, shade, TileFinish } from './SvgBoardArt.tsx';
+import { BoardArtDefs, BoardBuilding, boardArtIds, type BoardArtIds, HARBOR_TINT, HarborMarker, IslandShore, NumberToken, RobberPiece, shade, TileFinish } from './SvgBoardArt.tsx';
 import { TerrainEmblem } from './TerrainArt.tsx';
 import { TbBridge, TbSvgOver, TbSvgUnder } from './tb/TbSvgLayers.tsx';
-import { edgeAngle, edgeMidpoint, IslandBonusToken, PirateShip, pirateFrameSpot, ShipPiece } from './SvgSeafarers.tsx';
-import { isShipCommand, seafarersView } from '../board/seafarers.ts';
-import { SvgExplorersPiratesLayer } from './SvgExplorersPirates.tsx';
+import { getProfile } from '@katan/rules';
+import { edgeAngle, edgeMidpoint, GiftMarker, IslandBonusToken, PirateShip, pirateFrameSpot, ShipPiece, TribeMarker, WonderMarker } from './SvgSeafarers.tsx';
+import { harborRatio, isShipCommand, seafarersView } from '../board/seafarers.ts';
+import { FogCloud, SvgExplorersPiratesLayer } from './SvgExplorersPirates.tsx';
+import { SvgPirateIslands } from './SvgPirateIslands.tsx';
 import { citiesKnightsView, isCitiesKnightsVertexCommand, knightGhost, merchantSpot, progressGhost, showsKnightGhost } from '../board/citiesKnights.ts';
 import { MerchantPiece } from './SvgProgressArt.tsx';
 import { KnightPiece, SvgCitiesKnightsPieces, SvgCitiesKnightsWalls, ToppledCity, WallRing } from './SvgCitiesKnights.tsx';
@@ -122,6 +124,17 @@ export function SvgBoard({ svgRef, geometry, view, arrivals = [], active = null,
         <g transform={`translate(${viewBoxCenter.x + pan.x} ${viewBoxCenter.y + pan.y}) scale(${zoom}) translate(${-viewBoxCenter.x} ${-viewBoxCenter.y})`}>
           <StaticTiles geometry={geometry} terrain={board.terrain} numbers={board.numbers} ids={ids} />
           <TbSvgUnder geometry={geometry} view={view} />
+          {/* 喀坦奇觀：Great Wall、Great Bridge 與 X 標記（交叉點），畫在村落與城市之下，蓋在標記上的建築仍看得到。 */}
+          {(['greatWall', 'greatBridge', 'x'] as const).flatMap((kind) => (seafarersView(view)?.wonders?.markers[kind] ?? []).map((index) => {
+            const vertex = geometry.vertices[index];
+            return vertex ? <WonderMarker key={`${kind}-${index}`} testId={`wonder-marker-${kind}-${index}`} x={vertex.x} y={vertex.y} kind={kind} label={t(`sf.wonder.marker.${kind}`)} /> : null;
+          }))}
+          {/* 未知海域的空格：畫在海港、船與村落之下，邊上的船不會被雲蓋住。 */}
+          {seafarersView(view)?.fog.map((index) => {
+            const hex = geometry.hexes[index];
+            return hex ? <g key={`sf-fog-${index}`}><FogCloud hex={hex} region={null} testId={`sf-fog-${index}`} className="ep-fog sf-fog" />
+              <title>{t('sf.fog.title')}</title></g> : null;
+          })}
 
           {board.harbors.map((harbor) => {
             const edge = geometry.edges[harbor.edge];
@@ -150,8 +163,8 @@ export function SvgBoard({ svgRef, geometry, view, arrivals = [], active = null,
               const mid = edgeMidpoint(edge);
               return (
                 <g key={arrival?.id ?? `ship-${edge.index}`} data-testid={`ship-${edge.index}`} className={arrival ? 'board__building-drop' : undefined}>
-                  <ShipPiece x={mid.x} y={mid.y} angle={edgeAngle(edge)} color={color} dash={seatDash(player?.seat ?? 0)} />
-                  <title>{`${t('sf.board.ship')} · ${nameResolver(road.player)}`}</title>
+                  <ShipPiece x={mid.x} y={mid.y} angle={edgeAngle(edge)} color={color} dash={seatDash(player?.seat ?? 0)} warship={seafarersView(view)?.pirateIslands?.warships[road.player]?.includes(edge.index) ?? false} />
+                  <title>{`${seafarersView(view)?.pirateIslands?.warships[road.player]?.includes(edge.index) ? t('sf.warship.title') : t('sf.board.ship')} · ${nameResolver(road.player)}`}</title>
                 </g>
               );
             }
@@ -213,6 +226,10 @@ export function SvgBoard({ svgRef, geometry, view, arrivals = [], active = null,
           })}
 
           <SvgExplorersPiratesLayer geometry={geometry} view={view} active={active} nameResolver={nameResolver} />
+          {(active?.events ?? []).filter((event) => event.type === 'fog.revealed' && typeof event.params.hex === 'number').map((event) => {
+            const hex = geometry.hexes[event.params.hex as number];
+            return hex ? <FogCloud key={`${active!.id}-${event.seq}`} hex={hex} region={null} className="ep-fog ep-fog--lift" /> : null;
+          })}
           <TbSvgOver geometry={geometry} view={view} />
           {ck && <SvgCitiesKnightsPieces geometry={geometry} view={view} ck={ck} nameResolver={nameResolver} />}
           {seafarersView(view)?.islandClaims.map((claim) => {
@@ -220,9 +237,47 @@ export function SvgBoard({ svgRef, geometry, view, arrivals = [], active = null,
             const owner = view.players.find((candidate) => candidate.id === claim.player);
             if (!vertex) return null;
             return <IslandBonusToken key={`island-${claim.player}-${claim.island}`} testId={`island-bonus-${claim.vertex}`}
-              x={vertex.x + 17} y={vertex.y + 16} color={playerColorHex(owner?.color ?? 'white')} />;
+              x={vertex.x + 17} y={vertex.y + 16} color={playerColorHex(owner?.color ?? 'white')}
+              points={getProfile(view.profileId)?.islandBonus?.points} />;
           })}
-          {seafarersView(view) && (() => {
+          {/* 布匹產地：部落圓片、剩餘布匹與已建立關係的玩家（小島的上頂點把布匹疊在上方）。 */}
+          {seafarersView(view)?.cloth?.tribes.map((tribe, index) => {
+            const vertex = geometry.vertices[tribe.vertex];
+            if (!vertex) return null;
+            const island = geometry.topology.vertices[tribe.vertex]?.hexes.find((hex) => geometry.land[hex] !== false);
+            const centre = island === undefined ? undefined : geometry.hexes[island];
+            const linked = view.players
+              .filter((candidate) => seafarersView(view)!.cloth!.links[candidate.id]?.includes(index))
+              .map((candidate) => ({ id: candidate.id, color: playerColorHex(candidate.color), name: candidate.nickname }));
+            const label = tribe.cloth > 0 ? t('sf.cloth.tribe', { number: tribe.number, count: tribe.cloth }) : t('sf.cloth.tribeEmpty', { number: tribe.number });
+            return <TribeMarker key={`tribe-${index}`} testId={`tribe-${index}`} x={vertex.x} y={vertex.y} number={tribe.number} cloth={tribe.cloth}
+              up={!centre || vertex.y < centre.cy} linked={linked}
+              label={linked.length > 0 ? t('sf.cloth.tribeLinked', { number: tribe.number, count: tribe.cloth, players: linked.map((entry) => entry.name) }) : label} />;
+          })}
+          {/* 世外部落：邊上的禮物，略往框的方向推出；被拿走後從 module 狀態消失。 */}
+          {seafarersView(view)?.tribe?.gifts.map((gift) => {
+            const edge = geometry.edges[gift.edge];
+            const land = landHexOfEdge(geometry, gift.edge);
+            const hex = land === undefined ? undefined : geometry.hexes[land];
+            if (!edge || !hex) return null;
+            const mid = edgeMidpoint(edge);
+            const length = Math.hypot(mid.x - hex.cx, mid.y - hex.cy) || 1;
+            const push = gift.kind === 'port' ? 26 : 19;
+            const x = mid.x + ((mid.x - hex.cx) / length) * push;
+            const y = mid.y + ((mid.y - hex.cy) / length) * push;
+            const name = gift.kind === 'vp' ? t('sf.gift.vp') : gift.kind === 'devcard' ? t('sf.gift.devcard')
+              : gift.harbor === 'generic' ? t('sf.gift.port.generic') : t('sf.gift.port.resource', { resource: t(`resource.${gift.harbor}`) });
+            return <g key={`gift-${gift.edge}`}>
+              <GiftMarker testId={`gift-${gift.edge}`} x={x} y={y} kind={gift.kind} harbor={gift.harbor}
+                color={gift.harbor ? (HARBOR_TINT[gift.harbor] ?? HARBOR_TINT.generic) : undefined}
+                ratio={gift.harbor ? harborRatio(gift.harbor) : undefined} letter={gift.harbor && gift.harbor !== 'generic' ? resourceLetter(gift.harbor) : undefined} />
+              <title>{name}</title>
+            </g>;
+          })}
+          {/* 海盜巢穴：航道、beachhead、堡壘旁的 lair 與船線的下一個目標。 */}
+          <SvgPirateIslands geometry={geometry} view={view} nameResolver={nameResolver} />
+          {/* 喀坦奇觀不使用海盜。 */}
+          {seafarersView(view) && !seafarersView(view)!.wonders && !(seafarersView(view)!.pirateIslands && board.pirate === null) && (() => {
             const hex = board.pirate === null ? null : geometry.hexes[board.pirate];
             const spot = hex ? { x: hex.cx, y: hex.cy + 4 } : pirateFrameSpot(geometry);
             return <g data-testid={hex ? 'pirate-hex' : 'pirate-frame'}>

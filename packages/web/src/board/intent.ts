@@ -9,7 +9,7 @@
 
 import { tableHold, type TableState } from '../state/table.ts';
 import { EP_FRAME, epHints, epView } from './explorersPirates.ts';
-import { isShipCommand, seafarersHints } from './seafarers.ts';
+import { fogChoice, isShipCommand, seafarersHints } from './seafarers.ts';
 import { banditTargets, moveBanditMessageId, seafarersCitiesKnightsHints } from './seafarersCitiesKnights.ts';
 import { citiesKnightsHints, citiesKnightsTargets, isCitiesKnightsVertexCommand } from './citiesKnights.ts';
 import type { TargetKind } from './targets.ts';
@@ -127,6 +127,10 @@ export function boardIntent(state: TableState, selfId: string | null): BoardInte
     };
   }
 
+  // 未知海域：同時碰到多個空格時，放置者在棋盤上選一個翻開。
+  const fogHexes = fogChoice(view, selfId);
+  if (fogHexes) return { kind: 'hex', commandType: 'fog.choose', labelId: 'sf.fog.choose', targets: fogHexes, fromHints: true };
+
   // A rules module's pending choice (or end-of-turn step) of this viewer.
   const fromModule = moduleBoardIntent(state);
   if (fromModule) return fromModule;
@@ -188,6 +192,9 @@ export function boardIntent(state: TableState, selfId: string | null): BoardInte
   }
 
   const setup = view.turn.setup;
+  // 新世界的港口階段只有棋盤提示（上面的 `moduleBoardIntent`）；沒有提示時不能落到起始道路。
+  // 布匹產地 variable 的選強盜階段同理（棋盤目標來自 hints.board）。
+  if (setup?.stage === 'harbor' || setup?.stage === 'robber') return null;
   if (setup && selfId) {
     const actor = view.players.find((player) => player.seat === setup.seat);
     if (actor?.id === selfId) {

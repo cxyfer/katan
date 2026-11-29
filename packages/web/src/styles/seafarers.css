@@ -9,4 +9,30 @@
 }
 .gold-picker__actions { display: flex; gap: .4rem; margin-top: .4rem; }
 .gold-picker__actions .button { flex: 1; min-height: 34px; font-size: .72rem; }
+.screen--game .game__messages:has(.pirate-steal) { max-height: calc(100% - 70px); }
+.pirate-steal .resource-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: .3rem; }
+.pirate-steal .button { width: 100%; min-height: 40px; font-size: .78rem; }
 .bandit-choice .button, .ship-choice .button { width: 100%; min-height: 34px; margin-top: .4rem; font-size: .74rem; }
+/* 新世界港口階段：提示（抽到的港口、選邊說明、重排入口）與設置導引要完整可見，放不下時整個訊息欄可捲動。 */
+.screen--game .game__messages:has(.world-harbor) { max-height: calc(100% - 70px); }
+.screen--game[data-layout="compact-landscape"] .game__messages:has(.world-harbor) { max-height: calc(100% - 20px); }
+.world-harbor p { margin: .25rem 0; }
+.world-harbor .button { width: 100%; min-height: 34px; margin-top: .3rem; font-size: .74rem; }
+
+/* 喀坦奇觀：奇觀牌與進度（SVG 與 3D 共用，手機單欄） */
+.wonders-panel { margin-top: 0.75rem; }
+.wonders-panel__cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); }
+.wonders-panel__card { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.5rem; border: 1px solid var(--line, #c9b48a); border-radius: 6px; font-size: 0.85rem; }
+.wonders-panel__card[data-holder] { background: rgba(122, 79, 176, 0.08); }
+.wonders-panel__cost { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.wonders-panel__progress { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.2rem; font-size: 0.85rem; }
+.wonders-panel__progress li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.wonders-panel__dot { width: 0.8rem; height: 0.8rem; border-radius: 50%; border: 1px solid #20180f; display: inline-block; }
+.wonders-panel__pips { letter-spacing: 0.1em; }
+
+/* 收合的行動列只有窄窄一欄：奇觀牌展開後才看得到（與其他細節文字一致），避免被裁成半寬並撐高。 */
+.action-rail[data-expanded="false"] .wonders-panel { display: none; }
+
+/* 騎士牌在海盜巢穴沒有可改裝的船時：按鈕停用，原因寫在按鈕下面（手牌扇形裡只有被拿起的牌才顯示）。 */
+.development-card__note { font-size: .54rem; line-height: 1.25; color: #f3d9a8; text-align: center; }
+.screen--game .hand.hand-fan .development-card:not(.development-card--inspected) .development-card__note { display: none; }

@@ -18,8 +18,8 @@ The full run had 32 cases and no page errors. `report.json` lists all of them wi
 |---|---|---|---|---|
 | Land Ho! (`ep-land-ho-2025`) | 4 | 309 | 8 VP | – |
 | Pirate Lairs (`ep-pirate-lairs-2025`) | 3 | 697 | 12 VP | – |
-| Fish for Catan (`ep-fish-2025`) | 3 | 925 | 15 VP | – |
-| Spices for Catan (`ep-spices-2025`) | 4 | 1139 | 15 VP | – |
+| Fish for Katan (`ep-fish-2025`) | 3 | 925 | 15 VP | – |
+| Spices for Katan (`ep-spices-2025`) | 4 | 1139 | 15 VP | – |
 | Explorers & Pirates (`ep-full-2025`) | 3 | 727 | 17 VP | – |
 
 Across the five missions, 33 command types came up:
@@ -40,10 +40,10 @@ Every one ran through the UI in SVG and was reached in 3D, and 25 also ran in 3D
 | `land-ho-final-svg.png` | SVG | 1366×900 | result: explored islands and the remaining fog on the final board |
 | `pirate-lairs-start-svg.png` | SVG | 1366×900 | Pirate Lairs, variable setup: marked harbour intersections on the starting island |
 | `pirate-lairs-start-r3f.png` | 3D | 1366×900 | the same in 3D |
-| `fish-start-svg.png` | SVG | 1366×900 | Fish for Catan map with the Council of Catan and fog |
+| `fish-start-svg.png` | SVG | 1366×900 | Fish for Katan map with the Council of Katan and fog |
 | `fish-start-svg-phone.png` | SVG | 390×844 | phone layout of the same |
 | `fish-start-r3f-phone.png` | 3D | 390×844 | phone layout in 3D |
-| `spices-start-svg.png` | SVG | 1366×900 | Spices for Catan map |
+| `spices-start-svg.png` | SVG | 1366×900 | Spices for Katan map |
 | `explorers-pirates-start-svg.png` | SVG | 1366×900 | full Explorers & Pirates map (EP25), variable setup |
 | `explorers-pirates-start-r3f.png` | 3D | 1366×900 | the same in 3D |
 | `explorers-pirates-movement-svg.png` | SVG | 1366×900 | Movement phase with cargo actions (unload settler, swap with the harbour) and a player's pirate ship with its owner flag |

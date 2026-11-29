@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createGameStats, type GameStats, type GameView } from '@katan/rules';
 import { GameStatsPanel, buildStatsRows } from '../src/components/GameStats.tsx';
@@ -45,6 +45,14 @@ function renderPanel(locale: 'en' | 'zh-Hant' = 'en', complete = true, edit?: (v
 }
 
 describe('post-game statistics', () => {
+  it('ranks co-winners together as 1st, then 3rd', () => {
+    const view = makeView({ result: { playerId: 'p1', reason: 'victory', score: 6, playerIds: ['p1', 'p3'], cause: 'clothExhausted' } });
+    view.stats = statsFixture(view);
+    render(<LocaleProvider locale="en"><GameStatsPanel view={view} /></LocaleProvider>);
+    const rank = (id: string) => within(screen.getByTestId(`stats-row-${id}`)).getByLabelText(/rank/i).textContent;
+    expect([rank('p1'), rank('p3'), rank('p2')]).toEqual(['1', '1', '3']);
+  });
+
   it('ranks the winner first and uses the final timeline sample as the score', () => {
     const view = makeView({ result: { playerId: 'p1', reason: 'victory', score: 10 } });
     const rows = buildStatsRows(view, statsFixture(view));
@@ -77,6 +85,36 @@ describe('post-game statistics', () => {
     fireEvent.keyDown(screen.getByTestId('stats-tab-robber'), { key: 'ArrowRight' });
     expect(screen.getByTestId('stats-tab-trade').getAttribute('aria-selected')).toBe('true');
     expect(document.activeElement).toBe(screen.getByTestId('stats-tab-trade'));
+  });
+
+  it('shows exploration rewards as their own income column only when a player explored', () => {
+    renderPanel();
+    fireEvent.click(screen.getByTestId('stats-tab-economy'));
+    expect(screen.queryByTestId('stats-cell-income-explored-p1')).toBeNull();
+  });
+
+  it('counts exploration rewards in income but not in dice production', () => {
+    renderPanel('en', true, (view) => {
+      view.stats!.players['p1']!.explored = { lumber: 0, brick: 1, wool: 0, grain: 0, ore: 2 };
+    });
+    fireEvent.click(screen.getByTestId('stats-tab-economy'));
+    expect(screen.getByTestId('stats-cell-income-explored-p1').textContent).toContain('3');
+    expect(screen.getByTestId('stats-cell-income-produced-p1').textContent).toContain('6');
+    expect(screen.getByTestId('stats-cell-income-incomeTotal-p1').textContent).toContain('9');
+  });
+
+  it('counts the supply pick for beating the pirate in income, in its own column only when someone took one', () => {
+    renderPanel();
+    fireEvent.click(screen.getByTestId('stats-tab-economy'));
+    expect(screen.queryByTestId('stats-cell-income-supplyPicks-p1')).toBeNull();
+    cleanup();
+    renderPanel('en', true, (view) => {
+      view.stats!.players['p1']!.supplyPicks = { lumber: 0, brick: 0, wool: 0, grain: 1, ore: 1 };
+    });
+    fireEvent.click(screen.getByTestId('stats-tab-economy'));
+    expect(screen.getByTestId('stats-cell-income-supplyPicks-p1').textContent).toContain('2');
+    expect(screen.getByTestId('stats-cell-income-produced-p1').textContent).toContain('6');
+    expect(screen.getByTestId('stats-cell-income-incomeTotal-p1').textContent).toContain('8');
   });
 
   it('lists drawn development cards by type', () => {

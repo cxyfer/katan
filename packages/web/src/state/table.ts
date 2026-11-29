@@ -47,6 +47,8 @@ export interface RollHold {
   tradersBarbarians?: GameSnapshot['view'] | null;
   /** E&P 擲骰前的公開狀態，包括金幣與分數。 */
   explorersPirates?: GameSnapshot['view'] | null;
+  /** 布匹產地擲骰前的投影：部落布匹、各玩家布匹與分數（擲骰會當場產出布匹）；其他規則為 null。 */
+  seafarers?: GameSnapshot['view'] | null;
   /** 擲骰會當場改變盤面時（C&K 蠻族攻擊）的擲骰前投影；其他規則為 null。 */
   board?: GameSnapshot['view'] | null;
   /** 擲骰前已知的最後事件序號。 */
@@ -263,6 +265,9 @@ function holdForRoll(state: TableState, events: readonly GameEvent[]): Partial<T
       citiesKnights: citiesKnightsView(current.view) ? current.view : null,
       tradersBarbarians: current.view.modules?.tradersBarbarians ? current.view : null,
       explorersPirates: current.view.modules?.explorersPirates ? current.view : null,
+      // 布匹產地的布匹與喀坦奇觀的可負擔層數都會隨擲骰改變，演出期間用擲骰前的投影。
+      // 海盜巢穴：玩家面板的被圍住提示（`pirateLine.backtrackBlocked: 'pirate'`）會透露海盜的新落點，也用擲骰前的投影與提示。
+      seafarers: current.view.modules?.seafarers && ((current.view.modules.seafarers as { cloth?: unknown; wonders?: unknown; pirateIslands?: unknown }).cloth || (current.view.modules.seafarers as { wonders?: unknown }).wonders || (current.view.modules.seafarers as { pirateIslands?: unknown }).pirateIslands) ? current.view : null,
       board: rollChangesBoard(current.view) ? current.view : null,
       eventSeq: lastSeq,
     },
@@ -271,10 +276,13 @@ function holdForRoll(state: TableState, events: readonly GameEvent[]): Partial<T
 
 /**
  * C&K 的事件骰在擲骰當下結算蠻族攻擊：騎士全數翻倒、首次攻擊時強盜進入沙漠、
- * 城市遭掠奪降為村莊或倒下並失去城牆。其他規則擲骰時盤面不變，不需凍結。
+ * 城市遭掠奪降為村莊或倒下並失去城牆。布匹產地的部落布匹也在擲骰當下改變（SVG 與 3D 的部落標記）。
+ * 海盜巢穴的海盜在擲骰當下沿航道前進，新位置會透露較小的骰值，演出期間也用擲骰前的投影。
+ * 其他規則擲骰時盤面不變，不需凍結。
  */
 function rollChangesBoard(view: GameSnapshot['view']): boolean {
-  return citiesKnightsView(view) !== null;
+  const sea = view.modules?.seafarers as { cloth?: unknown; pirateIslands?: unknown } | undefined;
+  return citiesKnightsView(view) !== null || !!sea?.cloth || !!sea?.pirateIslands;
 }
 
 function activeHold(state: TableState): RollHold | null {
@@ -311,6 +319,13 @@ export function tableHold(state: TableState): TableHold | null {
 }
 
 /** 全桌已保存並暫停（或房間尚未載入、但續玩清單記為已暫停）。 */
+/** 新世界的版圖被重新產生（`world.rerolls` 變了，或地形不同）：任何依舊圖選的目標都已失效。 */
+function boardRedrawn(before: GameSnapshot | null, after: GameSnapshot): boolean {
+  if (!before) return false;
+  const rerolls = (view: GameSnapshot['view']) => (view.modules?.seafarers as { world?: { rerolls?: number } } | undefined)?.world?.rerolls ?? 0;
+  return rerolls(before.view) !== rerolls(after.view) || before.view.board.terrain.join() !== after.view.board.terrain.join();
+}
+
 export function tableSuspended(state: TableState): boolean {
   return tableHold(state) === 'suspended';
 }
@@ -375,6 +390,13 @@ export function shownExplorersPirates(state: TableState): GameSnapshot['view'] |
   if (hold) return hold.explorersPirates ?? null;
   const view = state.game?.view ?? null;
   return view?.modules?.explorersPirates ? view : null;
+}
+
+/** 布匹產地的布匹與分數顯示共用擲骰前投影，避免產出的布匹與分數先於點數揭曉。 */
+export function shownSeafarers(state: TableState): GameSnapshot['view'] | null {
+  const hold = activeHold(state);
+  if (hold) return hold.seafarers ?? null;
+  return null;
 }
 
 /** 棋盤（SVG 與 3D）顯示的投影：擲骰會改變盤面時，演出期間用擲骰前投影。 */
@@ -496,6 +518,8 @@ export function tableReducer(state: TableState, action: TableAction): TableState
         // 換局時上一局的擲骰前投影不能套到新棋盤上。
         ...(sameGame ? holdForRoll(state, snapshot.view.events) : { dicePresenting: false, rollHold: null }),
         game: snapshot,
+        // 新世界重新產生版圖：舊圖上選好的港口邊不能帶到新圖。
+        selection: sameGame && boardRedrawn(current, snapshot) ? EMPTY_SELECTION : state.selection,
         // 換局或離開對局時，上一局未完成的發展卡資源選擇不能帶到下一局。
         devCardChoice: sameGame ? state.devCardChoice : null,
         awaitingRoomId: sameGame ? state.awaitingRoomId : null,
@@ -584,7 +608,13 @@ export function activeTurnKey(state: TableState): string | null {
   // and a reconnect that skipped a round). Setup does not open a window, so its
   // decreasing remaining-step count supplies the same boundary.
   const setup = game.view.turn.setup;
-  const setupStep = setup ? `${setup.round}:${setup.remaining}` : 'play';
+  // 新世界的港口階段 `remaining` 不變：把階段與已放港口數、重排次數納入，逐一放置、重排與
+  // 港口轉起始村落都是新的一步（其他劇本沒有 `world`，key 不變）。
+  const world = (game.view.modules?.seafarers as { world?: { placed: number; rerolls: number } } | undefined)?.world;
+  const worldStep = setup && world ? `:${setup.stage}:${world.placed}:${world.rerolls}` : '';
+  // 布匹產地 variable 的選強盜階段同樣不動 `remaining`：加上階段名，選完進起始村落才是新的一步。
+  const robberStep = setup?.stage === 'robber' ? ':robber' : '';
+  const setupStep = setup ? `${setup.round}:${setup.remaining}${worldStep}${robberStep}` : 'play';
   return `${game.gameId}:${game.view.windowId}:${setupStep}`;
 }
 

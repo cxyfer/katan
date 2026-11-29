@@ -1,0 +1,166 @@
+{
+  "scenario": "wonders-of-catan",
+  "profile": "sf-wonders-of-catan-2025",
+  "base": "http://127.0.0.1:<port>",
+  "cases": [
+    {
+      "name": "lobby-wonders-of-catan",
+      "status": "PASS",
+      "note": "lobby: Seafarers / The Wonders of Katan, 3-4 players only",
+      "sha256": "4e7ca486b5fba987728e8cc95156d6d74c986cb2617ee62e292df653277f965a",
+      "viewport": {
+        "width": 1366,
+        "height": 900
+      },
+      "committed": true
+    },
+    {
+      "name": "map-3p-svg-desktop",
+      "status": "PASS",
+      "note": "sf-wonders-of-catan",
+      "sha256": "9cd0be83154623461dde27e77258464718f642db8c6fadc50f3ebafa2698b480",
+      "viewport": {
+        "width": 1366,
+        "height": 900
+      },
+      "committed": true
+    },
+    {
+      "name": "map-3p-r3f-desktop",
+      "status": "PASS",
+      "note": "sf-wonders-of-catan",
+      "sha256": "ba1021f175cee5a4bf7317df1021bfa2717c53f55283da1f05af731351e9de55",
+      "viewport": {
+        "width": 1366,
+        "height": 900
+      },
+      "committed": false
+    },
+    {
+      "name": "map-4p-svg-desktop",
+      "status": "PASS",
+      "note": "sf-wonders-of-catan",
+      "sha256": "cca27bb97fc1a4daeadd6016688b44e0134fa31ea5bc51849ea2c7791fb24376",
+      "viewport": {
+        "width": 1366,
+        "height": 900
+      },
+      "committed": true
+    },
+    {
+      "name": "map-4p-r3f-desktop",
+      "status": "PASS",
+      "note": "sf-wonders-of-catan",
+      "sha256": "3f71105131bbfdbe28301484c9caaf32fee0837561afde40e0f19f0b7eef6fff",
+      "viewport": {
+        "width": 1366,
+        "height": 900
+      },
+      "committed": true
+    },
+    {
+      "name": "map-4p-svg-phone",
+      "status": "PASS",
+      "note": "sf-wonders-of-catan",
+      "sha256": "a039022563978bc35bd8f1052210bbe7410ac85e4a52add6ecb3cee0180157ab",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "committed": true
+    },
+    {
+      "name": "help-wonders-svg-desktop",
+      "status": "PASS",
+      "note": "setup done; help panel shows the Wonders of Katan rules",
+      "sha256": "40dfe8fce402c38caf158919bdc097bcee0a292d14b4a8a52a11930a0573cb36",
+      "viewport": {
+        "width": 1366,
+        "height": 900
+      },
+      "committed": true
+    },
+    {
+      "name": "live-rail-collapsed",
+      "status": "PASS",
+      "note": "collapsed action rail: no wonder tiles squeezed into the narrow rail",
+      "sha256": "559f1041d55443352c041440f770ccf072c1cd055cd3a169ea1b68f82dbd9d8a",
+      "viewport": {
+        "width": 1366,
+        "height": 900
+      },
+      "committed": true
+    },
+    {
+      "name": "live-claim-svg",
+      "status": "PASS",
+      "note": "player 1 meets the Great Wall requirement and claims it in SVG (player 2 already holds the Great Bridge)",
+      "sha256": "9636969729882a0c83e6234591c04dcff76187ff30651c88479da651ab29b66b",
+      "viewport": {
+        "width": 1366,
+        "height": 900
+      },
+      "committed": true
+    },
+    {
+      "name": "live-build-3d",
+      "status": "PASS",
+      "note": "level 2 built in 3D: markers stand on their vertices, the panel shows the level",
+      "sha256": "abbd97c0d0be4084e5bf734a9c61d21bf06c9a35087d731e242eb6e041895dcc",
+      "viewport": {
+        "width": 1366,
+        "height": 900
+      },
+      "committed": true
+    },
+    {
+      "name": "live-build-phone",
+      "status": "PASS",
+      "note": "the wonders panel on a phone: level 2 of 4, build level 3",
+      "sha256": "8676b32a87aeaefa99c3d8fbf1ebac791bdd717fd23decb580ff6ec117c5745c",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "committed": true
+    },
+    {
+      "name": "live-result-wonder",
+      "status": "PASS",
+      "note": "level 4 completed: the wonder ending, no target score",
+      "sha256": "8760568bacfcbf270989071347a33baa573e7fc91374cbfdbfa206a2528a101d",
+      "viewport": {
+        "width": 1366,
+        "height": 900
+      },
+      "committed": true
+    },
+    {
+      "name": "live-result-wonder-phone",
+      "status": "PASS",
+      "note": "the same result in a phone-sized viewport",
+      "sha256": "77b364850a5178209a2df8bafa049f2130da7514fcc9c42d2ef3067afb0ac5f0",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "committed": true
+    }
+  ],
+  "finish": {
+    "plan": {
+      "wall": 36,
+      "bridge": 99
+    },
+    "result": {
+      "playerId": "player_95767b7b112d499f92ac",
+      "reason": "victory",
+      "score": 3,
+      "playerIds": [
+        "player_95767b7b112d499f92ac"
+      ],
+      "cause": "wonderComplete"
+    }
+  },
+  "errors": []
+}

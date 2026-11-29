@@ -14,6 +14,7 @@ import {
 import { useLocale, useT } from '../i18n/context.tsx';
 import { formatNumber, formatResourceMap } from '../i18n/format.ts';
 import { playerColorHex, seatDash } from '../board/terrain.ts';
+import { seafarersView } from '../board/seafarers.ts';
 import type { BotLevel } from '@katan/protocol';
 import { GameIcon } from './GameArt.tsx';
 import { BotBadge } from './BotBadge.tsx';
@@ -67,6 +68,8 @@ function combine(...parts: ResourceCounts[]): ResourceCounts {
 export function incomeOf(stats: PlayerStats): ResourceCounts {
   return combine(
     stats.produced,
+    stats.explored ?? zeroResources(),
+    stats.supplyPicks ?? zeroResources(),
     stats.startingResources,
     stats.yearOfPlenty,
     stats.monopolyGained,
@@ -91,12 +94,14 @@ export function buildStatsRows(view: GameView, stats: GameStatsData): StatsRow[]
       if (building.city) cities += 1;
       else settlements += 1;
     }
+    // 海盜巢穴：未收復的堡壘不是村落（不產出、不計分），與玩家面板一致。
+    settlements -= (seafarersView(view)?.pirateIslands?.fortresses ?? []).filter((fortress) => fortress.player === player.id && fortress.lairs > 0).length;
     const roads = view.board.roads.filter((road) => road?.player === player.id).length;
     return {
       player,
       stats: stats.players[player.id] ?? createPlayerStats(),
       finalScore: final?.[index] ?? player.publicScore,
-      winner: view.result?.playerId === player.id,
+      winner: (view.result?.playerIds ?? [view.result?.playerId]).includes(player.id),
       settlements,
       cities,
       roads,
@@ -121,7 +126,8 @@ function countColumn(id: string, label: string, pick: (row: StatsRow) => number)
   return { id, label, value: pick };
 }
 
-function sectionsFor(tab: Exclude<TabId, 'timeline'>, t: (id: string) => string): Section[] {
+/** `explored`：有玩家探索過迷霧時才顯示探索獎勵欄（其他劇本版面不變）。 */
+function sectionsFor(tab: Exclude<TabId, 'timeline'>, t: (id: string) => string, explored = false, supplyPicks = false): Section[] {
   switch (tab) {
     case 'overview':
       return [
@@ -158,6 +164,8 @@ function sectionsFor(tab: Exclude<TabId, 'timeline'>, t: (id: string) => string)
           title: t('stats.section.income'),
           columns: [
             resourceColumn('produced', t('stats.col.produced'), (stats) => stats.produced),
+            ...(explored ? [resourceColumn('explored', t('stats.col.explored'), (stats) => stats.explored ?? zeroResources())] : []),
+            ...(supplyPicks ? [resourceColumn('supplyPicks', t('stats.col.supplyPicks'), (stats) => stats.supplyPicks ?? zeroResources())] : []),
             resourceColumn('starting', t('stats.col.starting'), (stats) => stats.startingResources),
             resourceColumn('yearOfPlenty', t('devCard.yearOfPlenty'), (stats) => stats.yearOfPlenty),
             resourceColumn('monopolyGained', t('devCard.monopoly'), (stats) => stats.monopolyGained),
@@ -315,7 +323,7 @@ export function GameStatsPanel({ view, bots = new Map() }: {
                 <DiceDistributionChart dice={stats.dice} />
               </div>
             ) : (
-              sectionsFor(id, t).map((section) => (
+              sectionsFor(id, t, rows.some((row) => row.stats.explored), rows.some((row) => row.stats.supplyPicks)).map((section) => (
                 <StatsTable key={section.id} section={section} rows={rows} bots={bots} label={section.title ?? t(`stats.tab.${id}`)} />
               ))
             ))}
@@ -367,7 +375,10 @@ function StatsTable({ section, rows, bots, label }: {
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, rank) => (
+            {rows.map((row, index) => {
+              // 共同勝者並列第 1；其後依標準競賽排名（兩位並列第 1 之後是第 3）。
+              const rank = row.winner ? 0 : index;
+              return (
               <tr key={row.player.id} data-testid={`stats-row-${row.player.id}`} data-winner={row.winner || undefined}>
                 <th scope="row" className="game-stats__player-col">
                   <span className="game-stats__player">
@@ -413,7 +424,8 @@ function StatsTable({ section, rows, bots, label }: {
                   );
                 })}
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </StatsScroll>

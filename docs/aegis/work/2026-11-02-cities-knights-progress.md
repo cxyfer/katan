@@ -12,8 +12,8 @@ The same files as P2 (no new download):
 
 | Id | Publication | SHA-256 | Pages used here |
 |---|---|---|---|
-| CK25 | CN3087, CATAN – Cities & Knights 2025 (`v6.250401`) | `dac9f01afe9006e3b517aa257363c844eb2a9ff4b6578d3127f5d8d861c9a540` | 6 (Alchemy before the roll, draws, hand limit), 7 (the merchant, supply trade), 9–10 (knight actions, progress-card rules), 13–16 (the card list) |
-| CK56-25 | CN3088, CATAN – Cities & Knights 5–6 2025 (`v6.250401`) | `eab1b29e2804f54d5fe79fb1a95e7d3199d37fb73483e4807a247a931be536c9` | 3 (paired turn: player 2 may not trade with other players), 4 (turn chart: both players may play progress cards; Alchemy only in player 1's Roll Dice phase) |
+| CK25 | CN3087, Cities & Knights 2025 (`v6.250401`) | `dac9f01afe9006e3b517aa257363c844eb2a9ff4b6578d3127f5d8d861c9a540` | 6 (Alchemy before the roll, draws, hand limit), 7 (the merchant, supply trade), 9–10 (knight actions, progress-card rules), 13–16 (the card list) |
+| CK56-25 | CN3088, Cities & Knights 5–6 2025 (`v6.250401`) | `eab1b29e2804f54d5fe79fb1a95e7d3199d37fb73483e4807a247a931be536c9` | 3 (paired turn: player 2 may not trade with other players), 4 (turn chart: both players may play progress cards; Alchemy only in player 1's Roll Dice phase) |
 | CK-FAQ | catan.com/faq/cities-knights (older card names) | `47f50c967d000a5de642bd95ebfe1b6383e8dbfa7988683eb272a6a60a1d3122` | entries 58–115, only where compatible with CK25 (see below) |
 
 The pages were read as text extracted with PyMuPDF (P2's extract) and

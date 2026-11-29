@@ -47,6 +47,15 @@ export const SCENARIO_IDS = [
   'tb-merchant-trains',
   'tb-barbarian-attack',
   'tb-traders-barbarians',
+  // Seafarers further scenarios (SF25 pp. 6–20, D8)
+  'four-islands',
+  'fog-islands',
+  'through-the-desert',
+  'forgotten-tribe',
+  'cloth-for-catan',
+  'pirate-islands',
+  'wonders-of-catan',
+  'new-world',
   'land-ho', 'pirate-lairs', 'fish', 'spices', 'explorers-pirates',
 ] as const;
 export type ScenarioId = (typeof SCENARIO_IDS)[number];
@@ -65,7 +74,7 @@ export const VARIANT_IDS: readonly string[] = [
 export type VariantId = string;
 
 /** Rulebook source ids from SPEC §5.3. Later phases append their own. */
-export const SOURCE_IDS = ['B25', 'B56-25', 'SF25', 'SF56-25', 'CK25', 'CK56-25', 'COMB', 'TB25', 'EP25', 'EP25-M'] as const;
+export const SOURCE_IDS = ['B25', 'B56-25', 'SF25', 'SF56-25', 'CK25', 'CK56-25', 'COMB', 'TB25', 'EP25', 'EP25-M', 'SFCN-20'] as const;
 export type SourceId = (typeof SOURCE_IDS)[number];
 
 export interface ProfileSource {
@@ -98,7 +107,24 @@ export interface ProfilePieces {
   knights: number;
 }
 
-export type SetupMode = 'fixed' | 'variable';
+/**
+ * `official` 只有 `base-paired-2025` 提供：官方 5–6 人版圖（對稱形狀、
+ * 數字依 A→BB 固定順序、框上印好的港口），見 `official-56-board.ts`。
+ */
+/**
+ * 島嶼獎勵規則：每位玩家每座島第一個村落得 `points` 分。`skip: 'main'` 不算主島
+ * （島編號 `MAIN_ISLAND` = 1；S4 外地、S8 小島都是主島以外的島），`skip: 'home'`
+ * 不算該玩家設置階段村落碰到的島（`SeafarersState.home`）。交叉點碰到多個島時，
+ * 先剔除不計分的島，其餘各算一次（S4 沙漠與外地之間的交叉點歸外地）。
+ */
+export interface IslandBonusRule {
+  points: number;
+  skip: 'main' | 'home';
+}
+
+const NEW_SHORES_ISLAND_BONUS: IslandBonusRule = { points: 2, skip: 'main' };
+
+export type SetupMode = 'fixed' | 'variable' | 'official';
 
 export interface ProfileDefinition {
   id: string;
@@ -112,6 +138,18 @@ export interface ProfileDefinition {
   /** Expansion set on top of the base rules (order is not significant). */
   expansions: readonly ExpansionId[];
   scenario: ScenarioId | null;
+  /** 島嶼獎勵的靜態規則（spec §5.1）；省略表示沒有獎勵。 */
+  islandBonus?: IslandBonusRule;
+  /**
+   * 未知海域：移動船是否也翻開迷霧。SF25 p. 8 只寫 place a ship or road，預設 false
+   * （只有建造觸發，spec §6.3、OQ-2）；日後取得官方釐清可切換而不動其他規則。
+   */
+  fogOnMove?: boolean;
+  /**
+   * 海盜巢穴：西島船線的端點到目前目標在空著的海邊上完全不通（被其他海路圍死）時，玩家可以把船線末端的
+   * 船移走（退一格）再改走別條路。偏離 SF25（沒有定義），使用者決定 2026-11-24；spec §6.6、OQ-3。
+   */
+  stuckLineBacktrack?: boolean;
   variants: readonly VariantId[];
   /** Rules modules the engine runs for this profile, in hook order. */
   ruleModules: readonly string[];
@@ -238,6 +276,118 @@ function tbProfile(
     ...overrides,
   });
 }
+
+/**
+ * Seafarers 其餘八個劇本（SF25 pp. 6–20，spec 2026-11-22-seafarers-scenarios.md §7.1）。
+ * 只做 3–4 人，一個劇本一個 profile，共用規則版本 `sf-2025.3`。S0 只登記：
+ * `implemented` 與 `enabled` 都是 false，各切片補齊轉錄與規則證據後才逐一啟用。
+ * 尚未啟用的劇本，layout builder 與 topology 尚未存在（各切片自行登記），
+ * `topologyId` 沿用 `baseProfile` 的預設值，只是佔位；在 `enabled: false`
+ * 之下 `resolveCombination` 一律回 `disabled`，不會走到建圖。四島群島（S2）
+ * 、穿越荒漠（S4）、世外部落（S5）、布匹產地（S6）、喀坦奇觀（S8）與新世界（S9）已有版圖與規則證據，故啟用。
+ * 不在 bot 支援清單內（`bots/src/modules/seafarers` 的 `SUPPORTED_SCENARIOS`），
+ * 因此一律拒絕 bot 座位。
+ */
+const SF_SCENARIO_RULE_VERSION = 'sf-2025.3';
+
+function seafarersScenarioProfile(
+  id: string,
+  scenario: ScenarioId,
+  victoryTarget: number,
+  pages: string,
+  overrides: ProfileOverrides = {},
+): ProfileDefinition {
+  return baseProfile(id, [3, 4], {
+    ruleVersion: SF_SCENARIO_RULE_VERSION,
+    expansions: ['seafarers'],
+    scenario,
+    sources: [
+      { id: 'B25', pages: 'entire rulebook' },
+      { id: 'SF25', pages: `pp. 2–3, ${pages}` },
+      { id: 'SFCN-20', pages: 'cross-check only' },
+    ],
+    requiredBoxes: ['base', 'seafarers'],
+    victoryTarget,
+    setupModes: ['fixed'],
+    layoutId: id.replace(/-2025$/, ''),
+    pieces: { ...BASE_PIECES, ships: 15 },
+    // §7.1：S8 在規則內關閉海盜，S6、S7 在規則內關閉最長道路；registry 欄位一律先填 true。
+    hasPirate: true,
+    longestRouteIncludesShips: true,
+    implemented: false,
+    enabled: false,
+    unavailableReasonKey: 'profile.unavailable.seafarersScenario',
+    ...overrides,
+  });
+}
+
+const SEAFARERS_SCENARIO_PROFILES: readonly ProfileDefinition[] = [
+  seafarersScenarioProfile('sf-four-islands-2025', 'four-islands', 13, 'pp. 6–7', {
+    islandBonus: { points: 2, skip: 'home' },
+    // 3、4 人同為 35 格外框，layout builder 依人數選港口位置不同的 topology。
+    setupModes: ['fixed', 'variable'],
+    topologyId: 'sf-four-islands-3',
+    implemented: true,
+    enabled: true,
+  }),
+  seafarersScenarioProfile('sf-fog-islands-2025', 'fog-islands', 12, 'pp. 8–9', {
+    // 3、4 人同為 42 格外框，layout builder 依人數選港口位置不同的 topology；無島嶼獎勵。
+    setupModes: ['fixed', 'variable'],
+    topologyId: 'sf-fog-islands-3',
+    fogOnMove: false,
+    implemented: true,
+    enabled: true,
+  }),
+  seafarersScenarioProfile('sf-through-the-desert-2025', 'through-the-desert', 14, 'pp. 10–11', {
+    islandBonus: { points: 2, skip: 'main' },
+    // 外框依人數不同（3 人 35 格、4 人 42 格），layout builder 依人數選 topology。
+    setupModes: ['fixed', 'variable'],
+    topologyId: 'sf-through-the-desert-3',
+    implemented: true,
+    enabled: true,
+  }),
+  // 無島嶼獎勵；3 人與 4 人共用同一張 49 格圖。
+  seafarersScenarioProfile('sf-forgotten-tribe-2025', 'forgotten-tribe', 13, 'pp. 12–13', {
+    setupModes: ['fixed', 'variable'],
+    topologyId: 'sf-forgotten-tribe',
+    implemented: true,
+    enabled: true,
+  }),
+  // 目標 14 分；另有「回合結束時部落耗盡」的終局與共同勝利（D12，使用者決定的解釋）。
+  // 無島嶼獎勵；3 人與 4 人共用同一張 42 格圖；規則內關閉最長道路。
+  seafarersScenarioProfile('sf-cloth-for-catan-2025', 'cloth-for-catan', 14, 'pp. 14–15', {
+    setupModes: ['fixed', 'variable'],
+    topologyId: 'sf-cloth-for-catan',
+    implemented: true,
+    enabled: true,
+  }),
+  // 結束條件是「收復自己的堡壘且 10 分」（`winCause`，`fortressRecaptured`）；`victoryTarget` 是其中的 10 分。
+  // S7a–S7c：版圖、預置、堡壘、西島船線、巡弋海盜、戰船、進攻堡壘與收復都已實作，所以啟用。
+  // 3、4 人共用同一張 49 格圖；無島嶼獎勵；規則內關閉最長道路、最大軍隊與強盜。
+  seafarersScenarioProfile('sf-pirate-islands-2025', 'pirate-islands', 10, 'pp. 16–17', {
+    topologyId: 'sf-pirate-islands',
+    stuckLineBacktrack: true,
+    implemented: true,
+    enabled: true,
+  }),
+  // 結束條件是「完成奇觀，或 10 分且完成層數比其他每位玩家都高」（`winCause`）；`victoryTarget` 是其中的 10 分。
+  // 小島獎勵每座 1 分；3 人與 4 人共用同一張 49 格圖；海盜在規則內關閉（`hasPirate` 欄位仍是 true，見 §7.1）。
+  seafarersScenarioProfile('sf-wonders-of-catan-2025', 'wonders-of-catan', 10, 'pp. 18–19', {
+    setupModes: ['fixed', 'variable'],
+    islandBonus: { points: 1, skip: 'main' },
+    topologyId: 'sf-wonders-of-catan',
+    implemented: true,
+    enabled: true,
+  }),
+  // 隨機版圖（42 格外框）；設置階段玩家輪流放港口；島嶼獎勵每座非 home island 1 分。
+  seafarersScenarioProfile('sf-new-world-2025', 'new-world', 12, 'p. 20', {
+    setupModes: ['variable'],
+    islandBonus: { points: 1, skip: 'home' },
+    topologyId: 'sf-new-world',
+    implemented: true,
+    enabled: true,
+  }),
+];
 
 /**
  * 五個 E&P profile 共用的規則版本。ep-2025.2 修正 #97 的擱淺死結；未完成的
@@ -371,6 +521,7 @@ export const PROFILES: readonly ProfileDefinition[] = [
     devDeck: PAIRED_DEV_DECK,
     sources: [{ id: 'B25', pages: 'entire rulebook' }, { id: 'B56-25', pages: 'p. 3' }],
     requiredBoxes: ['base', 'base-5-6'],
+    setupModes: ['fixed', 'variable', 'official'],
     // Paired turns and the 5–6 base setup/supply/deck fixtures are verified.
     implemented: true,
     enabled: true,
@@ -382,6 +533,7 @@ export const PROFILES: readonly ProfileDefinition[] = [
     ruleVersion: 'sf-2025.2',
     expansions: ['seafarers'],
     scenario: 'new-shores',
+    islandBonus: NEW_SHORES_ISLAND_BONUS,
     sources: [{ id: 'B25', pages: 'entire rulebook' }, { id: 'SF25', pages: 'pp. 2–5' }],
     requiredBoxes: ['base', 'seafarers'],
     victoryTarget: 14,
@@ -404,6 +556,7 @@ export const PROFILES: readonly ProfileDefinition[] = [
     ruleVersion: 'sf-2025.2',
     expansions: ['seafarers'],
     scenario: 'new-shores',
+    islandBonus: NEW_SHORES_ISLAND_BONUS,
     sources: [
       { id: 'B56-25', pages: 'pp. 3–4' },
       { id: 'SF25', pages: 'pp. 2–5' },
@@ -470,6 +623,7 @@ export const PROFILES: readonly ProfileDefinition[] = [
     expansions: ['seafarers', 'citiesKnights'],
     ruleModules: ['seafarersCitiesKnights', 'seafarers', 'citiesKnights'],
     scenario: 'new-shores',
+    islandBonus: NEW_SHORES_ISLAND_BONUS,
     sources: [
       { id: 'B25', pages: 'entire rulebook' },
       { id: 'SF25', pages: 'pp. 2–5' },
@@ -499,6 +653,7 @@ export const PROFILES: readonly ProfileDefinition[] = [
     expansions: ['seafarers', 'citiesKnights'],
     ruleModules: ['seafarersCitiesKnights', 'seafarers', 'citiesKnights'],
     scenario: 'new-shores',
+    islandBonus: NEW_SHORES_ISLAND_BONUS,
     sources: [
       { id: 'B56-25', pages: 'pp. 3–4' },
       { id: 'SF25', pages: 'pp. 2–5' },
@@ -524,6 +679,7 @@ export const PROFILES: readonly ProfileDefinition[] = [
     enabled: true,
   }),
 
+  ...SEAFARERS_SCENARIO_PROFILES,
   ...EXPLORERS_PIRATES_PROFILES,
   ...TRADERS_BARBARIANS_PROFILES,
 ];

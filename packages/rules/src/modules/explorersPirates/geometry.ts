@@ -17,7 +17,7 @@ export function isExploredLand(state: GameState, slot: ExplorersPiratesState, he
 
 /**
  * A sea route (EP25 p. 10: ships move along sea hex edges). Edges of the
- * frame count as well, as in CATAN – Seafarers: a boundary edge of an
+ * frame count as well, as in Seafarers: a boundary edge of an
  * explored hex is one. Edges with only unexplored hexes are not routes yet.
  */
 export function isSeaRoute(state: GameState, edge: number): boolean {

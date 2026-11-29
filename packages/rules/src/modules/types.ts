@@ -15,12 +15,13 @@
 
 import type { AwardRules, ProductionResult, ScoreOptions } from '../analysis.ts';
 import type { CommandErrorCode } from '../messages.ts';
-import type { ProfileDefinition } from '../profiles.ts';
+import type { ProfileDefinition, SetupMode } from '../profiles.ts';
 import type { Rng } from '../rng.ts';
 import type { BoardTopology } from '../topology.ts';
 import type {
   CardKind,
   CommandOutcome,
+  GameEndCause,
   GameEvent,
   GameState,
   ModulePending,
@@ -55,7 +56,14 @@ export interface RulesKit {
   afterBoardChange(state: GameState): void;
   /** Ends the game when the current actor has reached the target. */
   checkVictory(state: GameState): void;
+  /**
+   * Ends the game now with the given winners (seat order, non-empty) and cause.
+   * Used by scenarios with a second end condition (Cloth for Katan).
+   */
+  endGame(state: GameState, winners: readonly string[], cause: GameEndCause): void;
   enqueuePending(state: GameState, ...frames: PendingFrame[]): void;
+  /** Queues frames right behind the active one, ahead of the frames already waiting. */
+  insertPendingNext(state: GameState, ...frames: PendingFrame[]): void;
   /**
    * Finishes the active frame and runs any continuation that becomes active.
    * Pass `ctx.rng` when a continuation may draw.
@@ -109,6 +117,8 @@ export interface RulesKit {
 
 export interface ModuleContext {
   profile: ProfileDefinition;
+  /** Setup mode of the game being created; only set for `initGame` (布匹產地的 variable setup 選強盜用). */
+  setupMode?: SetupMode;
   rng: Rng;
   kit: RulesKit;
 }
@@ -140,6 +150,8 @@ export interface RollResult {
 export interface SetupStep {
   playerId: string;
   round: 1 | 2;
+  /** 第三輪（布匹產地）；此時 `round` 仍是 2。 */
+  third?: boolean;
 }
 
 /** A piece the engine just placed (setup or action phase). */
@@ -175,7 +187,7 @@ export type ModuleCommandHandler = (
  * `candidates` are the players the actor may rob afterwards.
  */
 export type BanditMove =
-  | { ok: true; hex: number | null; candidates: string[] }
+  | { ok: true; hex: number | null; candidates: string[]; /** `false`: not a robber/pirate move (a knight turned into a warship), so the robber-move statistic stays. */ robberMove?: boolean }
   | { ok: false; error: CommandOutcome };
 
 /** The public, viewer-filtered form of a module frame. */
@@ -193,8 +205,15 @@ export interface RulesModule {
   // -- setup ---------------------------------------------------------------
   /** Adds module state after the base state is built (bank, decks, pieces). */
   initGame?(state: GameState, ctx: ModuleContext): void;
+  /**
+   * Redraws the board during setup (New World). Not a player command: the
+   * service calls it through `regenerateBoard` once every human seat agreed.
+   */
+  regenerate?(state: GameState, ctx: ModuleContext): CommandOutcome;
   /** The building a setup step places; `undefined` keeps the settlement. */
   setupBuilding?(state: GameState, step: SetupStep, ctx: ModuleViewContext): 'settlement' | 'city' | undefined;
+  /** False when this setup building gets no starting resources (base: round 2 does). */
+  setupStartingResources?(state: GameState, step: SetupStep, ctx: ModuleViewContext): boolean;
 
   // -- roll resolution -------------------------------------------------------
   /** Supplies the roll instead of two base dice. At most one module may. */
@@ -221,6 +240,12 @@ export interface RulesModule {
   // -- commands and building -------------------------------------------------
   /** Handlers for module-owned command types (never base command types). */
   commands?: Readonly<Record<string, ModuleCommandHandler>>;
+  /**
+   * Commands that exist only in one scenario (`profile.scenario`), by command type. Elsewhere
+   * the module neither lists them nor lets them through a pending frame, so they are as
+   * unknown as in a profile without the module (D7).
+   */
+  readonly commandScenarios?: Readonly<Record<string, string>>;
   /** Command types accepted while a frame is pending (base gate otherwise). */
   pendingCommands?: readonly string[];
   /**
@@ -350,6 +375,13 @@ export interface RulesModule {
   score?(state: GameState, playerId: string, options: ScoreOptions, ctx: ModuleViewContext): number;
   /** The points a player needs to win; `base` is the profile target. */
   victoryTarget?(state: GameState, playerId: string, base: number, ctx: ModuleViewContext): number;
+  /**
+   * Replaces the plain "reached the target" victory check for the current
+   * actor (The Wonders of Katan). Return the end cause when the actor wins, or
+   * `null` when they do not (the target alone then does not win); `undefined`
+   * keeps the base check. `score` includes the actor's hidden points.
+   */
+  winCause?(state: GameState, playerId: string, score: number, ctx: ModuleViewContext): GameEndCause | null | undefined;
 
   // -- projection ------------------------------------------------------------
   /** Viewer-filtered module state, published as `GameView.modules[id]`. */
