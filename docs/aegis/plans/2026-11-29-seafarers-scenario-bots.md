@@ -13,7 +13,7 @@
 | # | 事項 | 本計畫採用的值 | 狀態 |
 |---|---|---|---|
 | U1 | spec §7 的門檻數字與 SB-D6、SB-D7、SB-D8 | 照 spec 的現行文字實作；§7 的數字視為初值 | 主代理預設，待使用者確認 |
-| U2 | SB-D9：S9 重抽版圖的窗口 | bot 放第一個 `world.harbor` 時延遲約 8 s（`packages/server/src/bot-driver.ts:583` 的 `delayFor`）；SB2 另加一個不論採哪種做法都要有的 server 測試 | 預設，待使用者確認 |
+| U2 | SB-D9：S9 重抽版圖的窗口 | bot 放第一個 `world.harbor` 時延遲約 8 s（`packages/server/src/bot-driver.ts:318` 的 `evaluate` 由 state 算出旗標，傳進 `:583` 的 `delayFor`）；SB2 另加一個不論採哪種做法都要有的 server 測試 | 預設，待使用者確認 |
 | U3 | SB-D10：S7 的 Q2 指標 | `fortress.attacked` 中 `warships ≥ 3` 的比例 ≥ 70%；攻擊次數只報告 | 預設，待使用者確認 |
 
 已定、不再詢問的事項：
@@ -210,7 +210,7 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
 - **檔案**：
   - 新增 `packages/bots/src/modules/seafarers/scenarios/world.ts`：`setup` 鉤子的 harbor 階段策略，依 `world.drawn` 與點值選邊。standard 選「相鄰兩個交叉點點值最高、而且 2:1 港口種類和附近產出相符」的邊；easy 用 `topK`。由 `seafarersSetup` 依 `setup.stage === 'harbor'` 分派。第一版不讀港口池的組成。
   - home 未投影時視為沒有獎勵島（SB0c）。
-  - `packages/server/src/bot-driver.ts:583` 的 `delayFor`：`world.placed === 0` 時，bot 第一個 `world.harbor` 的延遲拉長到約 8 s（乘上 `delayScale`）。放下第一個港口會關閉重抽窗口（`packages/rules/src/modules/seafarers/world.ts:110-113`）。
+  - `packages/server/src/bot-driver.ts:583` 的 `delayFor`：bot 第一個 `world.harbor` 的延遲拉長到約 8 s（乘上 `delayScale`）。`delayFor(command, runtime)` 只拿得到計時資料，`world.harbor` 每次的形狀也都一樣，判斷不出是不是第一個。所以由呼叫端 `evaluate`（`bot-driver.ts:318`，手上有 `state`）用 rules 的 `canRegenerate(state)`（`packages/rules/src/modules/seafarers/world.ts:110`，等於 `world.placed === 0`）算出 `firstHarbor` 旗標傳進 `delayFor`。`canRegenerate` 目前沒有從 `@katan/rules` 匯出，SB2 只在 `packages/rules/src/index.ts` 補匯出（新增參數，例如 `delayFor(command, runtime, { firstHarbor })`）；其他指令與其他 profile 不傳，延遲不變。放下第一個港口會關閉重抽窗口（`packages/rules/src/modules/seafarers/world.ts:110-113`）。
   - `packages/server/test/seafarers-bots.test.ts:147`：helper 寫死 `setupMode`，S9 只有 variable，開房會失敗。改成可傳 `setupMode`。
   - `packages/server/test/seafarers-scenario-bots.test.ts`：加 S9 一列（variable）。
   - 本計畫 §3 的同步清單。
@@ -224,7 +224,7 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
   - I9（standard、easy）：`world.harbor` 由策略作答並被接受。獎勵的 I9 用種子 3 或 4；種子 1、5 是單一陸塊，拿不到獎勵。
   - server，不論 SB-D9 最後採哪種做法都要有一條。預設做法下斷言：S9 由 bot 當起始玩家時，bot 的第一個 `world.harbor` 不早於延長後的延遲（× `delayScale`）送出；在這段窗口內提出並全員同意的重抽會生效；bot 放下第一個港口後窗口關閉。
 - **驗收**：Q1、Q2（S9）；`BOTS_SEEDS=10` 的結果貼在 PR；golden 0 差異；`pnpm verify`。
-- **依賴**：SB0a、SB0b、SB0c。SB-D9 若改成別的做法，只換 `delayFor` 那一項。
+- **依賴**：SB0a、SB0b、SB0c。SB-D9 若改成別的做法，只換 `delayFor` 與 `evaluate` 那一項。
 - **風險**：延遲只在 `world.placed === 0` 生效，不得拖慢其他指令；server 測試用 `delayScale` 控制時間，不靠真實 8 s。
 
 ### SB3：S3 未知海域（開放 `fog-islands`）

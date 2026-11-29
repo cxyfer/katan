@@ -61,7 +61,7 @@
 | SB-D6 | 公開資訊的界線 | bot 只讀自己座位的投影和 hints（I1–I3），另外可以用規則書公開的配件表常數（N6）。剩餘組成只由投影與 N6 推得，不讀 `view.events`（H-I3），推算方式見 §4.6。這是真人讀過規則書就知道的資訊 | 主代理預設，待使用者確認 |
 | SB-D7 | New Shores 不變 | `sf-new-shores-*` 和 `sf-ck-*` 的決策必須逐指令相同，由 `sf-golden.test.ts` 強制。所有新行為都依 `profile.scenario` 或 `profile.islandBonus` 分流。「不變」指決策，不指鉤子的形狀；要更新的既有測試見 §4.2 | 主代理預設，待使用者確認（同劇本 spec D7 的精神） |
 | SB-D8 | 節奏 | 新指令的思考延遲比照既有的 600–1,000 ms（§4.7）；S9 第一個港口例外，見 SB-D9 | 主代理預設，待使用者確認 |
-| SB-D9 | S9 的重抽窗口 | bot 放下第一個港口就會關閉重抽窗口，並取消已開的重抽提案（`packages/rules/src/modules/seafarers/world.ts:110-113`、`packages/server/src/game.ts:364-365`）。bot 坐在起始座位時，真人原本只有約 800 ms 可以提出重抽。處理：`world.placed === 0` 時，bot 第一個 `world.harbor` 的延遲拉長到約 8 s，只改 `packages/server/src/bot-driver.ts` 的 `delayFor`。bot 不讀提案狀態。SB2 加一個不論延遲怎麼定都要有的 server 測試：S9 由 bot 當起始玩家時的重抽窗口行為（§7.3） | 預設，待使用者確認 |
+| SB-D9 | S9 的重抽窗口 | bot 放下第一個港口就會關閉重抽窗口，並取消已開的重抽提案（`packages/rules/src/modules/seafarers/world.ts:110-113`、`packages/server/src/game.ts:364-365`）。bot 坐在起始座位時，真人原本只有約 800 ms 可以提出重抽。處理：`world.placed === 0` 時，bot 第一個 `world.harbor` 的延遲拉長到約 8 s，只改 `packages/server/src/bot-driver.ts`。`delayFor(command, runtime)` 看不到 state，所以由呼叫端 `evaluate` 用 `canRegenerate(state)`（`packages/rules/src/modules/seafarers/world.ts:110`）算出「第一個港口」的旗標，傳進 `delayFor`。bot 不讀提案狀態。SB2 加一個不論延遲怎麼定都要有的 server 測試：S9 由 bot 當起始玩家時的重抽窗口行為（§7.3） | 預設，待使用者確認 |
 | SB-D10 | S7 的 Q2 指標 | 「`fortress.attacked` 中 `warships ≥ 3` 的比例 ≥ 70%」，攻擊次數只報告。「有 `warship.converted` 的局數」已由 Q1 隱含（收復至少要 2 次轉換），量不出 bot 是否等到戰船夠多才接上堡壘 | 預設，待使用者確認 |
 
 ## 3. 現況與基線探測
@@ -245,7 +245,7 @@
 |---|---|
 | `fog.choose` | 700 |
 | `harbor.place`、`world.harbor` | 800 |
-| `world.harbor`，`world.placed === 0` 時 | 約 8,000（server `delayFor`，SB-D9） |
+| `world.harbor`，`world.placed === 0` 時 | 約 8,000（server `evaluate` 算旗標、`delayFor` 套用，SB-D9） |
 | `cloth.robber`、`cloth.steal` | 800（`cloth.steal` 與 `pending.steal` 一致） |
 | `seven.steal`、`pirate.gift` | 700 |
 | `wonder.choose` | 1,000 |
