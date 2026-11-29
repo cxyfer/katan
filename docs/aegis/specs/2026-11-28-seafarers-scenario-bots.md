@@ -352,7 +352,7 @@
     - `W`：standard 用 `W_STD`（初值 4），easy 用 `W_EASY`（初值 3）。
     - 牌堆可能剩下的騎士 = 配件表騎士數（3 人 14／4 人 19）− 所有人公開的 `playedKnights` − 自己手上的騎士，下限 0，上限 `devDeckSize`。
   - `lineWarships ≥ W_eff` 才接上堡壘；`lineWarships < 2` 時不接上，改為優先買發展牌。
-  - `W_eff` 適用於所有會讓船線接上堡壘的放置：付費 `build.ship`、Road Building 的免費船（`freeRouteCandidates`）、`ship.move`。未達門檻時，那條邊不得給正分。保底不受門檻限制（`packages/bots/src/modules/seafarers/duty.ts:41` 送 `legalShips[0]`；I9 只求合法）。
+  - `W_eff` 適用於所有會讓船線接上堡壘的放置：付費 `build.ship`、Road Building 的免費船（`freeRouteCandidates`）、`ship.move`。未達門檻時，SF 模組的 `actions`、`freeRouteCandidates` 與 `seafarers.line` 的 `planStep` 都不列出那條邊：只壓低分數不夠，因為 `turn.pick` 在全部候選都是 0 或負分時仍會挑最高的那個，`rescore` 也不能排除候選（R-SC9）。非放不可、又沒有其他候選時交給保底；保底不受門檻限制（`packages/bots/src/modules/seafarers/duty.ts:41` 送 `legalShips[0]`；I9 只求合法）。
   - 打輸丟船以後，船線會變短，計畫會自然重新延伸。
   - 規則把 `attackOnEnd` 綁在結束回合上，bot 不能在接上之後避開進攻；它能控制的只有什麼時候接上去。
 - **海盜的攻擊**：海盜每次擲骰後沿航道前進，停在相鄰的海格就會攻擊。戰船也是防禦，所以戰船的估值要包含「減少被攻擊時棄牌」。

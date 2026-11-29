@@ -336,7 +336,7 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
   - `packages/bots/test/harness.ts`：量測「最長無創新高的擲骰段」；接近 N 時啟用 `progress`（S8 用全體奇觀層數總和），`PROFILE_LIMITS` 定稿。不啟用時 N 維持 80。
   - `packages/server/test/seafarers-scenario-bots.test.ts`：加 S8 一列。
   - 本計畫 §3 的同步清單。
-- **鉤子**：`actions`、`phase`、`rescore`、`trade`、`scoreExtras`、`planStep`。
+- **鉤子**：`actions`、`phase`、`rescore`、`banditCandidates`、`scoreExtras`、`planStep`。不新增、不使用交易鉤子（防守的交易部分見上）。
 - **測試**：
   - 新增 `packages/bots/test/sf-wonders-of-catan.test.ts`：
     - B-GAME 3／4 人 × fixed／variable。
@@ -382,7 +382,8 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
   - 進攻門檻：
     - `W_eff = max(2, min(W, lineWarships + 手上可打的騎士 + 牌堆可能剩下的騎士))`。牌堆可能剩下的騎士 = 配件表騎士數（3 人 14／4 人 19）− 所有人公開的 `playedKnights` − 自己手上的騎士，下限 0，上限 `devDeckSize`。牌堆：3 人局移除分數牌（20 張，14 張騎士），4 人局分數牌換成騎士（25 張，19 張騎士）。
     - `lineWarships ≥ W_eff` 才接上堡壘；`lineWarships < 2` 時不接上，改為優先買發展牌。`W`：standard 用 `W_STD`（初值 4），easy 用 `W_EASY`（初值 3）。
-    - 適用於所有會讓船線接上堡壘的放置：付費 `build.ship`、Road Building 的免費船（`freeRouteCandidates`）、`ship.move`。未達門檻時那條邊不得給正分。保底不受門檻限制，只求合法。
+    - 適用於所有會讓船線接上堡壘的放置：付費 `build.ship`、Road Building 的免費船（`freeRouteCandidates`）、`ship.move`。未達門檻時，SF 模組的 `actions`、`freeRouteCandidates` 與 `seafarers.line` 的 `planStep` 都**不列出**那條邊，只給壓低的分數不夠：`turn.pick` 在全部候選都是 0 或負分時仍會挑最高的那個，`rescore` 也不能用來排除候選（R-SC9）。船線計畫在未達門檻時停在接上前一格。
+    - 沒有其他候選、又非放不可時（例如 Road Building 沒有可蓋的路，只剩那條邊），交給保底（`packages/bots/src/modules/seafarers/duty.ts:41` 送 `legalShips[0]`），保底不受門檻限制，只求合法。I9 的「築路卡的第二艘船會接上堡壘」案例斷言策略不送那條邊。
     - 勝率 = max(0, min(w − 1, 6)) / 6；1 ≤ w ≤ 6 時平手機率 1/6；w ≥ 7 必勝；每座堡壘要贏 3 次。失利從末端移除船，戰船從起點端改裝。
   - `packages/bots/test/harness.ts`：S7 啟用 `progress`（已移除的 lair 總數加上 `warship.converted` 次數），`PROFILE_LIMITS` 定稿。
   - `packages/server/test/seafarers-scenario-bots.test.ts`：加 S7 一列（fixed）。
@@ -445,7 +446,7 @@ SB1、SB2、SB3、SB4、SB5、SB6、SB7b 都要做完下表，只動自己開放
 | 10 | `docs/SPEC.md` §4.9 | 支援清單加上該 profile |
 | 11 | `docs/SPEC.md:329`（§5.7） | 「offer no bot seats」那句的劇本清單移除該 profile |
 | 12 | `docs/API.md:150-162` | bot 支援清單加上該 profile |
-| 13 | `packages/bots/test/sf-duty.test.ts:595-600` | 該切片新增的鉤子（`siteBlocked`、`hexYield`、`phase`、`rescore`、`trade` 等）從「hooks nothing the skeleton never calls」的清單移除 |
+| 13 | `packages/bots/test/sf-duty.test.ts:595-600` | 該切片新增的鉤子（`siteBlocked`、`hexYield`、`phase`、`rescore` 等）從「hooks nothing the skeleton never calls」的清單移除 |
 | 14 | `docs/aegis/specs/2026-11-22-seafarers-scenarios.md` §7.4 | 「拒絕 bot 座位」的敘述改成只指尚未開放的劇本 |
 | 15 | `docs/aegis/work/2026-11-28-seafarers-scenario-bots.md` | 實測值、定稿的門檻與參數、偏離；`BOTS_SEEDS=10` 的結果 |
 
