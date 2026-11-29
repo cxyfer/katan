@@ -28,7 +28,7 @@ export interface PlayerNote {
 export const PLAYER_NOTES: readonly PlayerNote[] = [
   {
     version: '0.4.6',
-    date: '2026-11-28',
+    date: '2026-11-29',
     title: {
       'zh-Hant': '航海家劇本到齊',
       en: 'The rest of the Seafarers scenarios arrive',
