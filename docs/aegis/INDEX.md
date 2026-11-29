@@ -5,7 +5,7 @@ Entries are workspace records, not authoritative runtime decisions.
 
 | Date | Kind | Path | Title |
 | --- | --- | --- | --- |
-| 2026-11-29 | plan | docs/aegis/plans/2026-11-29-seafarers-scenario-bots.md | Per-slice implementation plan for the Seafarers scenario bots (v0.4.7): pending user confirmations, dependency graph and PR order, P0 and SB0a–SB8 with files, hooks, tests, acceptance and risks, the opening-slice sync checklist, merge and gate rules |
+| 2026-11-29 | plan | docs/aegis/plans/2026-11-29-seafarers-scenario-bots.md | Per-slice implementation plan for the Seafarers scenario bots (v0.4.7): user-confirmed defaults, dependency graph and PR order, P0 and SB0a–SB8 with files, hooks, tests, acceptance and risks, the opening-slice sync checklist, merge and gate rules |
 | 2026-11-28 | spec | docs/aegis/specs/2026-11-28-seafarers-scenario-bots.md | Easy and standard bots for the eight further Seafarers scenarios (v0.4.7): user decisions, baseline probe, shared fallback table and island-bonus generalisation, per-scenario strategy, relaxed Q1/Q2 gates and per-scenario delivery slices |
 | 2026-11-22 | spec | docs/aegis/specs/2026-11-22-seafarers-scenarios.md | Seafarers scenarios beyond Heading for New Shores, plus New World (3–4 players): SF25 pp. 6–20 rules and component tables (SFCN-20 cross-check), per-scenario mechanics, registry, open questions and delivery slices |
 | 2026-11-22 | work | docs/aegis/work/2026-11-22-seafarers-four-islands.md | Seafarers scenario S2 The Four Islands (SF25 pp. 6–7): sources, two independent transcriptions, checksums, per-cell tables, interpretations and evidence |

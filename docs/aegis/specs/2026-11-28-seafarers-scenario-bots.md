@@ -25,7 +25,7 @@
 >    - New Shores 與 SFCK 逐指令不變，由 golden 強制（SB-D7）。
 >    - 之後每個劇本一個切片，風險由低到高（§8）。
 > 5. S7 的騎士只能改裝戰船，一律送 `dev.playKnight { hex: null }`，由 SF 模組另開分支送出；base 的 `knightDecision` 在 S7 被 fold 擋掉。
-> 6. 閘門比前幾版寬、測試也少（SB-D4）：CI 每組 1 個種子，發版每組 5 個種子。Q2 只看整個 profile 的合計，CI 只印出不斷言。勝率只報告。§7 的數字都是初值，待使用者確認。
+> 6. 閘門比前幾版寬、測試也少（SB-D4）：CI 每組 1 個種子，發版每組 5 個種子。Q2 只看整個 profile 的合計，CI 只印出不斷言。勝率只報告。§7 的數字都是初值，已經使用者確認（2026-11-29），各切片依 §7.2 校準。
 
 ## 1. 目標與範圍
 
@@ -58,11 +58,11 @@
 | SB-D3 | easy 的範圍 | easy 也懂全部劇本機制，弱化方式：`topK = 3`、較短的船路徑、不主動開價、計畫的門檻較保守（§4.5）。所以 S5 的 easy 也會移船去拿禮物，S6 的 easy 也會移海盜。這兩項只在該劇本生效，New Shores 不變 | 使用者，2026-11-28 |
 | SB-D4 | 閘門 | 比前幾版寬、測試也少（§7）：Q1、Q2 擋發布，Q3 勝率只報告。CI 每組 1 個種子，發版每組 5 個種子；Q2 用 profile 合計 | 使用者，2026-11-28 |
 | SB-D5 | 合併授權 | 沿用 v0.4.3：slice PR 通過 AI 審查和 `pnpm verify` 後，可以 squash merge 進 `release/v0.4.7`（subject 帶 `(#N)`），並刪除分支。tag 和 GitHub Release 仍要明確授權。截圖存到 `pr-assets` 的 `pr-<N>/`，並放進 `docs/screenshots/`。開放切片（SB1–SB6、SB7b）合併前，在最新 head 跑 `BOTS_SEEDS=10 pnpm --filter @katan/bots exec vitest run <該劇本的測試檔>`，結果貼在 PR 並寫進 work record；SB0a–SB0c 與 SB8 不需要 | 使用者，2026-11-28 |
-| SB-D6 | 公開資訊的界線 | bot 只讀自己座位的投影和 hints（I1–I3），另外可以用規則書公開的配件表常數（N6）。剩餘組成只由投影與 N6 推得，不讀 `view.events`（H-I3），推算方式見 §4.6。這是真人讀過規則書就知道的資訊 | 主代理預設，待使用者確認 |
-| SB-D7 | New Shores 不變 | `sf-new-shores-*` 和 `sf-ck-*` 的決策必須逐指令相同，由 `sf-golden.test.ts` 強制。所有新行為都依 `profile.scenario` 或 `profile.islandBonus` 分流。「不變」指決策，不指鉤子的形狀；要更新的既有測試見 §4.2 | 主代理預設，待使用者確認（同劇本 spec D7 的精神） |
-| SB-D8 | 節奏 | 新指令的思考延遲比照既有的 600–1,000 ms（§4.7）；S9 第一個港口例外，見 SB-D9 | 主代理預設，待使用者確認 |
-| SB-D9 | S9 的重抽窗口 | bot 放下第一個港口就會關閉重抽窗口，並取消已開的重抽提案（`packages/rules/src/modules/seafarers/world.ts:110-113`、`packages/server/src/game.ts:364-365`）。bot 坐在起始座位時，真人原本只有約 800 ms 可以提出重抽。處理：`world.placed === 0` 時，bot 第一個 `world.harbor` 的延遲拉長到約 8 s，改 `packages/server/src/bot-driver.ts` 與 `packages/server/src/game.ts`。`delayFor(command, runtime)` 看不到 state，所以由呼叫端 `evaluate` 用 `canRegenerate(state)`（`packages/rules/src/modules/seafarers/world.ts:110`，N9）算出「第一個港口」的旗標，傳進 `delayFor`。重抽成功時 `GameCoordinator.tryApplyRegenerate`（`packages/server/src/game.ts:691-710`）會加 revision，但不呼叫 `notifyCommitted`，`runtime.changedAt` 不會重置；舊計時器醒來後 `delayFor` 回 0，bot 立刻在新版圖上放港口。所以 `tryApplyRegenerate` 在 `publish` 之後也呼叫 `notifyCommitted({ gameId, roomId, revision, actorId, commandId: proposalId, events: outcome.events, finished: false })`，`actorId` 是觸發重抽的玩家（`proposeRegenerate`／`consentRegenerate` 的 `playerId`，新增參數傳進 `tryApplyRegenerate`），由 `BotDriver.onCommitted` 重設 `changedAt` 並重新排程。bot 不讀提案狀態。SB2 加一個不論延遲怎麼定都要有的 server 測試：S9 由 bot 當起始玩家時的重抽窗口行為，含窗口尾端重抽的案例（§7.3） | 預設，待使用者確認 |
-| SB-D10 | S7 的 Q2 指標 | 「`fortress.attacked` 中 `warships ≥ 3` 的比例 ≥ 70%」，攻擊次數只報告。「有 `warship.converted` 的局數」已由 Q1 隱含（收復至少要 2 次轉換），量不出 bot 是否等到戰船夠多才接上堡壘 | 預設，待使用者確認 |
+| SB-D6 | 公開資訊的界線 | bot 只讀自己座位的投影和 hints（I1–I3），另外可以用規則書公開的配件表常數（N6）。剩餘組成只由投影與 N6 推得，不讀 `view.events`（H-I3），推算方式見 §4.6。這是真人讀過規則書就知道的資訊 | 使用者已確認（2026-11-29） |
+| SB-D7 | New Shores 不變 | `sf-new-shores-*` 和 `sf-ck-*` 的決策必須逐指令相同，由 `sf-golden.test.ts` 強制。所有新行為都依 `profile.scenario` 或 `profile.islandBonus` 分流。「不變」指決策，不指鉤子的形狀；要更新的既有測試見 §4.2 | 使用者已確認（2026-11-29；同劇本 spec D7 的精神） |
+| SB-D8 | 節奏 | 新指令的思考延遲比照既有的 600–1,000 ms（§4.7）；S9 第一個港口例外，見 SB-D9 | 使用者已確認（2026-11-29） |
+| SB-D9 | S9 的重抽窗口 | bot 放下第一個港口就會關閉重抽窗口，並取消已開的重抽提案（`packages/rules/src/modules/seafarers/world.ts:110-113`、`packages/server/src/game.ts:364-365`）。bot 坐在起始座位時，真人原本只有約 800 ms 可以提出重抽。處理：`world.placed === 0` 時，bot 第一個 `world.harbor` 的延遲拉長到約 8 s，改 `packages/server/src/bot-driver.ts` 與 `packages/server/src/game.ts`。`delayFor(command, runtime)` 看不到 state，所以由呼叫端 `evaluate` 用 `canRegenerate(state)`（`packages/rules/src/modules/seafarers/world.ts:110`，N9）算出「第一個港口」的旗標，傳進 `delayFor`。重抽成功時 `GameCoordinator.tryApplyRegenerate`（`packages/server/src/game.ts:691-710`）會加 revision，但不呼叫 `notifyCommitted`，`runtime.changedAt` 不會重置；舊計時器醒來後 `delayFor` 回 0，bot 立刻在新版圖上放港口。所以 `tryApplyRegenerate` 在 `publish` 之後也呼叫 `notifyCommitted({ gameId, roomId, revision, actorId, commandId: proposalId, events: outcome.events, finished: false })`，`actorId` 是觸發重抽的玩家（`proposeRegenerate`／`consentRegenerate` 的 `playerId`，新增參數傳進 `tryApplyRegenerate`），由 `BotDriver.onCommitted` 重設 `changedAt` 並重新排程。bot 不讀提案狀態。SB2 加一個不論延遲怎麼定都要有的 server 測試：S9 由 bot 當起始玩家時的重抽窗口行為，含窗口尾端重抽的案例（§7.3） | 使用者已確認（2026-11-29） |
+| SB-D10 | S7 的 Q2 指標 | 「`fortress.attacked` 中 `warships ≥ 3` 的比例 ≥ 70%」，攻擊次數只報告。「有 `warship.converted` 的局數」已由 Q1 隱含（收復至少要 2 次轉換），量不出 bot 是否等到戰船夠多才接上堡壘 | 使用者已確認（2026-11-29） |
 
 ## 3. 現況與基線探測
 
@@ -471,7 +471,7 @@ N5 的細節：
 
 ## 7. 測試與驗收（SB-D4：放寬並減少）
 
-本節的門檻、種子數、步數上限與看門狗 N 都是初值，待使用者確認；各切片依 §7.2 的調整規則校準。
+本節的門檻、種子數、步數上限與看門狗 N 都是初值，已經使用者確認（2026-11-29）；各切片依 §7.2 的調整規則校準。
 
 ### 7.1 Q1 矩陣（發布閘門）
 
@@ -659,7 +659,7 @@ SB0a → SB0b → SB0c → { SB1, SB2, SB3, SB4, SB5, SB6, SB7a → SB7b } → S
 | R7 | S6 布匹耗盡造成的共同勝利，讓 bench 的勝率失真 | Q3 一律用 `packages/bots/bench/survey.ts`，它已經讓每位勝者記 1/k 勝（§7.3）；不用 `packages/bots/bench/run.ts` |
 
 未決問題：
-- SB-D6–SB-D10 與 §7 的數字待使用者確認。在確認之前照預設實作，不阻塞 SB0a 開工。
+- SB-D6–SB-D10 與 §7 的數字已經使用者確認（2026-11-29）。
 - `W_STD`、`W_EASY`、各估值權重、S7 和 S8 的步數上限與看門狗 N 都屬於實作校準，在各切片定稿（§4.5、§7.1）。
 
 ## 11. 驗收總表

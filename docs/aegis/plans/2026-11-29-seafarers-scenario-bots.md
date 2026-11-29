@@ -1,6 +1,6 @@
 # 航海家其餘劇本的電腦對手：逐切片實作計畫（v0.4.7）
 
-日期：2026-11-29。狀態：**實作計畫；尚未開工。本計畫 §0 列出的項目待使用者確認。**
+日期：2026-11-29。狀態：**實作計畫；尚未開工。本計畫 §0 列出的項目已經使用者確認（2026-11-29）。**
 
 對應 spec：`docs/aegis/specs/2026-11-28-seafarers-scenario-bots.md`（以下簡稱「spec」）。基準：`release/v0.4.7` @ `9a068ae`；它和 `b250571`（v0.4.6-rc.2）之間 `packages/` 沒有差異，所以 bot 程式碼相同。
 
@@ -8,13 +8,13 @@
 
 路徑一律從 repo 根目錄寫起。標「新增」的檔案目前不存在，由該切片建立；之後的切片再提到它時不重複標記。
 
-## 0. 前提與待確認事項
+## 0. 前提與已確認事項
 
 | # | 事項 | 本計畫採用的值 | 狀態 |
 |---|---|---|---|
-| U1 | spec §7 的門檻數字與 SB-D6、SB-D7、SB-D8 | 照 spec 的現行文字實作；§7 的數字視為初值 | 主代理預設，待使用者確認 |
-| U2 | SB-D9：S9 重抽版圖的窗口 | bot 放第一個 `world.harbor` 時延遲約 8 s（`packages/server/src/bot-driver.ts:318` 的 `evaluate` 由 state 算出旗標，傳進 `:583` 的 `delayFor`）；重抽成功時 `packages/server/src/game.ts` 的 `tryApplyRegenerate` 通知 BotDriver 重新計時；SB2 另加一個不論採哪種做法都要有的 server 測試 | 預設，待使用者確認 |
-| U3 | SB-D10：S7 的 Q2 指標 | `fortress.attacked` 中 `warships ≥ 3` 的比例 ≥ 70%；攻擊次數只報告 | 預設，待使用者確認 |
+| U1 | spec §7 的門檻數字與 SB-D6、SB-D7、SB-D8 | 照 spec 的現行文字實作；§7 的數字視為初值 | 使用者已確認（2026-11-29） |
+| U2 | SB-D9：S9 重抽版圖的窗口 | bot 放第一個 `world.harbor` 時延遲約 8 s（`packages/server/src/bot-driver.ts:318` 的 `evaluate` 由 state 算出旗標，傳進 `:583` 的 `delayFor`）；重抽成功時 `packages/server/src/game.ts` 的 `tryApplyRegenerate` 通知 BotDriver 重新計時；SB2 另加一個不論採哪種做法都要有的 server 測試 | 使用者已確認（2026-11-29） |
+| U3 | SB-D10：S7 的 Q2 指標 | `fortress.attacked` 中 `warships ≥ 3` 的比例 ≥ 70%；攻擊次數只報告 | 使用者已確認（2026-11-29） |
 
 已定、不再詢問的事項：
 
@@ -22,7 +22,7 @@
 - **時序**：SB0 現在就在 `release/v0.4.7` 開工。v0.4.6 stable 目前等 PR #240（docs 改名，等 AI 審查）合併後發版。發版後由 P0 把 master merge 回 `release/v0.4.7`，最晚在第一個開放切片合併之前完成。
 - **S7 `pirate.gift` 的 server 測試**（保底接手、restart 後繼續作答）放在 SB7b。
 
-U1–U3 若被改掉，只影響門檻數字與 SB2、SB7b 的個別項目，不改切片的劃分與順序。
+U1–U3 已確認；之後若再更動，只影響門檻數字與 SB2、SB7b 的個別項目，不改切片的劃分與順序。
 
 ## 1. 依賴與順序
 
