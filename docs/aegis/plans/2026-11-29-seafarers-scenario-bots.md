@@ -4,7 +4,7 @@
 
 對應 spec：`docs/aegis/specs/2026-11-28-seafarers-scenario-bots.md`（以下簡稱「spec」）。基準：`release/v0.4.7` @ `9a068ae`；它和 `b250571`（v0.4.6-rc.2）之間 `packages/` 沒有差異，所以 bot 程式碼相同。
 
-本文件是 Aegis 工作紀錄，不是權威的執行期決策；權威需求以 `docs/SPEC.md` §4.9 為準。未加註的章節號（§7、§7.2 等）指 spec；本計畫自己的章節寫成「本計畫 §n」。SB-D1–SB-D10、N1–N6、R1–R7 也指 spec 的同名項目。
+本文件是 Aegis 工作紀錄，不是權威的執行期決策；權威需求以 `docs/SPEC.md` §4.9 為準。未加註的章節號（§7、§7.2 等）指 spec；本計畫自己的章節寫成「本計畫 §n」。SB-D1–SB-D10、N1–N7、R1–R7 也指 spec 的同名項目。
 
 路徑一律從 repo 根目錄寫起。標「新增」的檔案目前不存在，由該切片建立；之後的切片再提到它時不重複標記。
 
@@ -320,7 +320,8 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
     - 合法性只看 hints（`hints.modules.seafarers.wonders.claimable`、`.buildable`，只在行動視窗內有值）；估值讀根入口匯出的 `WONDERS` 與投影的 `markers`、`owned`、`levels`。ETA 用 `etaRounds(hand, scaleCost(cost, 4 - level))`。
     - `actions`：`wonder.choose` 與 `wonder.build` 的候選，用勝利分當量和立即建造一起比較。
     - `phase`：必勝的 `wonder.build`（第 4 層，或分數 ≥ 目標分時蓋這層就嚴格領先）直接送出，不經 topK。
-    - `rescore`：必要時壓低會吃掉奇觀費用的 city／settlement。
+    - `keepCandidate`（N7，本切片新增）：自己持有未完成的奇觀、下一層 ETA 在保留門檻內時，對會讓 `hurts(下一層成本)` 成立的 city／settlement 回 false。只用 `rescore` 壓分不夠：`buildDecision` 對非空清單一律 `turn.pick`（`packages/bots/src/heuristic.ts:404-407`），唯一付得起的建造仍會被選中。濾空後照常走計畫的下一步與銀行交易，最後結束回合。
+    - 平台：`packages/bots/src/modules/types.ts` 加 `keepCandidate?`；`packages/bots/src/heuristic.ts` 的 `buildDecision` 在 `rescoreCandidates` 之後、`turn.pick` 之前套用。沒有模組提供時不呼叫，golden 0 差異。
     - `scoreExtras`：
       - `seafarers.wonderLevel`：只要 `owned[self] !== null && levels[self] < 4` 就存在，`buildable` 只決定這次能不能送出。value：致勝那一層 = 10（與 T&B 的 `WIN_VALUE` 同階），其他第 n 層 = 0.5 + 0.25·n；`immediate: true`。
       - `seafarers.wonderSite`：只考慮沒有人持有的牌；自己已持有奇觀就不產生。已被占、或因距離規則不能蓋的標記不當作目標（`greatBridge` 的兩個標記相鄰，占一個另一個也不能蓋）。
@@ -336,13 +337,13 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
   - `packages/bots/test/harness.ts`：量測「最長無創新高的擲骰段」；接近 N 時啟用 `progress`（S8 用全體奇觀層數總和），`PROFILE_LIMITS` 定稿。不啟用時 N 維持 80。
   - `packages/server/test/seafarers-scenario-bots.test.ts`：加 S8 一列。
   - 本計畫 §3 的同步清單。
-- **鉤子**：`actions`、`phase`、`rescore`、`banditCandidates`、`scoreExtras`、`planStep`。不新增、不使用交易鉤子（防守的交易部分見上）。
+- **鉤子**：`actions`、`phase`、`keepCandidate`（N7，新增）、`banditCandidates`、`scoreExtras`、`planStep`。不新增、不使用交易鉤子（防守的交易部分見上）。
 - **測試**：
   - 新增 `packages/bots/test/sf-wonders-of-catan.test.ts`：
     - B-GAME 3／4 人 × fixed／variable。
     - cause 斷言：`wonderComplete` 或 `wonderLead`，絕不能沒有 cause。
     - Q2：平均每局 `wonder.built` ≥ 4 次（初值）；另報 `wonder.chosen` 數與 cause 比例；easy 與 standard 座位各自至少認領一次（profile 合計）。
-  - I9（standard、easy）：多座可選時的 `wonder.choose`；第 4 層致勝；10 分時蓋層變成嚴格領先；`wonder.build` 被接受。
+  - I9（standard、easy）：多座可選時的 `wonder.choose`；第 4 層致勝；10 分時蓋層變成嚴格領先；`wonder.build` 被接受；持有未完成奇觀、唯一付得起的建造是會吃掉下一層資源的 city 時，該 city 不在 `buildDecision` 的候選內（N7）；沒有模組提供 `keepCandidate` 的 profile 候選不變。
 - **驗收**：Q1、Q2（S8）；數值用 Q3 校準後寫進 work record；`BOTS_SEEDS=10` 的結果貼在 PR；golden 0 差異；`pnpm verify`。
 - **依賴**：SB0a、SB0b、SB0c。
 - **風險**：主要風險是 bot 不送指令，或資源被立即建造搶走（R2）。過不了閘門就走 SB-D2 的退路。
@@ -400,7 +401,7 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
   - I9（standard、easy 各一案）：
     - `playedKnights = 2`、手上有騎士、有可改的船 → 送出 `hex: null` 並被 `applyCommand` 接受。
     - 沒有可改的船 → 不送騎士（R4）。
-    - 築路卡的第二艘船會接上堡壘，但 `lineWarships < W_eff` → 那條邊不得分。
+    - 築路卡的第二艘船會接上堡壘，但 `lineWarships < W_eff` → `actions`、`freeRouteCandidates` 與 `seafarers.line` 的 `planStep` 都不回傳那條邊（斷言它不在候選清單內，不是只看分數）。
 - **驗收**：Q1、Q2、決定性（S7）；`BOTS_SEEDS=10` 的結果貼在 PR；golden 0 差異；`pnpm verify`。
 - **依賴**：SB7a。
 - **風險**：單局時間與看門狗（R1）。所有玩家都卡在 `lineWarships < 2`、牌堆也沒有騎士時，這局無解，看門狗觸發。過不了閘門就走 SB-D2 的退路，S7 不開放。

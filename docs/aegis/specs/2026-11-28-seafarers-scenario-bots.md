@@ -382,7 +382,7 @@
   - `seafarers.wonderLevel` 計畫只要 `owned[self] !== null && levels[self] < 4` 就存在，`buildable` 只決定這次能不能送出。成本是牌上的 5 張資源；value 在致勝那一層 = 10（與 T&B 的 `WIN_VALUE` 同階），其他第 n 層 = 0.5 + 0.25·n；設 `immediate: true`。數值在 SB6 用 Q3 校準。
   - base 的立即建造會先挑付得起的 city／settlement（`packages/bots/src/heuristic.ts:387-409`），計畫到後面才輪到，而且奇觀與城市的費用重疊。所以 `wonder.choose` 與 `wonder.build` 由 SF 的 `actions` 提供候選，用勝利分當量和立即建造一起比較。
   - 必勝的 `wonder.build`（第 4 層，或分數 ≥ 目標分時蓋這層就嚴格領先）由 SF 的 `phase` 直接送出，不經 topK。
-  - 必要時用 `rescore` 壓低會吃掉奇觀費用的 city／settlement。
+  - 保留奇觀資源不能只靠 `rescore`：`buildDecision` 對非空的候選清單一律 `turn.pick`，全部負分時仍會挑最高的那個（`packages/bots/src/heuristic.ts:404-407`），所以唯一付得起的 city／settlement 照樣會吃掉存下來的資源。SB6 新增 N7 的 `keepCandidate` 鉤子：自己持有未完成的奇觀、而且下一層的 ETA 在保留門檻內時，SF 模組對會讓 `hurts(下一層成本)` 成立的 city／settlement 回 false。濾空之後 `buildDecision` 照常往下走（計畫的下一步、銀行交易），最後由 `endWindow`／保底結束回合。
 - **endgame**：`winCause` 取代了目標分路線（`packages/rules/src/engine.ts:612-616`），base 只看分數的判斷要在 S8 修正：
   - 自己層數已嚴格領先時，任何讓分數到達 10 的建造都算勝利。
   - 分數 ≥ 10 但沒有嚴格領先時，city 與 settlement 不算勝利。
@@ -416,6 +416,7 @@
 | N4 | 規則缺陷 | 另開 rules PR，遵守 `sf-2025.3` 的版本紀律 | 基線未發現 |
 | N5 | `BotModule` 新增 `answerPending?(turn, pending)`，型別是非模組的 pending（`BasePending`）。`heuristic.ts` 在 `basePendingDecision` 之前用 `firstAnswer` 問模組：`undefined` 表示沒意見、照舊走 base，null 再退回保底。細節見表下 | SB0b，改 `packages/bots/src/modules/types.ts`、`heuristic.ts`、`base/duty.ts` | 需要：目前 base 的 `steal` 不經模組（§4.3） |
 | N6 | 從 `@katan/rules` 匯出 `FOG_TILES`、`fogIslandsMap`（或 `FOG_ISLANDS_SOURCE`），來源是 `packages/rules/src/seafarers-fog-islands-boards.ts` | SB3，只改 `index.ts` | 需要：目前未匯出 |
+| N7 | `BotModule` 新增 `keepCandidate?(turn, command): boolean`：`buildDecision` 在 `rescore` 之後、`turn.pick` 之前，丟掉任一模組回 false 的候選。這是策略上的保留，不是合法性（合法性仍只看 hints，P2），所以不違反 R-SC9。沒有模組提供時完全不呼叫，候選、順序與亂數消耗不變（golden 0 差異） | SB6，只改 `modules/types.ts` 與 `heuristic.ts` 的 `buildDecision` | 需要：目前只有 `rescore`，不能排除候選 |
 
 N5 的細節：
 - `BasePending` 移到 `packages/bots/src/modules/types.ts` 匯出。沒有模組實作時行為不變。
@@ -461,7 +462,7 @@ N5 的細節：
 - **I9 的案例與歸屬**：SB0b 的 I9 只驗保底；standard 和 easy 的案例由該劇本的切片補（切片計畫逐一列出）。必有的案例：
   - S5：保底 fold 的第一項是有圓片的格。
   - S6：強盜的最佳候選是小島時不選它；唯一的偷牌候選人有布匹、0 張手牌，fallback、easy、standard 都必須被接受；`answerPending` 回 `cloth.steal` 和回 `undefined` 兩條路。
-  - S7：standard、easy 各一案，`playedKnights = 2`、手上有騎士、有可改的船 → 送出 `hex: null` 且被 `applyCommand` 接受；沒有可改的船 → 不送騎士。築路卡的第二艘船會接上堡壘，但 `lineWarships < W_eff`。`seven.steal` 清單為空時送 `victim: null`。
+  - S7：standard、easy 各一案，`playedKnights = 2`、手上有騎士、有可改的船 → 送出 `hex: null` 且被 `applyCommand` 接受；沒有可改的船 → 不送騎士。築路卡的第二艘船會接上堡壘，但 `lineWarships < W_eff` → `actions`、`freeRouteCandidates` 與船線計畫的 `planStep` 都不回傳那條邊（斷言不在候選清單內，不是只看分數）。`seven.steal` 清單為空時送 `victim: null`。
   - S9：送出的是 `world.harbor`；獎勵案例用種子 3 或 4（種子 1 是單一陸塊）。
   - S3：翻開的陸地旁會產生島嶼計畫（SB0c）。S5、S6：小島點不產生計畫（SB4、SB5）。
 - **步數與看門狗**：步數上限預設 5,000，S7、S8 暫訂 8,000。看門狗 N 預設 60，S7、S8 暫訂 80。
