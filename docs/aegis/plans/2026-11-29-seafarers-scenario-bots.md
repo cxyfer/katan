@@ -4,7 +4,7 @@
 
 對應 spec：`docs/aegis/specs/2026-11-28-seafarers-scenario-bots.md`（以下簡稱「spec」）。基準：`release/v0.4.7` @ `9a068ae`；它和 `b250571`（v0.4.6-rc.2）之間 `packages/` 沒有差異，所以 bot 程式碼相同。
 
-本文件是 Aegis 工作紀錄，不是權威的執行期決策；權威需求以 `docs/SPEC.md` §4.9 為準。未加註的章節號（§7、§7.2 等）指 spec；本計畫自己的章節寫成「本計畫 §n」。SB-D1–SB-D10、N1–N8、R1–R7 也指 spec 的同名項目。
+本文件是 Aegis 工作紀錄，不是權威的執行期決策；權威需求以 `docs/SPEC.md` §4.9 為準。未加註的章節號（§7、§7.2 等）指 spec；本計畫自己的章節寫成「本計畫 §n」。SB-D1–SB-D10、N1–N9、R1–R7 也指 spec 的同名項目。
 
 路徑一律從 repo 根目錄寫起。標「新增」的檔案目前不存在，由該切片建立；之後的切片再提到它時不重複標記。
 
@@ -13,7 +13,7 @@
 | # | 事項 | 本計畫採用的值 | 狀態 |
 |---|---|---|---|
 | U1 | spec §7 的門檻數字與 SB-D6、SB-D7、SB-D8 | 照 spec 的現行文字實作；§7 的數字視為初值 | 主代理預設，待使用者確認 |
-| U2 | SB-D9：S9 重抽版圖的窗口 | bot 放第一個 `world.harbor` 時延遲約 8 s（`packages/server/src/bot-driver.ts:318` 的 `evaluate` 由 state 算出旗標，傳進 `:583` 的 `delayFor`）；SB2 另加一個不論採哪種做法都要有的 server 測試 | 預設，待使用者確認 |
+| U2 | SB-D9：S9 重抽版圖的窗口 | bot 放第一個 `world.harbor` 時延遲約 8 s（`packages/server/src/bot-driver.ts:318` 的 `evaluate` 由 state 算出旗標，傳進 `:583` 的 `delayFor`）；重抽成功時 `packages/server/src/game.ts` 的 `tryApplyRegenerate` 通知 BotDriver 重新計時；SB2 另加一個不論採哪種做法都要有的 server 測試 | 預設，待使用者確認 |
 | U3 | SB-D10：S7 的 Q2 指標 | `fortress.attacked` 中 `warships ≥ 3` 的比例 ≥ 70%；攻擊次數只報告 | 預設，待使用者確認 |
 
 已定、不再詢問的事項：
@@ -112,7 +112,7 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
     - setup `robber` → `cloth.robber { hex: targets['cloth.robber'][0] }`
     - setup `harbor` → `world.harbor { edge: targets['world.harbor'][0] }`
     - `seafarers.fog` → `fog.choose { hex: data.hexes[0] }`
-    - `seafarers.harbor` → `harbor.place { edge, harbor }`，取 `harborChoices` 的第一項
+    - `seafarers.harbor` → `harbor.place { edge: harborChoices.edges[0], harbor: harborChoices.harbors[0] }`（`harborChoices` 是 `{ harbors, edges }`，`packages/rules/src/modules/seafarers/tribe.ts:141`）
     - `seafarers.pirateGift` → `pirate.gift { resource: pirateGift[0] }`
     - `seafarers.sevenSteal` → `seven.steal { victim: sevenSteal[0] ?? null }`
     - S6 的 `steal` 沒有 `handSize > 0` 的候選時 → `cloth.steal { victim: clothVictims[0] }`
@@ -125,7 +125,7 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
   - `packages/bots/test/policy-instrument.ts`：加上 `answerPending` 的包裝。
   - `packages/bots/src/modules/seafarers/plan.ts` 的 `seafarersEconomy.awards`：S6、S7 回 `{ longestRoad: false }`，只依 scenario 判斷。`awards` 沒有 `largestArmy`；S7 的騎士由 fold 擋掉（見 S7 騎士）。
   - S7 騎士：fold 回 `[]` → `banditChoice` 回 null → base 的 `knightDecision`（`packages/bots/src/heuristic.ts:248-259`）在 S7 永遠不出騎士。這個切片只需確認這條路；改裝戰船的 `hex: null` 指令在 SB7b。
-  - 新增 `packages/server/test/seafarers-scenario-bots.test.ts`：以 profile 參數化，8 個劇本各一列，一開始都斷言加入 bot 回 `E_INVALID_BOT`。建房 helper 支援 `setupMode` 與 `botFirst`（spec §7.3）。各開放切片把自己那一列改成可以加入。
+  - 新增 `packages/server/test/seafarers-scenario-bots.test.ts`：以 profile 參數化，8 個劇本各一列，一開始都斷言加入 bot 回 `E_INVALID_BOT`。建房 helper 支援 `setupMode` 與 `botFirst`（spec §7.3）。真人連線與真人的設置步驟沿用 `packages/server/test/seafarers-bots.test.ts` 的 `liveSocket`（:83）與 `humanStep`（:160），移到共用的 test helper 或在新檔照樣實作。各開放切片把自己那一列改成可以加入。
   - `packages/bots/test/families.ts`：新增 `seafarersScenarios` family，登記 `sf-scenarios-fallback.test.ts`。family 的守門要求登記檔存在、且以單引號字面值寫出 profile id，所以 family 和第一個寫出 8 個 profile 的測試檔一起建立。之後各開放切片把自己的測試檔加進來。
 - **鉤子**：`robberTargets` fold；SF `duty` 與 `setup` 接手 setup 的 `robber`／`harbor` 階段；`answerPending`（N5）；`awards`。
 - **測試**：
@@ -136,6 +136,7 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
     - `sf-decisions` 與 `sfck-strategy` 的期望值不變。
   - `packages/bots/test/support.test.ts`：S0 的拒絕測試改寫成「尚未開放的劇本」清單，清單隨開放切片縮短。
   - 新增 `packages/bots/test/sf-scenarios-fallback.test.ts`（保底混座）：
+    - 每一局都傳 `watchdogRolls: null`，比照 `packages/bots/test/sf-fallback.test.ts:65` 與 `packages/bots/test/fallback.test.ts:43`。全保底局永遠不得分，SB6 之前的 S8、SB7b 之前的 S7 也不可能終局，看門狗會誤判。斷言：0 拒絕、不卡死，沒有終局時跑滿 800 步。
     - 每個 profile 一局：3 人、fixed，座位 `[standard, fallback, easy]`，800 步內 0 拒絕、不卡死。
     - S6 另跑一局 variable，S9 用 variable，都明確傳 `setupMode`；S6 variable 與 S9 各加一局 `[fallback, standard, easy]`（保底坐 seat 0，當起始玩家）。
     - S5 另跑一局全保底座位 `[fallback, fallback, fallback]`（3 人、fixed、種子 1）。混座局裡由 standard 或 easy 擲出的 7 量不到保底（保底取 fold 第一項，`packages/bots/src/base/duty.ts:22-25`；7 的移動義務交給當前行動者，`packages/rules/src/engine.ts:1178-1183`）。斷言讀 harness 的 `StepInfo`：至少一步 `command.type === 'pending.moveRobber'`、`actor` 是 `before` 的當前行動者，整局 0 拒絕。全保底座位不受策略切片影響，種子不必重選。
@@ -155,7 +156,7 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
     - S7、S8 不佈置 `moveRobber`，也不把海盜移出航道。
   - 擴充 `packages/bots/test/fallback.test.ts`：S6 的 steal 案例。
 - **驗收**：
-  - 8 個 profile 的保底混座 0 拒絕、不卡死。S7 在 SB7b 之前不可能終局，允許看門狗結束。
+  - 8 個 profile 的保底混座 0 拒絕、不卡死（看門狗關閉，沒有終局時跑滿 800 步）。
   - S5 全保底那局由保底座位送出 `pending.moveRobber` 且被接受；S6 小島案例通過。
   - server 參數化測試的 8 列都回 `E_INVALID_BOT`。
   - golden 0 差異；`pnpm verify`。
@@ -167,7 +168,7 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
 - **目標**：島嶼獎勵改讀 `profile.islandBonus`，S2、S4、S8、S9 開始替獎勵估值；船計畫的可建性交給 `siteBlocked`。`sf-new-shores-*` 與 `sf-ck-*` 逐指令不變。
 - **檔案**：
   - `packages/bots/src/modules/seafarers/plan.ts`：
-    - 船計畫的島嶼過濾（`islandRules`，:94 起）：沒有 `profile.islandBonus` 時不依島編號過濾；有的話保留 `bonusIslands(rule, islandsAt(model, v), home)` 非空的點，與是否已領過無關（等同現行 New Shores）。
+    - 船計畫的島嶼過濾（`islandRules`，:94 的 `islandSettlementPlans` 與 :191 的 `seaAccessValue` 兩處）：沒有 `profile.islandBonus` 時不依島編號過濾；有的話保留 `bonusIslands(rule, islandsAt(model, v), home)` 非空的點，與是否已領過無關（等同現行 New Shores）。
     - `skip: 'home'` 而 `modules.seafarers.home?.[self]` 為 undefined 時，一律視為沒有獎勵島，不得用 `bonusIslands` 的預設空 home（空 home 會讓所有島都計分）。
     - `islandSiteValue` 改用 `rule.points`。`ISLAND_BONUS_VP`（:36）不再參與計算。
     - 新增 `unclaimedIslandsAt(model, v, claimed)`，內部讀 `islandBonus` 與 `home[self]`。
@@ -178,13 +179,18 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
     - `ISLAND_VP_VALUE`（:34）改成 `3 × rule.points`。
     - `islandSites`（:87）的 VP 加成 = `bonusIslands(rule, islands, home)` 中未領的島數 × `ISLAND_VP_VALUE`；home 未投影時為 0。
     - 所以設置第 2 輪的 `islandSetupBonus` 在 `skip: 'home'` 劇本仍有登島價值，只是不含 VP。
+    - `islandSetupBonus`（:116）的迴圈依 profile 分流（spec §4.2）：`scenario === 'new-shores'` 維持現行迴圈；其他 profile 只算 `1 ≤ ships ≤ SETUP_REACH` 的點，並排除 `model.neighbors[vertex]`；`skip: 'home'` 與沒有 `islandBonus` 時，再排除與 `vertex` 同島的點（`site.islands` 與 `islandsAt(model, vertex)` 有交集）。`reachFrom` 從 `vertex` 出發，`distance[vertex] = 0`（:120-124），放寬 `baseSites` 後 `vertex` 本身與鄰點都會被當成登島目標，S4 碰到 island 1、2 的點也會把自己算進去。New Shores 不套用：`isSeaEdge`（`packages/bots/src/board.ts:200`）含兩側都是海的邊，主島海岸點可能經一條海邊鄰接小島點，排除鄰點會改變現行的值。
   - 下游 `packages/bots/src/modules/seafarers/bandit.ts`（海盜評分）與 `packages/bots/src/modules/seafarersCitiesKnights/{chase,rescore,setup}.ts`：只確認簽章，行為由 golden 涵蓋。
 - **鉤子**：`economy.siteBlocked` 成為可建性的唯一入口；各劇本的實作在自己的切片（S5 在 SB4、S6 在 SB5、S7 在 SB7a）。
 - **測試**：
-  - `packages/bots/test/sf-frames.test.ts:1066-1071`：對照組只把 `scenario` 設成 null，泛化後差值變 0。改成 `islandBonus: undefined`，另加一個 `{ points: 1, skip: 'main' }` 的案例，差值 = 3。
+  - `packages/bots/test/sf-frames.test.ts:1066-1071`：對照組只把 `scenario` 設成 null，泛化後差值變 0；而且以陣列索引對齊，放寬 `baseSites` 後沒有 `islandBonus` 的那組多了主島點，索引會錯位。改成：
+    - 零加分對照保留相同的地理篩選（同一個 `skip: 'main'` 模型），用「獎勵島已全部領完」的 `claimed`。
+    - 以 `site.vertex` 建 `Map` 比對（同檔 :1083 的寫法）。`{ points: 2 }` 差值 = 6；另加 `{ points: 1, skip: 'main' }` 的案例，差值 = 3。
+    - `islandBonus: undefined` 時，`skip: 'main'` 那組的每個點按 `vertex` 查到的值都等於零加分對照。
   - 新增 `packages/bots/test/sf-islands-parity.test.ts`：8 個劇本盤面上，每個交叉點的 bot `islandsAt` 都與 rules 相同；`bonusIslands` 在 S2、S4、S8、S9 的值。
   - I9：S3 翻開的陸地旁會產生島嶼計畫。翻開的陸地島編號維持 0，不能被過濾掉。
-  - S2、S9 設置第 2 輪（home 未投影）：`islandSites` 非空，`islandSetupBonus` > 0，而且不含 VP。
+  - S2、S9 設置第 2 輪（home 未投影）：`islandSites` 非空。固定一個 1–3 艘船內有另一座島空點的海岸點（S9 用種子 3 或 4，種子 1、5 是單一陸塊），`islandSetupBonus` > 0，而且不含 VP。
+  - 同一盤面的內陸點（不碰任何海邊）：`islandSetupBonus === 0`。
   - S8 的立即聚落：未領獎勵島上的點，`islandSettlements` 的分數比同點的 base 聚落多 `rule.points`（S8 為 1），不是 2。
 - **驗收**：golden 0 差異；`sf-decisions`、`sfck-strategy` 的期望值不變；work record 記下 SF／SFCK Q2 的精確計數，與 SB0a 的基準相同；`pnpm verify`。
 - **依賴**：SB0b（`bonusIslands` 的匯出）。
@@ -201,6 +207,8 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
   - `packages/bots/src/modules/seafarers/plan.ts` 的 `seafarersPlanStep`（:266-268）與 `packages/bots/src/modules/seafarers/actions.ts:144` 的 freeRoute 白名單，都接受這個 kind。
   - S2 的 setup 用 SF 的 `seafarersSetupScore`（第 1 輪 = base；第 2 輪加登島價值、缺 wool 扣分），設置階段不估 VP。第一版不考慮 home 的取捨；Q2 不足時再加「第 2 輪與第 1 輪同島」的加權。
   - `packages/server/test/seafarers-scenario-bots.test.ts`（SB0b 建立）：S2、S4 兩列改成可以加入。依 `profile.setupModes` 各跑一次：建房、加 easy 與 standard 座位、開始，讓 BotDriver 走完設置、擲出第一次骰，`botLevels` 是 `['easy', 'standard']`。
+    - 開真人連線（`liveSocket`），輪到真人的設置義務用 `humanStep` 推進；BotDriver 只在有真人在線時推進（`packages/server/src/bot-driver.ts:306`），也只替 bot 出手。
+    - 預設座序下第一擲屬於房主（`packages/rules/src/engine.ts:1051`），所以用 `botFirst` 讓 bot 坐起始座位，斷言第一個 `turn.rolled` 的 `playerId` 是那個 bot。
   - 本計畫 §3 的同步清單。
 - **鉤子**：`scoreExtras`、`planStep`（新 kind）。
 - **測試**：
@@ -220,7 +228,9 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
 - **檔案**：
   - 新增 `packages/bots/src/modules/seafarers/scenarios/world.ts`：`setup` 鉤子的 harbor 階段策略，依 `world.drawn` 與點值選邊。standard 選「相鄰兩個交叉點點值最高、而且 2:1 港口種類和附近產出相符」的邊；easy 用 `topK`。由 `seafarersSetup` 依 `setup.stage === 'harbor'` 分派。第一版不讀港口池的組成。
   - home 未投影時視為沒有獎勵島（SB0c）。
-  - `packages/server/src/bot-driver.ts:583` 的 `delayFor`：bot 第一個 `world.harbor` 的延遲拉長到約 8 s（乘上 `delayScale`）。`delayFor(command, runtime)` 只拿得到計時資料，`world.harbor` 每次的形狀也都一樣，判斷不出是不是第一個。所以由呼叫端 `evaluate`（`bot-driver.ts:318`，手上有 `state`）用 rules 的 `canRegenerate(state)`（`packages/rules/src/modules/seafarers/world.ts:110`，等於 `world.placed === 0`）算出 `firstHarbor` 旗標傳進 `delayFor`。`canRegenerate` 目前沒有從 `@katan/rules` 匯出，SB2 只在 `packages/rules/src/index.ts` 補匯出（新增參數，例如 `delayFor(command, runtime, { firstHarbor })`）；其他指令與其他 profile 不傳，延遲不變。放下第一個港口會關閉重抽窗口（`packages/rules/src/modules/seafarers/world.ts:110-113`）。
+  - 起始村落不另寫策略：`seafarersSetup` 只把 `harbor` 階段分派給 `world.ts`，`building` 階段照舊走 `seafarersSetupScore`（第 1 輪 = base；第 2 輪加 `islandSetupBonus` 的登島價值、缺 wool 扣 `SHIP_WOOL_PENALTY`，spec §5.8）。
+  - `packages/server/src/bot-driver.ts:583` 的 `delayFor`：bot 第一個 `world.harbor` 的延遲拉長到約 8 s（乘上 `delayScale`）。`delayFor(command, runtime)` 只拿得到計時資料，`world.harbor` 每次的形狀也都一樣，判斷不出是不是第一個。所以由呼叫端 `evaluate`（`bot-driver.ts:318`，手上有 `state`）用 rules 的 `canRegenerate(state)`（`packages/rules/src/modules/seafarers/world.ts:110`，等於 `world.placed === 0`）算出 `firstHarbor` 旗標傳進 `delayFor`。`canRegenerate` 目前沒有從 `@katan/rules` 匯出，SB2 只在 `packages/rules/src/index.ts` 補匯出（N9）。`delayFor` 新增參數，例如 `delayFor(command, runtime, { firstHarbor })`；其他指令與其他 profile 不傳，延遲不變。放下第一個港口會關閉重抽窗口（`packages/rules/src/modules/seafarers/world.ts:110-113`）。
+  - `packages/server/src/game.ts` 的 `tryApplyRegenerate`（:691-710）：重抽成功時加 revision 並廣播，但不呼叫 `notifyCommitted`，`runtime.changedAt` 不會重置。真人在窗口尾端重抽時，舊計時器醒來發現 revision 變了而重新 `evaluate`，`delayFor` 依舊的 `changedAt` 回 0，bot 立刻在新版圖上放港口。改成在 `publish` 之後呼叫 `notifyCommitted({ gameId, roomId, revision, actorId, commandId: proposalId, events: outcome.events, finished: false })`；`actorId` 是觸發重抽的玩家，由 `proposeRegenerate`／`consentRegenerate` 傳入。`BotDriver.onCommitted`（`packages/server/src/bot-driver.ts:212-230`）因此重設 `changedAt` 並重新排程。
   - `packages/server/test/seafarers-bots.test.ts:136` 的 `seaGame`：:147 寫死 `setupMode`，S9 只有 variable，開房會失敗。改成可傳 `setupMode`，並加 `botFirst`。預設的 `join` 座序讓 seat 0 的房主先手（`packages/server/src/http.ts:326`、`packages/server/src/game.ts:171-184`），第一個 `world.harbor` 由 `setup.order[0]` 放（`packages/rules/src/modules/seafarers/world.ts:61`、`:95`）。`botFirst` 在開局前用 `service.repo.updateMembership` 把第一個 bot 換到 seat 0、房主換到它原本的座位。
   - `packages/server/test/seafarers-scenario-bots.test.ts`：S9 那一列改成可以加入（variable），用 `botFirst`。
   - 本計畫 §3 的同步清單。
@@ -232,9 +242,11 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
     - Q2：策略放下的 `world.harbor` ≥ 90%，用 `policy-instrument.ts` 計數。`island.bonus` 的分母只算「盤面上至少有一座島不在某位玩家 home 裡」的局，這些局中 ≥ 50% 有人拿到；分母與實測值寫進 work record。
     - B-POLICY-SEA 沿用既有寫法。
   - I9（standard、easy）：`world.harbor` 由策略作答並被接受。獎勵的 I9 用種子 3 或 4；種子 1、5 是單一陸塊，拿不到獎勵。
+  - I9（standard）：起始村落直接測 `setup` 鉤子。種子 3 或 4、第 2 輪，選一個 `seafarersSetupScore` 首選與 `setupSpotScore` 首選不同的盤面，斷言 `seafarersSetup` 回的 `setup.placeBuilding` 是 `seafarersSetupScore` 的首選（spec §5.8）。
   - server，不論 SB-D9 最後採哪種做法都要有一條。用 `botFirst` 開局，先斷言 `state.players[state.turn.setup.order[0]]` 是 bot。預設做法下斷言：S9 由 bot 當起始玩家時，bot 的第一個 `world.harbor` 不早於延長後的延遲（× `delayScale`）送出；在這段窗口內提出並全員同意的重抽會生效；bot 放下第一個港口後窗口關閉。
+  - server：真人在窗口尾端（延遲的九成以後）完成重抽，bot 的第一個 `world.harbor` 不早於重抽時刻加一整段延遲（× `delayScale`）才送出。沒有 `tryApplyRegenerate` 的通知時，這條會失敗。
 - **驗收**：Q1、Q2（S9）；`BOTS_SEEDS=10` 的結果貼在 PR；golden 0 差異；`pnpm verify`。
-- **依賴**：SB0a、SB0b、SB0c。SB-D9 若改成別的做法，只換 `delayFor` 與 `evaluate` 那一項。
+- **依賴**：SB0a、SB0b、SB0c。SB-D9 若改成別的做法，只換 `delayFor`、`evaluate` 與 `tryApplyRegenerate` 的通知那幾項。
 - **風險**：延遲只在 `world.placed === 0` 生效，不得拖慢其他指令；server 測試用 `delayScale` 控制時間，不靠真實 8 s。
 
 ### SB3：S3 未知海域（開放 `fog-islands`）
@@ -256,7 +268,7 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
     - 共同門檻的歸屬：同一座位的 `build.road`／`build.ship` 直接產生 `fog.revealed`，或之後同一座位的 `fog.choose` 產生，都算數。
     - B-POLICY 決定性：4 人、種子 1，重播兩次，指令序列逐一相同。
     - B-POLICY-SEA 依指令類型核對計畫的下一步：`build.road` ∈ `legalRoads`、`build.ship` ∈ `legalShips`。`seafarers.explore` 的下一步可以是道路，引擎在道路建成後也會探索（`packages/rules/src/modules/seafarers/index.ts:266`），只查 `legalShips` 會誤擋。道路與船各一個確定會產生候選的固定盤面案例。
-  - `packages/bots/test/sf-fair.test.ts` 的 CASES 加 S3；`packages/bots/test/modules/seafarers.ts:267-269` 的 `hideDifferently` 改成計數 `fog.tiles`、輪轉 `fog.discs`。B-FAIR：4 人、2 個種子，> 20 個狀態、> 50 次比較；取樣涵蓋 pending fog。
+  - `packages/bots/test/sf-fair.test.ts` 的 CASES 加 S3；`packages/bots/test/modules/seafarers.ts:267-269` 的 `hideDifferently` 改成計數 `fog.tiles`、輪轉 `fog.discs`。B-FAIR：4 人、2 個種子，> 20 個狀態、> 50 次比較；取樣涵蓋 pending fog。必取樣清單與注入改成依 profile 定義（`ensureRequiredFairStates`，:65；樣本斷言，:167-174）：New Shores 兩列維持現行四項；S3 要求 pending fog，開局海盜在框上（`pirate: null`），不要求海盜在海上。
   - `packages/bots/test/history-invariance.test.ts`：
     - 加一個 `sf-fog-islands-2025` 的整局案例（現行 :49 只跑 base）。
     - 整局的截斷比對保留自最後一次 `turn.started` 起的事件（:17、:31），兩次決策看到同一筆當回合的 `fog.revealed`，抓不到讀同回合迷霧事件。所以另加 S3 固定盤面：兩個 view 投影相同，events 都保留同回合的 `trade.bank`；一個保留同回合的 `fog.revealed`，另一個移除它或換成另一種地形。斷言剩餘組成的推算與 `decide` 的指令都相同。
@@ -283,7 +295,10 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
   - 新增 `packages/bots/test/sf-forgotten-tribe.test.ts`：
     - B-GAME 3／4 人 × fixed／variable；cause 斷言：沒有 cause（視為 target）。
     - Q2：平均每局 `tribe.gift` ≥ 1.5 次；策略至少回答一次 `seafarers.harbor`，用 `policy-instrument.ts` 計數。
-  - B-FAIR：`packages/bots/test/sf-fair.test.ts` 加 S5，4 人、2 個種子。kit 擴充：`tribe.gifts[kind=devcard].card`，以及已被拿到對手 `newDevCards` 的禮物牌，都與 `devDeck` 互換。取樣涵蓋 pending harbor，以及還有發展牌禮物在邊上的狀態。
+  - B-FAIR：`packages/bots/test/sf-fair.test.ts` 加 S5，4 人、2 個種子。kit 擴充：`tribe.gifts[kind=devcard].card`，以及已被拿到對手 `newDevCards` 的禮物牌，都與 `devDeck` 互換。S5 的必取樣清單（SB3 與 SB4 中先合併的那個把 `ensureRequiredFairStates` 改成依 profile 定義）：
+    - 不注入 gold，也不要求 gold 樣本：S5 的金礦都沒有圓片（`packages/rules/src/seafarers-scenario-boards.ts:217`、`:230`），`goldEntitlements` 不會給（`packages/rules/src/modules/seafarers/gold.ts:32-41`）。
+    - moveRobber、freeRoads 與海盜在海上三項照現行（開局海盜在海上，`packages/rules/src/seafarers-scenario-boards.ts:242`）。
+    - pending harbor、邊上還有發展牌禮物、對手剛拿到禮物牌（在 `newDevCards`）三種狀態，各自斷言至少一次 `hideDifferently` 回 `changed` 而且完成比較。
   - I9：
     - standard、easy：`harbor.place` 由策略作答並被接受。
     - easy 產生移船去禮物邊的候選，並被接受。
@@ -301,7 +316,7 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
     - `seafarers.tribe` 計畫：期望布匹 = (建立時部落剩餘 > 0 ? 1 : 0) + min(剩餘 ÷ 已連上的人數（含自己）, pips/36 × 剩餘回合數 × 玩家數)；2 枚布匹值 1 分。目標是還沒連上、而且還有布匹的部落。
     - `answerPending` 偷布匹策略：`clothVictims` 非空、而且偷布匹比 base 的 `stealVictim` 更有價值時回 `cloth.steal { victim }`，否則回 `undefined` 交還 base。
     - setup `robber` 階段策略：合法集合只取 `targets['cloth.robber']`（恰好 2 格）。這時盤面上沒有建築。`setupSpotScore`（`packages/bots/src/base/setup.ts:8`）的 `vertexYield` 沒有傳封鎖格（`packages/bots/src/board.ts:218`），只換 `board.robber` 重算兩格會同分。所以 `setupSpotScore` 加可選的 `blockedHex`（預設 null，其他 profile 逐指令不變）。standard：候選格 h 的分數 = 所有 `isFreeSpot`（含 S6 的 `siteBlocked`）開局點中 `setupSpotScore(turn, v, h)` 的最大值，選分數高的那格，同分取 hex 較小者；easy 用 `topK`。
-    - 第三個起始村落：靠 `view.turn.setup.third === true` 辨認。起始資源的加分只給 third，S6 的第二個村落不加；「組合缺資源」的扣分照舊。改的是 `packages/bots/src/base/setup.ts:20-31` 與 `packages/bots/src/modules/seafarers/setup.ts:160` 的 round 2 判斷；其他 profile 沒有 `third`，逐指令不變。
+    - 第三個起始村落：靠 `view.turn.setup.third === true` 辨認。投影只在 `third === true` 時帶這個欄位（`packages/rules/src/project.ts:278`），S6 的第二個村落與其他劇本的第二個村落一樣只有 `round: 2`，所以不能只看 `third`。`packages/bots/src/base/setup.ts:30` 的起始資源加分改由 `model.profile.scenario === 'cloth-for-catan' ? setup.third === true : setup.round === 2` 決定：S6 只給 third，其他 profile 照舊在 round 2 加，逐指令不變。「組合缺資源」的扣分（:20-28）與 `packages/bots/src/modules/seafarers/setup.ts:160` 的第 2 輪加權照舊看 `round === 2`。
   - `packages/bots/src/modules/seafarers/bandit.ts`：
     - raid 分數把布匹計入：偷 1 枚布匹值 0.5 VP，能湊成自己一對或拆掉對手一對時值 1 VP；有布匹、0 張手牌的對手也算可偷。
     - `seafarersBanditCandidates`（:209-210）的 easy 限制在 S6 解除，easy 也移海盜。只在 `cloth-for-catan` 生效，New Shores 的 easy 照舊不移海盜。
@@ -321,6 +336,7 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
     - 唯一的候選人有布匹、0 張手牌：fallback、easy、standard 都被接受。
     - easy 移海盜，並被接受。
     - 小島點（島 2–5）不產生計畫。
+    - 起始資源加分：S6 第二個村落（`round: 2`、投影沒有 `third`）的 `setupSpotScore` 不含，第三個村落含；New Shores 的第二個村落仍含。
 - **驗收**：Q1、Q2（S6，含 variable）；`BOTS_SEEDS=10` 的結果貼在 PR；golden 0 差異（New Shores 的 easy 仍不移海盜）；`pnpm verify`。
 - **依賴**：SB0a、SB0b、SB0c。
 - **風險**：`siteBlocked` 若早於 tribe 計畫落地，會讓 `cloth.trade` 退步；兩者同 PR，並用 Q2 的 `cloth.trade` 確認沒有退步。
@@ -330,37 +346,50 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
 - **目標**：bot 認領並蓋奇觀，讓 S8 能終局（基線沒人認領、永遠不結束）。
 - **檔案**：
   - 新增 `packages/bots/src/modules/seafarers/scenarios/wonders.ts`：
-    - 合法性只看 hints（`hints.modules.seafarers.wonders.claimable`、`.buildable`，只在行動視窗內有值）；估值讀根入口匯出的 `WONDERS` 與投影的 `markers`、`owned`、`levels`。ETA 用 `etaRounds(hand, scaleCost(cost, 4 - level))`。
-    - `actions`：`wonder.choose` 與 `wonder.build` 的候選，用勝利分當量和立即建造一起比較。
-    - `phase`：必勝的 `wonder.build`（第 4 層，或分數 ≥ 目標分時蓋這層就嚴格領先）直接送出，不經 topK。
-    - `keepCandidate`（N7，本切片新增）：自己持有未完成的奇觀、下一層 ETA 在保留門檻內時，對會讓 `hurts(下一層成本)` 成立的 city／settlement 回 false。只用 `rescore` 壓分不夠：`buildDecision` 對非空清單一律 `turn.pick`（`packages/bots/src/heuristic.ts:404-407`），唯一付得起的建造仍會被選中。只濾立即建造的候選也不夠：濾空後 `buildDecision` 直接執行主要計畫的 `planStep`（:411-416），城市仍是主要計畫時同一個指令會從這裡送出。
-    - 平台：`packages/bots/src/modules/types.ts` 加 `keepCandidate?`；`packages/bots/src/heuristic.ts` 的 `buildDecision`（:381）在三處套用（spec §6 的 N7）：
-      - (a) 立即建造：`rescoreCandidates` 之後、`turn.pick` 之前。
+    - 合法性只看 hints（`hints.modules.seafarers.wonders.claimable`、`.buildable`，只在行動視窗內有值）；估值讀根入口匯出的 `WONDERS` 與投影的 `markers`、`owned`、`levels`。ETA 用 `etaRounds(economy.hand, scaleCost(cost, 4 - level), economy.yield, economy.rates, view.players.length, economy.kinds)`（`packages/bots/src/economy.ts:237` 的完整簽章；`economy` 是 `turn.economy`）。
+    - `actions`：非致勝的 `wonder.build` 的候選，用勝利分當量和立即建造一起比較。
+    - `phase`（只在 S8，其他情況回 `undefined`，照常走 base），依序：
+      1. 必勝的 `wonder.build`（第 4 層，或分數 ≥ 目標分時蓋這層就嚴格領先）直接送出，不經 topK。
+      2. `claimable` 非空時送 `wonder.choose`，不進 `buildDecision` 的 `turn.pick`（`packages/bots/src/heuristic.ts:405-407`），所以不會被一般建造搶先。easy 只在 `claimable` 的牌之間用 `topK = 3`。
+      3. standard 的認領例外成立時（見下面「認領」），先送那次建造，指令取自 hints 的合法清單；同一 `windowId` 的下一次決策由第 2 步認領。自己有開著的報價（`packages/bots/src/trade.ts:169` 的 `ownOpenOffers` 非空）時不用這個例外：`phase` 在 `actionDecision` 處理自己的報價之前執行（`packages/bots/src/heuristic.ts:265`），先建造會動到報價要付的牌。
+    - 費用衝突的 helper：`packages/bots/src/heuristic.ts:374` 私有的 `hurts(economy, primary, spend)` 移到 `packages/bots/src/economy.ts` 匯出，`heuristic.ts` 改用它，行為不變。SF 模組呼叫 `hurts(turn.economy, nextLevel, spend)`：`nextLevel` 是牌上一層的 5 張資源（`WONDERS` 的 `cost`），`spend` 是候選指令的花費。
+    - `keepCandidate`（N7，本切片新增）：自己持有未完成的奇觀、下一層 ETA 在保留門檻內時，對花費會讓 `hurts(turn.economy, nextLevel, spend)` 成立的指令回 false：`build.city`、`build.settlement`、`build.devCard`、`build.road`（`spend` 取 `COSTS`），以及 `trade.bank`（`spend = { [give]: rate }`）。只用 `rescore` 壓分不夠：`buildDecision` 對非空清單一律 `turn.pick`（`packages/bots/src/heuristic.ts:404-407`），唯一付得起的建造仍會被選中。只濾立即建造的候選也不夠：濾空後 `buildDecision` 直接執行主要計畫的 `planStep`（:411-416），城市仍是主要計畫時同一個指令會從這裡送出。
+    - 平台：`packages/bots/src/modules/types.ts` 加 `keepCandidate?`；`packages/bots/src/heuristic.ts` 在四處套用（spec §6 的 N7）：
+      - (a) 立即建造：`buildDecision`（:381）的 `rescoreCandidates` 之後、`turn.pick` 之前。
       - (b) 主要計畫：`planStep` 的結果，或計畫的目標指令（city／settlement 計畫的 `build.city`／`build.settlement { vertex }`）被回 false 時，本次決策略過這個計畫，不送步驟、不做 `primaryBankTrade`，由下一個計畫遞補，`reserve`（:420）也跟著換。
       - (c) 其他計畫的 `planStep` 結果套同一個過濾。
-      - 沒有模組提供時不呼叫，候選、計畫、順序與亂數消耗不變，golden 0 差異。
+      - (d) 遞補後的主要計畫抽成共用的 helper，`actionDecision` 的 `proposeOffer`（:297）與 `handRelief`（:546-551 的 `build.devCard`、`build.road`，:551 的 `target`）都改用它；`handRelief` 送出的 `build.devCard`、`build.road`、`trade.bank` 也經 `keepCandidate` 過濾。奇觀存牌時手牌常超過 7，不這樣做的話 `handRelief` 會直接買發展牌或鋪路，吃掉 `buildDecision` 剛保留下來的資源。
+      - 沒有模組提供時不呼叫，helper 回 `economy.plans[0]`，候選、計畫、順序與亂數消耗不變，golden 0 差異。
     - `scoreExtras`：
       - `seafarers.wonderLevel`：只要 `owned[self] !== null && levels[self] < 4` 就存在，`buildable` 只決定這次能不能送出。value：致勝那一層 = 10（與 T&B 的 `WIN_VALUE` 同階），其他第 n 層 = 0.5 + 0.25·n；`immediate: true`。
       - `seafarers.wonderSite`：只考慮沒有人持有的牌；自己已持有奇觀就不產生。已被占、或因距離規則不能蓋的標記不當作目標（`greatBridge` 的兩個標記相鄰，占一個另一個也不能蓋）。
     - 各牌的規劃條件：`greatBridge`／`greatWall` 在標記的交叉點蓋村落；`grandTheater` 第 2 座城市；`grandCastle`（大城堡）1 座城市且分數 ≥ 6，分數用 `me.ownScore ?? me.publicScore`；`grandMonument`（巨像）至少 1 座港口交叉點上的城市，加上自己的最長貿易路線 ≥ 5（道路與船都算，讀 `longestRoadLength`），規劃時要把港口上的村落升級成城市。
-    - 認領：預設同一視窗認領 ETA 最小的那座。不跨視窗等待：`TurnContext`（`packages/bots/src/modules/types.ts:42`）沒有跨呼叫的狀態，「等過幾輪」無法從投影重建。唯一的例外在同一視窗內：唯一可選那座的 ETA 超過最佳未達成牌 ETA 的 2 倍，而且那張牌的條件能由本視窗一次合法、付得起的建造達成時，先送那次建造，再依重算的 `claimable` 認領。其他情況立即認領；easy 不用這個例外。
+    - 認領：預設同一視窗認領 ETA 最小的那座。不跨視窗等待：`TurnContext`（`packages/bots/src/modules/types.ts:42`）沒有跨呼叫的狀態，「等過幾輪」無法從投影重建。唯一的例外在同一視窗內：唯一可選那座的 ETA 超過最佳未達成牌 ETA 的 2 倍，而且那張牌的條件能由本視窗一次合法、付得起的建造達成時，`phase` 先送那次建造，同一 `windowId` 再依重算的 `claimable` 認領。其他情況立即認領；easy 不用這個例外。
     - endgame：
       - 自己層數已嚴格領先時，任何讓分數到達 10 的建造都算勝利。
       - 分數 ≥ 10 但沒有嚴格領先時，city 與 settlement 不算勝利。
       - 防守（威脅者：對手在第 3 層，或對手 ≥ 8 分且層數 ≥ 自己）：
-        - 強盜：由 SF 既有的 `banditCandidates`（`packages/bots/src/modules/seafarers/bandit.ts`）在 S8 給威脅者的格加分。`banditChoice` 只合併 base 與模組的 `banditCandidates`，不經 `rescore`（`packages/bots/src/base/robber.ts:105-118`）。
+        - 強盜：由 SF 既有的 `banditCandidates`（`packages/bots/src/modules/seafarers/bandit.ts`）在 S8 回傳威脅者的陸地格，分數是完整分數：`robberCandidates(turn)`（`packages/bots/src/base/robber.ts:14`）的原分數加上威脅加分。`banditChoice` 把 base 與模組的候選直接串接，不相加、不去重，也不經 `rescore`（`packages/bots/src/base/robber.ts:105-118`），只回差值會變成低分的重複項。
+        - 只在 standard 執行：S8 保留 `bandit.ts:210` 的 easy 守門（SB5 只在 S6 解除）。standard 的 `topK = 1` 取最高分，同一格的重複項不影響結果。
         - 交易：base 的 `acceptMargin` 已經拒絕分數 ≥ 目標分 − 2 的提案者（`packages/bots/src/trade.ts:152`，S8 即 ≥ 8 分），不另做。「只在第 3 層、分數未到 8」的威脅者，第一版不拒絕交易：`BotTradeHooks` 只估 goods，看不到報價與對手，要做就得新增知道對手的交易鉤子，留給 SB6 依 Q3 決定是否另開 follow-up。
-    - easy 與 standard 的計畫相同，只在 choose、非致勝的 build、與立即建造的比較中用 topK = 3。
+    - easy 與 standard 的計畫相同。easy 的認領一律立即送出，只在 `claimable` 的牌之間用 topK = 3；非致勝的 build 與立即建造的比較用 topK = 3。
   - `packages/bots/test/harness.ts`：量測「最長無創新高的擲骰段」；接近 N 時啟用 `progress`（S8 用全體奇觀層數總和），`PROFILE_LIMITS` 定稿。不啟用時 N 維持 80。
+  - `packages/bots/src/economy.ts`：匯出從 `heuristic.ts` 移來的 `hurts`。
   - `packages/server/test/seafarers-scenario-bots.test.ts`：S8 那一列改成可以加入。
   - 本計畫 §3 的同步清單。
-- **鉤子**：`actions`、`phase`、`keepCandidate`（N7，新增）、`banditCandidates`、`scoreExtras`、`planStep`。不新增、不使用交易鉤子（防守的交易部分見上）。
+- **鉤子**：`actions`（非致勝的蓋層）、`phase`（必勝的蓋層、認領、standard 的認領例外）、`keepCandidate`（N7，新增）、`banditCandidates`、`scoreExtras`、`planStep`。不新增、不使用交易鉤子（防守的交易部分見上）。
 - **測試**：
   - 新增 `packages/bots/test/sf-wonders-of-catan.test.ts`：
     - B-GAME 3／4 人 × fixed／variable。
     - cause 斷言：`wonderComplete` 或 `wonderLead`，絕不能沒有 cause。
     - Q2：平均每局 `wonder.built` ≥ 4 次（初值）；另報 `wonder.chosen` 數與 cause 比例；easy 與 standard 座位各自至少認領一次（profile 合計）。
-  - I9（standard、easy）：多座可選時的 `wonder.choose`；第 4 層致勝；10 分時蓋層變成嚴格領先；`wonder.build` 被接受；持有未完成奇觀、城市計畫是 `economy.plans[0]`、手牌付得起、而且那個 city 會吃掉下一層資源時，完整的 `decide` 不送那個 `build.city`，也不為它做銀行交易（N7 的 a、b 兩段）；沒有模組提供 `keepCandidate` 的 profile 候選與計畫不變。認領：更好的牌 1 輪內可達、但本視窗達不成時，當下就送 `wonder.choose`；本視窗達得成時，先送那次建造，同一視窗內再認領。
+  - I9（standard、easy）：
+    - 多座可選時的 `wonder.choose`；第 4 層致勝；10 分時蓋層變成嚴格領先；`wonder.build` 被接受。
+    - N7 的計畫步驟：持有未完成奇觀、付得起的 city 是 `economy.plans[0]`、而且會吃掉下一層資源；盤面上沒有其他立即候選（沒有 `claimable`、`buildable` 為 false、沒有其他付得起的建造）。完整的 `decide` 不從計畫路徑送那個 `build.city`。
+    - N7 的銀行交易：city 缺牌，而且拿掉模組的 `keepCandidate` 時 `decide` 確實會為它送 `trade.bank`（先斷言這點）。有 `keepCandidate` 時 bot 略過這個計畫，不送那筆交易。
+    - N7 的 `handRelief`：手牌 > 7、`buildDecision` 回 null，而且 `build.devCard` 會吃掉下一層資源時，`decide` 不送它；拿掉 `keepCandidate` 時會送（先斷言這點）。
+    - 沒有模組提供 `keepCandidate` 的 profile 候選與計畫不變。
+    - 認領，同一盤面分難度斷言：更好的牌 1 輪內可達、但本視窗達不成時，兩種難度都當下送 `wonder.choose`。本視窗達得成時，easy 當下送 `wonder.choose`（只在 `claimable` 之間挑）；standard 先送那次建造，`applyCommand` 之後在同一 `windowId` 送 `wonder.choose`。
 - **驗收**：Q1、Q2（S8）；數值用 Q3 校準後寫進 work record；`BOTS_SEEDS=10` 的結果貼在 PR；golden 0 差異；`pnpm verify`。
 - **依賴**：SB0a、SB0b、SB0c。
 - **風險**：主要風險是 bot 不送指令，或資源被立即建造搶走（R2）。過不了閘門就走 SB-D2 的退路。
@@ -379,7 +408,11 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
       - 放置時，不碰東島陸地格的邊只能屬於前三個分支；移船時只能屬於第四個分支，否則 rules 拒絕。碰東島的邊不屬於任何分支時是自由沿岸船。
       - `next === 'done'` 時，碰東島的邊一律自由，其他邊一律拒絕。
     - `seafarers.line` 計畫：從 `end`（空線時從東島海岸建築）沿上述分支前進，先到 beachhead；到了之後蓋村落，直接讀 `legalSettlements`。付得起時 base 的立即建造也會選它，所以不另做點值判斷。10 分至少需要 6 個建築點。
-    - backtrack：`stuck && backtrack` 時送 `ship.move { from: 末端 }`，落點優先挑會成為嚴格延伸的邊；`backtrackBlocked` 非 null 時等下一個視窗。
+    - backtrack：`stuck && backtrack` 時送 `ship.move { from: 末端 }`，落點優先挑會成為嚴格延伸的邊。`backtrackBlocked` 非 null 時依原因處理（`packages/rules/src/modules/seafarers/index.ts:196-203`，spec §5.6）：
+      - `phase`、`moved`、`builtThisTurn` 是時機限制：等下一個行動視窗，`moved` 要等下一回合。
+      - `pirate`：海盜每次擲骰後移動，等下一回合。
+      - `attached`：端點接著自己的自由船（`lineBacktrackMovable`，`packages/rules/src/modules/seafarers/pirateIslands.ts:446`），換回合不會消失。從 `movableShips` 找出碰到 `end` 的自己的自由船，移到它 `targets` 中不碰 `end` 的邊；hints 只在 `!view.moved` 時給 `movableShips`，所以下一回合才處理船線：仍 stuck 時退回末端船；空出的邊讓船線不再 stuck 時直接延伸。沒有這樣的船、或它沒有不碰 `end` 的落點時，不送船線步驟，交給其他計畫。
+      - `noTarget`：沒有合法落點，等盤面改變；不送船線步驟，交給其他計畫。
     - `siteBlocked`：東島以外一律 blocked，自己的 beachhead 也算。base 的聚落計畫（`packages/bots/src/economy.ts:403-409`，經 `isFreeSpot`）與 `seafarers.coastSettlement` 因此不以 beachhead 為目標。到達後 beachhead 進入 `legalSettlements`，base 的立即建造（`packages/bots/src/heuristic.ts:396-402`，不經 `siteBlocked`）也可能送出它，與 `seafarers.line` 送的是同一個指令。
     - 一般計畫在 S7：`seafarers.islandSettlement` 不產生，它的付費造船分支（`packages/bots/src/modules/seafarers/plan.ts:266`）不會送船；`shipMoves`（`packages/bots/src/modules/seafarers/actions.ts:105`）不依島嶼計畫移船；`seafarersFreeRouteCandidates`（`actions.ts:126`）不用 `approachDistances` 的接近分數。
     - 共用的分類與船存量：付費（`seafarers.line` 的 `planStep`）、免費（`freeRouteCandidates`）、移船（延伸與 backtrack）都經同一個分類函式，再套同一個存量限制：自由沿岸邊只在船的存量 > 船線剩餘長度 + 2 時才列出（船存量 15）。SB7b 的 `W_eff` 也掛在這個函式上。
@@ -393,6 +426,7 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
   - B-POLICY-SEA 依指令類型核對計畫的下一步：`build.ship` ∈ `legalShips`、`ship.move { from, to }` 的 `to` ∈ `movableShips[from].targets`（bot 的 `sea.ts` 沒有 S7 船線規則）。
   - I9：
     - backtrack 案例被接受。
+    - `backtrackBlocked === 'attached'` 的固定盤面（比照 `packages/rules/test/seafarers-pirate-islands.test.ts:709` 的布置）：bot 送出的 `ship.move` 移的是接在端點上的自由船，被接受；推進到下一回合後，仍 stuck 時 bot 退回末端船，不再 stuck 時 bot 直接延伸船線，兩者都被接受。只把這個原因當成「等下一個視窗」的實作在第一步就不送指令，這條會失敗。
     - 船存量不足時，`freeRouteCandidates` 與付費入口都不列出自由沿岸邊；`seafarers.islandSettlement` 不產生；base 聚落計畫不以 beachhead 為目標。
     - 堡壘頂點 4（鄰接金礦）未收復：`goldPipsAt` 為 0，城市計畫在別人的回合也不選它；把 lairs 改成 0 後兩者恢復。
     - standard、easy：`seven.steal`（清單非空偷分數最高者；清單為空送 `victim: null`）、`pirate.gift` 由策略作答並被接受。
@@ -410,13 +444,14 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
     - `W_eff = max(2, min(W, lineWarships + 手上可打的騎士 + 牌堆可能剩下的騎士))`。牌堆可能剩下的騎士 = 配件表騎士數（3 人 14／4 人 19）− 所有人公開的 `playedKnights` − 自己手上的騎士，下限 0，上限 `devDeckSize`。牌堆：3 人局移除分數牌（20 張，14 張騎士），4 人局分數牌換成騎士（25 張，19 張騎士）。
     - `lineWarships ≥ W_eff` 才接上堡壘；`lineWarships < 2` 時不接上，改為優先買發展牌。`W`：standard 用 `W_STD`（初值 4），easy 用 `W_EASY`（初值 3）。
     - 適用於所有會讓船線接上堡壘的放置：付費 `build.ship`、Road Building 的免費船（`freeRouteCandidates`）、`ship.move`。未達門檻時，SF 模組的 `actions`、`freeRouteCandidates` 與 `seafarers.line` 的 `planStep` 都**不列出**那條邊，只給壓低的分數不夠：`turn.pick` 在全部候選都是 0 或負分時仍會挑最高的那個，`rescore` 也不能用來排除候選（R-SC9）。船線計畫在未達門檻時停在接上前一格。
+    - `scoreExtras` 也要配合：`next === 'fortress'` 且 `lineWarships < W_eff` 時，船線已停在接上前一格（`dist[end] === 1`）就不產出 `seafarers.line`；`dist[end] ≥ 2` 時 `ships` 只規劃到接上前一格。否則 `seafarers.line`（成本 `SHIP_COST`，ETA 低）容易排上 `economy.plans[0]`，`planStep` 回 null 之後，`buildDecision` 會為它做 `primaryBankTrade`（`packages/bots/src/heuristic.ts:415`、`:495-499`），再以 `reserve = SHIP_COST`（:420）擋掉同樣要 wool 的 `seafarers.warship` 與 `build.devCard`（:422、:426）。`planStep` 的省略保留作為防禦。
     - 沒有其他候選、又非放不可時（例如 Road Building 沒有可蓋的路，只剩那條邊），交給保底（`packages/bots/src/modules/seafarers/duty.ts:41` 送 `legalShips[0]`），保底不受門檻限制，只求合法。I9 的「築路卡的第二艘船會接上堡壘」案例斷言策略不送那條邊。
     - 勝率 = max(0, min(w − 1, 6)) / 6；1 ≤ w ≤ 6 時平手機率 1/6；w ≥ 7 必勝；每座堡壘要贏 3 次。失利從末端移除船，戰船從起點端改裝。
   - `packages/bots/test/harness.ts`：S7 啟用 `progress`（已移除的 lair 總數加上 `warship.converted` 次數），`PROFILE_LIMITS` 定稿。
   - `packages/server/test/seafarers-scenario-bots.test.ts`：S7 那一列改成可以加入（fixed）。
   - 新增 server 測試（放在 `packages/server/test/seafarers-scenario-bots.test.ts`）：S7 的 `pirate.gift` 由保底接手，restart 後繼續作答。`pirate.gift` 是唯一由非行動者作答的新 frame。
   - 本計畫 §3 的同步清單。
-- **鉤子**：`preroll`、`actions`、`scoreExtras`、`planStep`（`seafarers.warship`）、`rescore`（未達門檻的接上邊）。
+- **鉤子**：`preroll`、`actions`、`scoreExtras`、`planStep`（`seafarers.warship`）、`freeRouteCandidates`（未達門檻時省略接上堡壘的邊）。
 - **測試**：
   - 新增 `packages/bots/test/sf-pirate-islands.test.ts`：
     - B-GAME 3／4 人，fixed；每個種子、每個人數各一個 `it`。
@@ -427,7 +462,9 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
   - I9（standard、easy 各一案）：
     - `playedKnights = 2`、手上有騎士、有可改的船 → 送出 `hex: null` 並被 `applyCommand` 接受。
     - 沒有可改的船 → 不送騎士（R4）。
-    - 築路卡的第二艘船會接上堡壘，但 `lineWarships < W_eff` → `actions`、`freeRouteCandidates` 與 `seafarers.line` 的 `planStep` 都不回傳那條邊（斷言它不在候選清單內，不是只看分數）。
+    - `lineWarships < W_eff`，而且有一條邊會讓船線接上堡壘。分兩個盤面，都斷言那條邊不在候選清單內（不是只看分數）：
+      - `pending.kind === 'freeRoads'`（築路卡的第二艘船）：測 `freeRouteCandidates`。freeRoads 期間 `movableShips` 恆為空（`packages/rules/src/modules/seafarers/index.ts:127`、`:135`），所以這個盤面不測 `actions`。
+      - 沒有 pending 的行動階段，`movableShips` 確實有一艘船的 `targets` 含那條邊（先斷言這點）：測 `actions`、`seafarers.line` 的 `scoreExtras`（船線停在接上前一格時不產出）與 `planStep`。
 - **驗收**：Q1、Q2、決定性（S7）；`BOTS_SEEDS=10` 的結果貼在 PR；golden 0 差異；`pnpm verify`。
 - **依賴**：SB7a。
 - **風險**：單局時間與看門狗（R1）。所有玩家都卡在 `lineWarships < 2`、牌堆也沒有騎士時，這局無解，看門狗觸發。過不了閘門就走 SB-D2 的退路，S7 不開放。
@@ -477,7 +514,7 @@ SB1、SB2、SB3、SB4、SB5、SB6、SB7b 都要做完下表，只動自己開放
 | 10 | `docs/SPEC.md` §4.9 | 支援清單加上該 profile |
 | 11 | `docs/SPEC.md:329`（§5.7） | 「offer no bot seats」那句的劇本清單移除該 profile |
 | 12 | `docs/API.md:150-162` | bot 支援清單加上該 profile |
-| 13 | `packages/bots/test/sf-duty.test.ts:595-600` | 該切片開始提供、而且在「hooks nothing the skeleton never calls」清單內的鉤子（`siteBlocked`、`phase`、`rescore` 等）從清單移除。清單外的新鉤子（`keepCandidate`、`vertexLocked`）改成斷言 SF 模組有提供 |
+| 13 | `packages/bots/test/sf-duty.test.ts:595-600` | 該切片開始提供、而且在「hooks nothing the skeleton never calls」清單內的鉤子（`siteBlocked`、`phase` 等）從清單移除。清單外的新鉤子（`keepCandidate`、`vertexLocked`）改成斷言 SF 模組有提供 |
 | 14 | `docs/aegis/specs/2026-11-22-seafarers-scenarios.md` §7.4 | 「拒絕 bot 座位」的敘述改成只指尚未開放的劇本 |
 | 15 | `docs/aegis/work/2026-11-28-seafarers-scenario-bots.md` | 實測值、定稿的門檻與參數、偏離；`BOTS_SEEDS=10` 的結果 |
 
