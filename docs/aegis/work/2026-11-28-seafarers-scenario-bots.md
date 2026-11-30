@@ -255,3 +255,91 @@ Q3（只報告）：`bench/survey.mjs 30 --profile <id> --players <n> --roles st
 - 兩個劇本測試檔共用的 B-GAME 與 B-POLICY-SEA 放在 `sf-scenario-game.ts`，之後的開放切片可以沿用。
 - `scenarios/islands.ts` 與 `plan.ts` 互相 import：只在函式內使用對方的匯出，模組載入時不取值。
 - 計畫 §3 清單之外，一併改了 `docs/SPEC.md` 矩陣的 S2、S4 兩列與劇本 spec §1 的非目標敘述，避免文件互相矛盾。`docs/FIDELITY.md` 的「fixed setup」照切片計畫留給 SB8。
+
+## SB2：開放新世界（S9）
+
+分支 `feat/sf-bots-new-world`，基準 `ccf21da`（含 SB0a–SB0c、SB1：#247–#250）。
+
+### 內容
+
+| 位置 | 內容 |
+|---|---|
+| `seafarers/scenarios/world.ts`（新） | 設置 `harbor` 階段的策略：邊兩端路口的加權點值相加，2:1 港口再加兩端碰到的格（每格一次）裡同種資源的點數（權重 1）；standard 取最高分，easy 由 `turn.pick` 的 topK 3。合法的邊只讀 `targets['world.harbor']`，不讀港口池 |
+| `seafarers/setup.ts` | `seafarersSetup` 依 `setup.stage === 'harbor'` 分派到上面的策略；`building`、`road` 階段不變 |
+| `seafarers/index.ts` | `SUPPORTED_SCENARIOS` 加 `new-world` |
+| `packages/rules/src/index.ts` | 只補匯出 `canRegenerate`（N9） |
+| `packages/server/src/bot-driver.ts` | `evaluate` 對 `world.harbor` 用 `canRegenerate(state)` 算 `firstHarbor`，`delayFor` 據此改用 8,000 ms（乘 `delayScale`） |
+| `packages/server/src/game.ts` | `tryApplyRegenerate` 在寫入與 `publish` 之後呼叫 `notifyCommitted`（`actorId` 是讓同意到齊的玩家、`commandId` 是提案 id）；未全員同意或重抽失敗時不通知。仍在對局鎖內，與 `submit` 的順序相同 |
+| bots 測試 | `sf-new-world.test.ts`（新）：B-GAME、B-POLICY-SEA、Q2、放港口／島嶼加分／起始村落的 I9；`sf-scenario-game.ts` 加可選的 `countStrategy`；`families.ts`、`support.test.ts`、`sf-duty.test.ts` 同步 |
+| server 測試 | `seafarers-bots.test.ts` 的 `seaGame` 加 `setupMode`、`botFirst`、`guests`，並加三條重抽窗口案例；`botFirst` 移到 `bot-helpers.ts`；`seafarers-scenario-bots.test.ts` 的 S9 改成可加入；`bots.test.ts`、`seafarers-scenarios-registry.test.ts`、`seafarers-new-world.test.ts` 同步 |
+| 文件 | `docs/SPEC.md` §4.9（含節奏一條）、§5.7（含矩陣 S9 列）、`docs/API.md`（支援清單與重抽一節）、`docs/FIDELITY.md`（S9） |
+
+起始村落沒有新策略：沿用 `seafarersSetupScore`。重啟後排程器的計時從頭算起，第一個港口還沒放下時窗口重新開始，不需要持久化任何狀態。
+
+### 實測
+
+- `sf-golden`、`golden-base` 0 差異，fixture 未重錄。
+- CI 種子數（種子 1，3、4 人各一局，variable）的 Q1 通過：3p 335 步、最長無創新高 28 次擲骰；4p 517 步、13 次。策略放下的 `world.harbor` 20／20。種子 1 是單一陸塊，這兩局拿不到島嶼加分，也沒有造船。
+- 新測試以 mutation 確認會失敗：
+  - bots：拿掉 `harbor` 分派、拿掉 2:1 相符加分、拿掉路口點值、easy 改成永遠取最高分、拿掉島嶼加分估值、第 2 輪改用 `setupSpotScore`。
+  - server：拿掉 `tryApplyRegenerate` 的通知（尾端重抽案例在重抽後 10 ms 就送出而失敗）、拿掉長延遲（三條都失敗）、每個 `world.harbor` 都用長延遲（第二個港口的上限失敗）。
+
+### 發版閘門與校準（2026-11-30）
+
+以下在實作 commit `a6cbcb3` 上量測。沒有調整任何策略或門檻。
+
+指令：
+
+```bash
+BOTS_SEEDS=10 pnpm --filter @katan/bots exec vitest run test/sf-new-world.test.ts --maxWorkers 2 --testTimeout 120000 --silent=false --disableConsoleIntercept
+```
+
+1 檔 10 passed、0 skipped。profile 是 3、4 人 × variable × 種子 1–5 共 10 局，Q1 全過（含 B-POLICY-SEA）。
+
+Q2（profile 合計）：
+
+| 指標 | 實測 | 門檻 |
+|---|---|---|
+| 策略放下的 `world.harbor` | 100／100 = 100% | ≥ 90% |
+| 分母局（至少一座島不在某位玩家 home 裡）中，有人拿到 `island.bonus` | 4／6 = 66.7% | ≥ 50% |
+| 付費造船次數 standard／easy | 11／6 | 共同門檻：各 ≥ 1 |
+
+| 種子 | 版圖各島格數 | 在分母內 | `island.bonus` 次數 3p／4p | 付費造船（std／easy）3p；4p |
+|---|---|---|---|---|
+| 1 | 23 | 否 | 0／0 | 0／0；0／0 |
+| 2 | 22、1 | 是 | 0／0 | 0／0；0／1 |
+| 3 | 18、5 | 是 | 1／1 | 0／2；0／3 |
+| 4 | 2、18、3 | 是 | 1／1 | 5／0；6／0 |
+| 5 | 23 | 否 | 0／0 | 0／0；0／0 |
+
+最多步數 517、最長無創新高 28 次擲骰（都和 CI 種子 1 相同）。
+
+`PROFILE_LIMITS` 定稿：5,000 步、N=60（與暫訂值、預設值相同）。另用不提交的暫存腳本跑 3、4 人 × 種子 1–30 共 60 局（`mixedLevels`、variable）：全部由達到目標分終局，0 拒絕、0 卡死、看門狗未觸發、0 次保底代打、守恆通過、沒有殘留 pending、非行動者指令與配件數檢查 0 違規。腳本不含 B-POLICY-SEA。
+
+| 範圍 | 步數（中位數／p95／最多） | 最長無創新高（中位數／p95／最多） | 單視窗最多指令 | 策略 `world.harbor` | 分母局中拿到加分 |
+|---|---|---|---|---|---|
+| 60 局 | 369.5／463／517 | 13／24／28 | 11 | 600／600 | 27／48 = 56.3% |
+| 3p 30 局 | 367／495／505 | 14／25／28 | 11 | 300／300 | 11／24 = 45.8% |
+| 4p 30 局 | 375.5／463／517 | 12／24／24 | 11 | 300／300 | 16／24 = 66.7% |
+
+- 60 局裡 12 局是單一陸塊（不在分母內，也沒有任何加分）；付費造船 std 91、easy 51。
+- 加分比例在大樣本只比門檻高約 6 個百分點，3 人局單獨看低於 50%。閘門以發版局的 profile 合計判定（spec §7.2），發版分母只有 6 局，所以沒有依此調整；之後改到出海或開局估值時要重量。
+
+Q3（只報告）：`bench/survey.mjs 30 --profile sf-new-world-2025 --players <n> --roles standard:easy --setup-mode variable --trajectory`，game 0–29（種子自 10000 起）。60 局全部由達到目標分終局，0 problems。
+
+| 人數 | standard 勝率（95% CI） | 公平份額 | 平均回合 | decide 平均／最大（ms） | 保底次數 | 有 `island.bonus` 的局（總次數） | 付費造船總次數（std／easy 有造船的局） | 策略 `world.harbor`（std；easy） |
+|---|---|---|---|---|---|---|---|---|
+| 3p | 40.0%（24.6–57.7） | 33.3% | 27.4 | 0.086／66.1 | 0 | 11／30（19） | 59（10／12） | 100／100；200／200 |
+| 4p | 36.7%（21.9–54.5） | 25.0% | 21.9 | 0.065／78.1 | 0 | 16／30（24） | 85（14／15） | 76／76；224／224 |
+
+- soft target（公平份額 + 10 pp）：4p 達到（+11.7 pp）；3p 未達（+6.7 pp，目標 43.3%）。30 局的信賴區間涵蓋公平份額。Q3 不擋發布，沒有據此調整。
+- 「有 `island.bonus` 的局」的分母是全部 30 局（含拿不到加分的版圖），與 Q2 的分母不同。
+- standard 依所坐座位的勝率沒有看出差異（同質性卡方 3p p = 0.66、4p p = 0.87；每格 7–10 局）。
+
+定稿註解之後的 tree（只改 `harness.ts` 的註解與條目位置）重跑上面的發版指令，計數相同；另跑 `sf-golden`、`golden-base`、`matrix`：3 檔 39 passed（golden 0 差異，fixture 未重錄），`@katan/bots` 的 `tsc --noEmit` 通過。最新 head 的 `pnpm verify` 結果寫在 PR 內文。
+
+### 偏離
+
+- 尾端重抽的 server 案例不靠抓時間點：包住 `GameCoordinator.submit`，在 Bot 第一次送 `world.harbor`（計時已走完）時先透過 HTTP 完成重抽，再放行原指令。這一刻在窗口九成以後，原指令得到 `E_STALE_REVISION`，之後斷言下一次送出不早於重抽時刻加一整段延遲。舊計時器在重抽後才醒來的路徑由同一個重新計時涵蓋，沒有另做靠時間點的案例。
+- server 案例的 `delayScale` 是 0.75（窗口 6 秒）；另外多做了重啟後窗口重新開始的案例。
+- `delayFor` 的 `firstHarbor` 是可省略的選項（預設 false），既有的節奏測試不必改。

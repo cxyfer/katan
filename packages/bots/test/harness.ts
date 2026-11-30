@@ -267,14 +267,17 @@ const PROFILE_LIMITS: Readonly<Record<string, Partial<GameLimits>>> = {
   // 穿越荒漠：120 局步數中位數 347、p95 501、最多 615（發版局最多 475）；最長無創新高中位數 13、p95 20、最多 24 次擲骰
   // （發版局最多 20）。5000 步約為最長局的 8 倍，60 為最長停滯的 2.5 倍。
   'sf-through-the-desert-2025': { maxSteps: 5000, watchdogRolls: 60 },
-  // 其餘六個劇本：以下全是**暫訂值**，各開放切片依實測定稿並把量測寫在這裡。步數 5000、看門狗 60 次擲骰同預設（基線探測的
+  // 新世界（定稿值，SB2，2026-11-30，沿用預設）：只有 variable，量測是 `mixedLevels` 的 3、4 人 × 種子 1–30 共 60 局
+  // （含發版局的種子 1–5），全部終局、看門狗未觸發。步數中位數 369.5、p95 463、最多 517（發版局最多 517）；最長無創新高
+  // 中位數 13、p95 24、最多 28 次擲骰（發版局最多 28）。5000 步約為最長局的 9.7 倍，60 約為最長停滯的 2.1 倍。
+  'sf-new-world-2025': { maxSteps: 5000, watchdogRolls: 60 },
+  // 其餘五個劇本：以下全是**暫訂值**，各開放切片依實測定稿並把量測寫在這裡。步數 5000、看門狗 60 次擲骰同預設（基線探測的
   // 健康局最多 654 步）；海盜巢穴與喀坦奇觀的進度（移除巢穴標記、蓋奇觀層）不加分，暫訂 8000 步、N=80。
   'sf-fog-islands-2025': { maxSteps: 5000, watchdogRolls: 60 },
   'sf-forgotten-tribe-2025': { maxSteps: 5000, watchdogRolls: 60 },
   'sf-cloth-for-catan-2025': { maxSteps: 5000, watchdogRolls: 60 },
   'sf-pirate-islands-2025': { maxSteps: 8000, watchdogRolls: 80 },
   'sf-wonders-of-catan-2025': { maxSteps: 8000, watchdogRolls: 80 },
-  'sf-new-world-2025': { maxSteps: 5000, watchdogRolls: 60 },
   // Traders & Barbarians（T&B 計畫 §6.1；S2 一次加齊 8 筆，QA 在 W3 依實測調整）：plus 原型 20 種子 × 3、4 人實測的最多步數／最長無得分
   // 回合為 FR、H、FR+H 522／23、Fishing 451／29、Rivers 508／26、Trains 556／24，步數 3000 約為最長局的 5.4 倍；BA 1079／31、
   // Traders 538／14（rules 腳本模擬最多 1091 步）沿用預設 5000。看門狗都沿用 60 次 `turn.roll`（Traders 擲出 2、12 的重擲在同一個指令內，只算一次）。

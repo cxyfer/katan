@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { requireProfile, type GameState, type SetupMode } from '@katan/rules';
 import { loadConfig, type BotSettings } from '../src/config.ts';
 import { startHarness, type TestClient, type TestHarness } from './helpers.ts';
-import { humanStep, liveSocket } from './bot-helpers.ts';
+import { botFirst, humanStep, liveSocket } from './bot-helpers.ts';
 
 const FAST_BOTS: BotSettings = {
   ...loadConfig().bots,
@@ -32,7 +32,7 @@ const ROWS: readonly { readonly profileId: string; readonly open: boolean }[] = 
   { profileId: 'sf-cloth-for-catan-2025', open: false },
   { profileId: 'sf-pirate-islands-2025', open: false },
   { profileId: 'sf-wonders-of-catan-2025', open: false },
-  { profileId: 'sf-new-world-2025', open: false },
+  { profileId: 'sf-new-world-2025', open: true },
   { profileId: 'sf-new-shores-2025', open: true },
 ];
 
@@ -65,15 +65,6 @@ async function createRoom(host: TestClient, profileId: string, setupMode: SetupM
   );
   expect(room.profileId).toBe(profileId);
   return room;
-}
-
-/**
- * 開局前把第一個 bot 換到 seat 0、房主換到它原本的座位。預設是房主坐 seat 0 先手；設置階段的起始選擇
- * （布匹產地的強盜、新世界的第一個港口）只有 `setup.order[0]` 能做，改開局後的快照換不到。
- */
-async function botFirst(roomId: string, hostId: string, bot: { playerId: string; seat: number }): Promise<void> {
-  await harness.service.repo.updateMembership(roomId, hostId, { seat: bot.seat });
-  await harness.service.repo.updateMembership(roomId, bot.playerId, { seat: 0 });
 }
 
 async function playUntilFirstRoll(host: TestClient, gameId: string): Promise<GameState> {
@@ -112,7 +103,7 @@ describe('bot seats on the Seafarers scenario profiles', () => {
             room = host.expectOk<RoomShape>(await host.post(`/api/rooms/${room.id}/bots`, { level }));
           }
           const first = room.members.find((member) => member.bot)!;
-          await botFirst(room.id, host.playerId!, first);
+          await botFirst(harness.service, room.id, host.playerId!, first);
           host.expectOk(await host.post(`/api/rooms/${room.id}/ready`, { ready: true }));
           const { gameId } = host.expectOk<{ gameId: string }>(await host.post(`/api/rooms/${room.id}/start`));
           const started = await harness.service.games.rawState(gameId);

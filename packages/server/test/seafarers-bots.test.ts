@@ -1,24 +1,30 @@
 /**
- * Heading for New Shores 的 Bot 席位（SF-4，策略 §4.7 第 5 點）。
+ * Seafarers 的 Bot 席位：Heading for New Shores（SF-4，策略 §4.7 第 5 點），以及新世界的重抽版圖窗口
+ * （劇本 bot spec SB-D9）。全都經過 HTTP 與真實的 BotDriver。
  *
- * 四類案例，全都經過 HTTP 與真實的 BotDriver：
+ * Heading for New Shores 四類案例：
  * 1. 真人房主加上 Bot 的完整對局，跑到終局有勝者；
  * 2. 策略不作答的模組 frame（gold）由保底接手，送出合法的 `gold.choose`，BotDriver 不卡住；
  * 3. 多位 responder 的 gold frame 中真人與 Bot 並存：Bot 依序作答，輪到真人時等待，真人作答後繼續；
  * 4. gold frame 等待中重啟伺服器，恢復後 Bot 繼續作答，對局可以推進。
+ *
+ * 新世界（Bot 當起始玩家）：第一個港口延後放下，窗口內的重抽會生效；窗口尾端完成的重抽讓 Bot 重新等一整段；
+ * 重啟後也是。時間用 `delayScale` 控制；長延遲的斷言只看「不早於」的下限，唯一的上限（第二個港口用一般延遲）
+ * 留有約 5 秒的餘裕，機器忙的時候不會誤判。
  */
 
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { GOLD_FRAME, RESOURCES, type GameState, type GameView } from '@katan/rules';
+import { GOLD_FRAME, RESOURCES, type GameState, type GameView, type SetupMode } from '@katan/rules';
 import { createBotPolicy, type BotPolicy } from '@katan/bots';
 import { loadConfig, type BotSettings } from '../src/config.ts';
 import type { BotDriverDeps } from '../src/bot-driver.ts';
+import type { CommitNotice } from '../src/game.ts';
 import { startService, type RunningService } from '../src/main.ts';
 import { createClient, startHarness, type TestClient, type TestHarness } from './helpers.ts';
-import { humanStep, id, liveSocket, type Receipt, type Snapshot } from './bot-helpers.ts';
+import { botFirst, humanStep, id, liveSocket, type Receipt, type Snapshot } from './bot-helpers.ts';
 
 const FAST_BOTS: BotSettings = {
   ...loadConfig().bots,
@@ -41,6 +47,7 @@ afterAll(async () => {
 
 interface RoomShape {
   id: string;
+  code: string;
   members: { playerId: string; bot: boolean; seat: number }[];
 }
 
@@ -109,28 +116,44 @@ async function rewrite(gameId: string, service: RunningService, edit: (game: Gam
   return row!.revision + 1;
 }
 
-/** 建一間 Seafarers 房：真人房主加上 `bots` 個 Bot，全員就緒後開局。 */
+/**
+ * 建一間 Seafarers 房：真人房主、`guests` 指定的其他真人，加上 `bots` 個 Bot，全員就緒後開局。`botFirst` 讓第一個
+ * Bot 坐 seat 0 當起始玩家；預設是房主。
+ */
 async function seaGame(
   service: RunningService,
   host: TestClient,
-  options: { bots: number; profileId?: string; capacity?: number },
+  options: {
+    bots: number;
+    guests?: readonly TestClient[];
+    profileId?: string;
+    capacity?: number;
+    setupMode?: SetupMode;
+    botFirst?: boolean;
+  },
 ): Promise<{ roomId: string; gameId: string; botIds: string[] }> {
+  const guests = options.guests ?? [];
   let room = host.expectOk<RoomShape>(
     await host.post('/api/rooms', {
       visibility: 'private',
-      capacity: options.capacity ?? options.bots + 1,
+      capacity: options.capacity ?? options.bots + guests.length + 1,
       profileId: options.profileId ?? 'sf-new-shores-2025',
       // 5–6 人的 paired profile 只提供 variable 擺法。
-      setupMode: options.profileId?.includes('paired') ? 'variable' : 'fixed',
+      setupMode: options.setupMode ?? (options.profileId?.includes('paired') ? 'variable' : 'fixed'),
     }),
   );
+  for (const guest of guests) guest.expectOk(await guest.post('/api/rooms/join', { code: room.code }));
   for (let index = 0; index < options.bots; index++) {
     room = host.expectOk<RoomShape>(await host.post(`/api/rooms/${room.id}/bots`, {}));
   }
-  host.expectOk(await host.post(`/api/rooms/${room.id}/ready`, { ready: true }));
+  const bots = room.members.filter((member) => member.bot);
+  if (options.botFirst) await botFirst(service, room.id, host.playerId!, bots[0]!);
+  for (const client of [host, ...guests]) {
+    client.expectOk(await client.post(`/api/rooms/${room.id}/ready`, { ready: true }));
+  }
   const { gameId } = host.expectOk<{ gameId: string }>(await host.post(`/api/rooms/${room.id}/start`));
   expect((await state(gameId, service)).profileId).toBe(options.profileId ?? 'sf-new-shores-2025');
-  return { roomId: room.id, gameId, botIds: room.members.filter((member) => member.bot).map((member) => member.playerId) };
+  return { roomId: room.id, gameId, botIds: bots.map((member) => member.playerId) };
 }
 
 /** 走完 setup：輪到真人時以保底放置，Bot 的席位由排程器推進（需要真人在線）。 */
@@ -415,4 +438,255 @@ describe('Heading for New Shores with bot seats', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 30_000);
+});
+
+// -- 新世界的重抽版圖窗口（SB-D9） ---------------------------------------------
+
+const NEW_WORLD = 'sf-new-world-2025';
+/** 第一個港口的思考延遲（毫秒，spec §4.7）。刻意不從 server 匯入：改了值要在這裡看得到。 */
+const FIRST_HARBOR_MS = 8_000;
+/** 窗口 6 秒：忙碌的機器也來得及在窗口內送完兩個 HTTP 請求。 */
+const WINDOW_SCALE = 0.75;
+const WINDOW_MS = FIRST_HARBOR_MS * WINDOW_SCALE;
+/** `setTimeout` 以 `Date.now()` 量可能早幾毫秒觸發。 */
+const TIMER_SLACK_MS = 50;
+const WINDOW_BOTS: BotSettings = { ...FAST_BOTS, delayScale: WINDOW_SCALE };
+
+interface HarborAttempt {
+  playerId: string;
+  at: number;
+}
+
+/** 記下 Bot 每次送出 `world.harbor` 的時間；`before` 在指令交給服務之前執行，參數是第幾次（從 1 起）。 */
+function watchHarbors(
+  service: RunningService,
+  botIds: readonly string[],
+  before?: (attempt: number) => Promise<void>,
+): { attempts: HarborAttempt[]; restore(): void } {
+  const games = service.games;
+  const submit = games.submit.bind(games);
+  const attempts: HarborAttempt[] = [];
+  games.submit = async (playerId, gameId, request) => {
+    if (botIds.includes(playerId) && request.command.type === 'world.harbor') {
+      attempts.push({ playerId, at: Date.now() });
+      await before?.(attempts.length);
+    }
+    return submit(playerId, gameId, request);
+  };
+  return {
+    attempts,
+    // 拿掉實例上的覆寫，回到原型方法。
+    restore: () => void Reflect.deleteProperty(games, 'submit'),
+  };
+}
+
+/** 記下這一局送給排程器的提交通知（仍轉交給排程器）。 */
+function watchNotices(service: RunningService, gameId: string): { notices: CommitNotice[]; restore(): void } {
+  const bots = service.bots;
+  const onCommitted = bots.onCommitted.bind(bots);
+  const notices: CommitNotice[] = [];
+  bots.onCommitted = (notice) => {
+    if (notice.gameId === gameId) notices.push(notice);
+    onCommitted(notice);
+  };
+  return { notices, restore: () => void Reflect.deleteProperty(bots, 'onCommitted') };
+}
+
+async function worldOf(gameId: string, service: RunningService): Promise<{ placed: number; rerolls: number }> {
+  const game = await state(gameId, service);
+  return (game.moduleState as unknown as { seafarers: { world: { placed: number; rerolls: number } } }).seafarers.world;
+}
+
+async function expectBotStarts(gameId: string, service: RunningService, botId: string): Promise<void> {
+  const game = await state(gameId, service);
+  expect(game.players[game.turn.setup!.order[0]!]!.id).toBe(botId);
+  expect(game.turn.setup!.stage).toBe('harbor');
+}
+
+describe('New World redraw window when a bot places the first harbour', () => {
+  let world: TestHarness;
+
+  beforeAll(async () => {
+    world = await startHarness({ bots: { ...WINDOW_BOTS } });
+  });
+
+  afterAll(async () => {
+    await world.close();
+  });
+
+  it('holds the first harbour back, lets the table redraw meanwhile, then closes the window', async () => {
+    const service = world.service;
+    const host = await world.client('RedrawHost');
+    const guest = await world.client('RedrawGuest');
+    const { roomId, gameId, botIds } = await seaGame(service, host, {
+      bots: 1,
+      guests: [guest],
+      profileId: NEW_WORLD,
+      setupMode: 'variable',
+      botFirst: true,
+    });
+    await expectBotStarts(gameId, service, botIds[0]!);
+    const logs = captureLogs(driverDeps(service));
+    const harbors = watchHarbors(service, botIds);
+    const watched = watchNotices(service, gameId);
+    let drop: (() => Promise<void>) | null = null;
+    try {
+      const connectedAt = Date.now();
+      drop = await liveSocket(service, roomId, host.playerId!);
+      const regenerate = `/api/games/${gameId}/regenerate`;
+      // 還缺一位真人同意：版圖不動，也不通知排程器。
+      const proposed = host.expectOk<{ proposalId: string; regenerated: boolean }>(await host.post(regenerate, {}));
+      expect(proposed.regenerated).toBe(false);
+      expect(watched.notices).toEqual([]);
+      const agreed = guest.expectOk<{ regenerated: boolean }>(
+        await guest.post(regenerate, { proposalId: proposed.proposalId, approve: true }),
+      );
+      expect(agreed.regenerated).toBe(true);
+      // 回應之前就通知了一次，指向已寫入的新修訂版本。
+      expect(watched.notices).toEqual([
+        expect.objectContaining({
+          roomId,
+          revision: 2,
+          actorId: guest.playerId,
+          commandId: proposed.proposalId,
+          finished: false,
+        }),
+      ]);
+      expect(watched.notices[0]!.events.map((event) => event.type)).toContain('world.regenerated');
+      expect(await revision(gameId, service)).toBe(2);
+      expect(await worldOf(gameId, service)).toMatchObject({ placed: 0, rerolls: 1 });
+
+      await waitFor(
+        async () => (await worldOf(gameId, service)).placed === 1,
+        'the bot to place the first harbour',
+        WINDOW_MS + 20_000,
+      );
+      expect(harbors.attempts).toHaveLength(1);
+      expect(harbors.attempts[0]!.at - connectedAt).toBeGreaterThanOrEqual(WINDOW_MS - TIMER_SLACK_MS);
+
+      host.expectError(await host.post(regenerate, {}), 'E_REGENERATE_UNAVAILABLE');
+      // 版圖已經往下走，殘留的提案即使全員同意也重抽失敗：不通知排程器。
+      await service.repo.insertGameProposal({
+        id: 'late-redraw',
+        game_id: gameId,
+        kind: 'regenerate',
+        proposed_by: host.playerId!,
+        status: 'open',
+        created_at: new Date().toISOString(),
+      });
+      await service.repo.insertGameConsent('late-redraw', host.playerId!);
+      const before = watched.notices.length;
+      const late = guest.expectOk<{ regenerated: boolean }>(
+        await guest.post(regenerate, { proposalId: 'late-redraw', approve: true }),
+      );
+      expect(late.regenerated).toBe(false);
+      expect(watched.notices).toHaveLength(before);
+      expect(logs.entries.filter(isIdleDutyWarn)).toEqual([]);
+      expect(await rejectedBotReceipts(service, gameId)).toEqual([]);
+    } finally {
+      harbors.restore();
+      watched.restore();
+      logs.restore();
+      await drop?.();
+    }
+  }, 60_000);
+
+  it('waits the whole window again after a redraw lands at the end of it', async () => {
+    const service = world.service;
+    const host = await world.client('TailRedraw');
+    const { roomId, gameId, botIds } = await seaGame(service, host, {
+      bots: 2,
+      profileId: NEW_WORLD,
+      setupMode: 'variable',
+      botFirst: true,
+    });
+    await expectBotStarts(gameId, service, botIds[0]!);
+    const logs = captureLogs(driverDeps(service));
+    let regeneratedAt = 0;
+    let redrawn: boolean | null = null;
+    // Bot 的計時已經走完、指令還沒進到服務時，真人的重抽搶先完成：窗口最尾端，而且不靠抓時間點。
+    const harbors = watchHarbors(service, botIds, async (attempt) => {
+      if (attempt !== 1) return;
+      regeneratedAt = Date.now();
+      redrawn = host.expectOk<{ regenerated: boolean }>(await host.post(`/api/games/${gameId}/regenerate`, {})).regenerated;
+    });
+    let drop: (() => Promise<void>) | null = null;
+    try {
+      const connectedAt = Date.now();
+      drop = await liveSocket(service, roomId, host.playerId!);
+      await waitFor(
+        async () => (await worldOf(gameId, service)).placed === 1,
+        'the bot to place the first harbour after the redraw',
+        2 * WINDOW_MS + 20_000,
+      );
+      // 座序是 Bot、真人、Bot：真人放完後，第二個 Bot 照一般的延遲放。
+      const passedAt = Date.now();
+      expect((await humanStep(host, gameId))?.type).toBe('world.harbor');
+      // 等到輪回真人（第二、第一個 Bot 各放一個）：停在 placed 3 時下一個 Bot 的計時器還在跑，滿載時輪詢可能跳過它。
+      await waitFor(
+        async () => (await worldOf(gameId, service)).placed === 4,
+        'both bots to place their next harbours',
+        WINDOW_MS + 20_000,
+      );
+      const [stale, first, second] = harbors.attempts as [HarborAttempt, HarborAttempt, HarborAttempt];
+      expect(harbors.attempts).toHaveLength(4);
+      expect(redrawn).toBe(true);
+      expect(stale.at - connectedAt).toBeGreaterThanOrEqual(0.9 * WINDOW_MS);
+      // 重抽那一刻起重新等一整段，而不是依原本的計時立刻送出。
+      expect(first.playerId).toBe(botIds[0]);
+      expect(first.at - regeneratedAt).toBeGreaterThanOrEqual(WINDOW_MS - TIMER_SLACK_MS);
+      // 長延遲只用在第一個港口。
+      expect(second.playerId).toBe(botIds[1]);
+      expect(second.at - passedAt).toBeLessThan(WINDOW_MS - TIMER_SLACK_MS);
+      expect(await worldOf(gameId, service)).toMatchObject({ rerolls: 1 });
+      expect(logs.entries.filter(isIdleDutyWarn)).toEqual([]);
+      expect(await rejectedBotReceipts(service, gameId)).toEqual([]);
+    } finally {
+      harbors.restore();
+      logs.restore();
+      await drop?.();
+    }
+  }, 60_000);
+
+  it('opens a full window again after a restart', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'katan-world-bots-restart-'));
+    const overrides = { port: 0, host: '127.0.0.1', sqlitePath: join(dir, 'world.sqlite'), bots: { ...WINDOW_BOTS } };
+    try {
+      const first = await startService(overrides, () => undefined);
+      const host = createClient(`http://127.0.0.1:${first.port}`);
+      host.playerId = host.expectOk<{ player: { id: string } }>(
+        await host.post('/api/session', { nickname: 'WorldRestart', locale: 'en' }),
+      ).player.id;
+      const { roomId, gameId, botIds } = await seaGame(first, host, {
+        bots: 2,
+        profileId: NEW_WORLD,
+        setupMode: 'variable',
+        botFirst: true,
+      });
+      await expectBotStarts(gameId, first, botIds[0]!);
+      const drop = await liveSocket(first, roomId, host.playerId!);
+      await drop();
+      await first.close();
+
+      const second = await startService(overrides, () => undefined);
+      const harbors = watchHarbors(second, botIds);
+      try {
+        expect(await worldOf(gameId, second)).toMatchObject({ placed: 0 });
+        const connectedAt = Date.now();
+        const dropAgain = await liveSocket(second, roomId, host.playerId!);
+        await waitFor(
+          async () => (await worldOf(gameId, second)).placed >= 1,
+          'the bot to place the first harbour after the restart',
+          WINDOW_MS + 20_000,
+        );
+        expect(harbors.attempts[0]!.at - connectedAt).toBeGreaterThanOrEqual(WINDOW_MS - TIMER_SLACK_MS);
+        await dropAgain();
+      } finally {
+        harbors.restore();
+        await second.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
