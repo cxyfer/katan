@@ -6,6 +6,8 @@
  *   `BOTS_SEEDS=10` 時 5 個）。
  * - Q1：有勝者、結束原因屬於該劇本合法的終局；0 拒絕；沒有殘留 pending；資源守恆；道路與船不超過配件數；
  *   0 次「策略閒置、但保底有動作」；每視窗每座位不超過上限；非行動者只送 `responseCommands`。
+ * - 要計數策略作答的劇本傳 `countStrategy`：模組經 `policy-instrument.ts` 包裝（不改變決策與亂數消耗），每局的
+ *   累計放在 `ScenarioGame.strategy`。
  * - B-POLICY-SEA（比照 `sf-sea.test.ts` 與 `sf-game.test.ts`）：每 5 步取樣一次，`sea.ts` 算出的船位、道路位置
  *   與移船目標等於 hints，含船的路線長度等於規則端的 `longestRouteLength`。
  */
@@ -22,6 +24,7 @@ import {
 import { forceTurn } from '../../rules/test/helpers.ts';
 import { boardModel, routeLength } from '../src/board.ts';
 import { botCommandLimit, createBotPolicy } from '../src/index.ts';
+import { botModulesOf } from '../src/modules/registry.ts';
 import { moduleHints } from '../src/modules/view.ts';
 import { roadEdgesFrom, shipEdgesFrom, shipsLeft } from '../src/sea.ts';
 import {
@@ -37,6 +40,7 @@ import {
   type RunResult,
 } from './harness.ts';
 import { seafarersKit } from './modules/seafarers.ts';
+import { createPolicyInstrument, type CommandTally } from './policy-instrument.ts';
 
 const KITS = [seafarersKit];
 
@@ -45,6 +49,8 @@ export interface ScenarioGame {
   readonly setupMode: SetupMode;
   readonly seed: number;
   readonly run: RunResult;
+  /** 依指令型別的策略作答累計；沒有傳 `countStrategy` 時省略。 */
+  readonly strategy?: Readonly<Record<string, Readonly<CommandTally>>>;
 }
 
 /** `sea.ts` 與 hints／rules 不一致的描述；`seat` 強制成行動者，hints 才會給他。 */
@@ -79,7 +85,11 @@ function seaMismatches(state: GameState, seat: number): string[] {
  * 登記 B-GAME 的 `it`（每個人數 × setup mode 一個）。跑完的局依序放進回傳的陣列，供之後的 `it` 計數。
  * `causes` 是這個劇本合法的結束原因；`undefined` 代表達到目標分（規則端不寫 `cause`）。
  */
-export function scenarioBGame(profileId: string, causes: readonly (string | undefined)[]): ScenarioGame[] {
+export function scenarioBGame(
+  profileId: string,
+  causes: readonly (string | undefined)[],
+  { countStrategy = false }: { readonly countStrategy?: boolean } = {},
+): ScenarioGame[] {
   const profile = requireProfile(profileId);
   const seeds = seedsFor(profile);
   const games: ScenarioGame[] = [];
@@ -99,13 +109,17 @@ export function scenarioBGame(profileId: string, causes: readonly (string | unde
             const seaProblems: string[] = [];
             let samples = 0;
             let step = 0;
+            const instrument = countStrategy ? createPolicyInstrument() : null;
+            const modules = instrument?.wrap(botModulesOf(profile));
             const run = runBotGame({
-              seats: botSeats(mixedLevels(players, seed), (level) => createBotPolicy(level)),
+              seats: botSeats(mixedLevels(players, seed), (level) => createBotPolicy(level, modules ? { modules } : {})),
               seed,
               profileId,
               setupMode,
               kits: KITS,
-              onDecision: (state, { actor, command }) => {
+              onDecision: (state, decision) => {
+                instrument?.observe(decision);
+                const { actor, command } = decision;
                 if (actor === state.players[state.turn.seat]!.id) return;
                 const where = `seq ${state.seq} ${actor} ${command.type}`;
                 if (!responseCommands.has(command.type)) violations.push(`non-actor: ${where}`);
@@ -119,7 +133,7 @@ export function scenarioBGame(profileId: string, causes: readonly (string | unde
                 for (const problem of seaMismatches(after, after.turn.seat)) seaProblems.push(`seq ${after.seq} ${problem}`);
               },
             });
-            games.push({ players, setupMode, seed, run });
+            games.push({ players, setupMode, seed, run, ...(instrument ? { strategy: instrument.tally() } : {}) });
 
             expect(run.failure, `${label}: ${JSON.stringify(run.failure)}`).toBeNull();
             expect(run.stuck, `${label}: both policy and fallback idle at seq ${run.state.seq}`).toBeNull();

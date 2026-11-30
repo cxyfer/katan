@@ -255,3 +255,38 @@ Q3（只報告）：`bench/survey.mjs 30 --profile <id> --players <n> --roles st
 - 兩個劇本測試檔共用的 B-GAME 與 B-POLICY-SEA 放在 `sf-scenario-game.ts`，之後的開放切片可以沿用。
 - `scenarios/islands.ts` 與 `plan.ts` 互相 import：只在函式內使用對方的匯出，模組載入時不取值。
 - 計畫 §3 清單之外，一併改了 `docs/SPEC.md` 矩陣的 S2、S4 兩列與劇本 spec §1 的非目標敘述，避免文件互相矛盾。`docs/FIDELITY.md` 的「fixed setup」照切片計畫留給 SB8。
+
+## SB2：開放新世界（S9）
+
+分支 `feat/sf-bots-new-world`，基準 `ccf21da`（含 SB0a–SB0c、SB1：#247–#250）。
+
+### 內容
+
+| 位置 | 內容 |
+|---|---|
+| `seafarers/scenarios/world.ts`（新） | 設置 `harbor` 階段的策略：邊兩端路口的加權點值相加，2:1 港口再加兩端碰到的格（每格一次）裡同種資源的點數（權重 1）；standard 取最高分，easy 由 `turn.pick` 的 topK 3。合法的邊只讀 `targets['world.harbor']`，不讀港口池 |
+| `seafarers/setup.ts` | `seafarersSetup` 依 `setup.stage === 'harbor'` 分派到上面的策略；`building`、`road` 階段不變 |
+| `seafarers/index.ts` | `SUPPORTED_SCENARIOS` 加 `new-world` |
+| `packages/rules/src/index.ts` | 只補匯出 `canRegenerate`（N9） |
+| `packages/server/src/bot-driver.ts` | `evaluate` 對 `world.harbor` 用 `canRegenerate(state)` 算 `firstHarbor`，`delayFor` 據此改用 8,000 ms（乘 `delayScale`） |
+| `packages/server/src/game.ts` | `tryApplyRegenerate` 在寫入與 `publish` 之後呼叫 `notifyCommitted`（`actorId` 是讓同意到齊的玩家、`commandId` 是提案 id）；未全員同意或重抽失敗時不通知。仍在對局鎖內，與 `submit` 的順序相同 |
+| bots 測試 | `sf-new-world.test.ts`（新）：B-GAME、B-POLICY-SEA、Q2、放港口／島嶼加分／起始村落的 I9；`sf-scenario-game.ts` 加可選的 `countStrategy`；`families.ts`、`support.test.ts`、`sf-duty.test.ts` 同步 |
+| server 測試 | `seafarers-bots.test.ts` 的 `seaGame` 加 `setupMode`、`botFirst`、`guests`，並加三條重抽窗口案例；`botFirst` 移到 `bot-helpers.ts`；`seafarers-scenario-bots.test.ts` 的 S9 改成可加入；`bots.test.ts`、`seafarers-scenarios-registry.test.ts`、`seafarers-new-world.test.ts` 同步 |
+| 文件 | `docs/SPEC.md` §4.9（含節奏一條）、§5.7（含矩陣 S9 列）、`docs/API.md`（支援清單與重抽一節）、`docs/FIDELITY.md`（S9） |
+
+起始村落沒有新策略：沿用 `seafarersSetupScore`。重啟後排程器的計時從頭算起，第一個港口還沒放下時窗口重新開始，不需要持久化任何狀態。
+
+### 實測
+
+- `sf-golden`、`golden-base` 0 差異，fixture 未重錄。
+- CI 種子數（種子 1，3、4 人各一局，variable）的 Q1 通過：3p 335 步、最長無創新高 28 次擲骰；4p 517 步、13 次。策略放下的 `world.harbor` 20／20。種子 1 是單一陸塊，這兩局拿不到島嶼加分，也沒有造船。
+- 新測試以 mutation 確認會失敗：
+  - bots：拿掉 `harbor` 分派、拿掉 2:1 相符加分、拿掉路口點值、easy 改成永遠取最高分、拿掉島嶼加分估值、第 2 輪改用 `setupSpotScore`。
+  - server：拿掉 `tryApplyRegenerate` 的通知（尾端重抽案例在重抽後 10 ms 就送出而失敗）、拿掉長延遲（三條都失敗）、每個 `world.harbor` 都用長延遲（第二個港口的上限失敗）。
+- `PROFILE_LIMITS` 的 S9 仍是暫訂值（5,000 步、N=60）。發版閘門（`BOTS_SEEDS=10` 的 Q1／Q2）、定稿與 Q3 由後續的校準步驟補在本節。
+
+### 偏離
+
+- 尾端重抽的 server 案例不靠抓時間點：包住 `GameCoordinator.submit`，在 Bot 第一次送 `world.harbor`（計時已走完）時先透過 HTTP 完成重抽，再放行原指令。這一刻在窗口九成以後，原指令得到 `E_STALE_REVISION`，之後斷言下一次送出不早於重抽時刻加一整段延遲。舊計時器在重抽後才醒來的路徑由同一個重新計時涵蓋，沒有另做靠時間點的案例。
+- server 案例的 `delayScale` 是 0.75（窗口 6 秒）；另外多做了重啟後窗口重新開始的案例。
+- `delayFor` 的 `firstHarbor` 是可省略的選項（預設 false），既有的節奏測試不必改。

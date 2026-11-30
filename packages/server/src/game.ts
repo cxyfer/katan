@@ -74,7 +74,7 @@ export function orderForGame<T>(players: readonly T[], orderMode: string, rng: R
   return orderMode === 'random' ? shuffle(players, rng) : players.slice();
 }
 
-/** 一筆已提交指令的摘要，供 Bot 排程器喚醒與計時。 */
+/** 一筆已提交指令（或成立的版圖重抽）的摘要，供 Bot 排程器喚醒與計時。 */
 export interface CommitNotice {
   gameId: string;
   roomId: string;
@@ -92,7 +92,7 @@ export interface GameCoordinatorDeps {
   repo: Repository;
   rooms: RoomService;
   config: ServerConfig;
-  /** 指令提交並推送後同步呼叫；實作只能排程，不可等待任何遊戲鎖。 */
+  /** 指令（或版圖重抽）提交並推送後同步呼叫；實作只能排程，不可等待任何遊戲鎖。 */
   onCommitted?(notice: CommitNotice): void;
   /** 暫停、恢復或放棄生效後同步呼叫。 */
   onLifecycle?(gameId: string, change: GameLifecycleChange): void;
@@ -643,7 +643,7 @@ export class GameCoordinator {
         created_at: new Date().toISOString(),
       });
       await this.repo.insertGameConsent(proposalId, playerId);
-      const regenerated = await this.tryApplyRegenerate(game, proposalId);
+      const regenerated = await this.tryApplyRegenerate(game, proposalId, playerId);
       if (!regenerated) this.deps.rooms.broadcastRoom(game.room_id);
       return { proposalId, regenerated };
     });
@@ -674,7 +674,7 @@ export class GameCoordinator {
       }
       // 冪等：重送（重試、雙擊）不會撞主鍵，也不重複計票。
       await this.recordConsent(proposalId, playerId);
-      const regenerated = await this.tryApplyRegenerate(game, proposalId);
+      const regenerated = await this.tryApplyRegenerate(game, proposalId, playerId);
       if (!regenerated) this.deps.rooms.broadcastRoom(game.room_id);
       return { regenerated };
     });
@@ -688,7 +688,8 @@ export class GameCoordinator {
     }
   }
 
-  private async tryApplyRegenerate(game: GameRow, proposalId: string): Promise<boolean> {
+  /** 呼叫端要持有這一局的鎖；`actorId` 是讓同意到齊的玩家（提出者或最後的同意者）。 */
+  private async tryApplyRegenerate(game: GameRow, proposalId: string, actorId: string): Promise<boolean> {
     // Bot 席位視為同意，只需要真人一致同意。
     const memberships = humanMembers(await this.repo.listMembers(game.room_id));
     const consents = new Set(await this.repo.listGameConsents(proposalId));
@@ -706,6 +707,16 @@ export class GameCoordinator {
     });
     this.deps.rooms.broadcastRoom(game.room_id);
     this.publish(game.room_id, game.id, revision, outcome.events);
+    // 重抽也是一次狀態變化：Bot 排程器要從現在重新計時，否則會依舊版圖的計時立刻放下第一個港口（SB-D9）。
+    this.notifyCommitted({
+      gameId: game.id,
+      roomId: game.room_id,
+      revision,
+      actorId,
+      commandId: proposalId,
+      events: outcome.events,
+      finished: false,
+    });
     return true;
   }
 

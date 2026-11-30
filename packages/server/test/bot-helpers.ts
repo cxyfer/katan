@@ -23,6 +23,20 @@ export function id(prefix: string): string {
   return `${prefix}-${randomUUID().slice(0, 8)}`;
 }
 
+/**
+ * 開局前把 `bot` 換到 seat 0、房主換到它原本的座位。預設是房主坐 seat 0 先手；設置階段的起始選擇
+ * （布匹產地的強盜、新世界的第一個港口）只有 `setup.order[0]` 能做，改開局後的快照換不到。
+ */
+export async function botFirst(
+  service: RunningService,
+  roomId: string,
+  hostId: string,
+  bot: { playerId: string; seat: number },
+): Promise<void> {
+  await service.repo.updateMembership(roomId, hostId, { seat: bot.seat });
+  await service.repo.updateMembership(roomId, bot.playerId, { seat: 0 });
+}
+
 /** 以假連線模擬真人的 live socket；Bot 只在有真人在線時推進。 */
 export async function liveSocket(service: RunningService, roomId: string, playerId: string): Promise<() => Promise<void>> {
   const connection: Connection = { id: randomUUID(), playerId, roomId, send() {}, close() {} };

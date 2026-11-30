@@ -570,7 +570,7 @@ describe('module registration (SF-1)', () => {
   });
 
   it('opens both profiles: new-shores is among the supported scenarios', () => {
-    expect(SUPPORTED_SCENARIOS).toEqual(['new-shores', 'four-islands', 'through-the-desert']);
+    expect(SUPPORTED_SCENARIOS).toEqual(['new-shores', 'four-islands', 'through-the-desert', 'new-world']);
     for (const profile of profiles) {
       expect(profile.scenario).toBe('new-shores');
       expect(BOT_MODULES.get('seafarers')!.supports!(profile)).toBe(true);

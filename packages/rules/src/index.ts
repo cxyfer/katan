@@ -45,7 +45,7 @@ export { FOG_FRAME } from './modules/seafarers/fog.ts';
 export { PIRATE_GIFT_FRAME, SEVEN_STEAL_FRAME, PIRATE_GIFT_COMMAND, SEVEN_STEAL_COMMAND } from './modules/seafarers/pirateCruise.ts';
 export { HARBOR_FRAME as SF_HARBOR_FRAME } from './modules/seafarers/tribe.ts';
 export { CLOTH_ROBBER_COMMAND } from './modules/seafarers/robber-choice.ts';
-export { WORLD_HARBOR_COMMAND } from './modules/seafarers/world.ts';
+export { canRegenerate, WORLD_HARBOR_COMMAND } from './modules/seafarers/world.ts';
 export { WONDERS, WONDER_IDS, WONDER_LEVELS } from './modules/seafarers/wonders.ts';
 export { FT_VARIABLE_RESTRICTED, WC_VARIABLE_NO_RED } from './seafarers-scenario-boards.ts';
 export type { WonderDef, WonderId, WonderCondition } from './modules/seafarers/wonders.ts';

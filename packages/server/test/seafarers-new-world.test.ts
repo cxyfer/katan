@@ -1,6 +1,7 @@
 /**
  * New World（S9）經由服務：建房、3/4 人開局（隨機 42 格圖）、輪流放港口、重新產生版圖的全體同意
- * （接受／拒絕／房主單方被拒、第一個港口放下後失效）、中途重啟還原、一局到結束，以及 bot 與 5/6 人被拒。
+ * （接受／拒絕／房主單方被拒、第一個港口放下後失效）、中途重啟還原、一局到結束，可以加入 easy／standard bot 座位，以及 5/6 人被拒。
+ * bot 當起始玩家時的重抽窗口見 `seafarers-bots.test.ts`。
  */
 
 import { rmSync } from 'node:fs';
@@ -76,13 +77,15 @@ const tally = (values: readonly unknown[]): Record<string, number> => {
 };
 
 describe('New World over the API', () => {
-  it('is listed as enabled and selectable, without bot seats', async () => {
+  it('is listed as enabled and selectable, with easy and standard bot seats', async () => {
     const host = await harness.client('NwLister');
     const data = host.expectOk<{
-      profiles: { id: string; enabled: boolean; botSeats: boolean; playerCounts: number[]; setupModes: string[] }[];
+      profiles: { id: string; enabled: boolean; botSeats: boolean; botLevels: string[]; playerCounts: number[]; setupModes: string[] }[];
       selectable: string[];
     }>(await host.get('/api/profiles'));
-    expect(data.profiles.find((profile) => profile.id === PROFILE)).toMatchObject({ enabled: true, botSeats: false, playerCounts: [3, 4], setupModes: ['variable'] });
+    expect(data.profiles.find((profile) => profile.id === PROFILE)).toMatchObject({
+      enabled: true, botSeats: true, botLevels: ['easy', 'standard'], playerCounts: [3, 4], setupModes: ['variable'],
+    });
     expect(data.selectable).toContain(PROFILE);
   });
 
@@ -105,14 +108,15 @@ describe('New World over the API', () => {
     }
   });
 
-  it('refuses a bot seat with reason profile', async () => {
+  it('accepts easy and standard bot seats', async () => {
     const host = await harness.client('NwBotHost');
     const room = host.expectOk<{ id: string }>(await host.post('/api/rooms', {
       visibility: 'private', capacity: 4, setupMode: 'variable', profileId: PROFILE,
     }));
-    const refused = await host.post(`/api/rooms/${room.id}/bots`, { level: 'standard' });
-    host.expectError(refused, 'E_INVALID_BOT');
-    expect(refused.body.ok ? null : refused.body.error.params).toMatchObject({ reason: 'profile' });
+    for (const level of ['easy', 'standard'] as const) {
+      const seated = host.expectOk<{ members: { bot: boolean }[] }>(await host.post(`/api/rooms/${room.id}/bots`, { level }));
+      expect(seated.members.filter((member) => member.bot).length).toBe(level === 'easy' ? 1 : 2);
+    }
   });
 
   it('starts 3 and 4 players on a random 42-hex map in the harbor stage, with no undrawn port in any view', async () => {

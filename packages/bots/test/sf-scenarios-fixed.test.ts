@@ -1,7 +1,8 @@
 /**
  * Seafarers 劇本的固定盤面（劇本 bot spec §7.1 的 I9、切片計畫 SB0b）：每個案例用保底、standard、easy 各跑
- * 一次，指令都要被 `applyCommand` 接受。這個階段還沒有劇本策略，standard 與 easy 都退回保底或 base，只證明
- * 合法；策略的案例由各劇本的切片補。需要控制組的案例，另用拿掉模組鉤子的策略確認盤面真的會讓它出錯。
+ * 一次，指令都要被 `applyCommand` 接受。這裡只證明合法：還沒有劇本策略的 frame，standard 與 easy 退回保底或
+ * base；策略的案例在各劇本的測試檔（新世界放港口見 `sf-new-world.test.ts`）。需要控制組的案例，另用拿掉模組鉤子
+ * 的策略確認盤面真的會讓它出錯。
  *
  * 涵蓋 profile：'sf-fog-islands-2025'、'sf-forgotten-tribe-2025'、'sf-cloth-for-catan-2025'、
  * 'sf-pirate-islands-2025'、'sf-new-world-2025'。
