@@ -1,0 +1,298 @@
+[
+  {
+    "id": "sf-new-shores-2025/3p/seed1",
+    "profileId": "sf-new-shores-2025",
+    "players": 3,
+    "seed": 1,
+    "setupMode": "fixed",
+    "levels": [
+      "easy",
+      "standard",
+      "easy"
+    ],
+    "steps": 347,
+    "seq": 547,
+    "winner": "bot3",
+    "reason": "victory",
+    "hash": "a11454210a97a96b"
+  },
+  {
+    "id": "sf-new-shores-2025/3p/seed2",
+    "profileId": "sf-new-shores-2025",
+    "players": 3,
+    "seed": 2,
+    "setupMode": "fixed",
+    "levels": [
+      "standard",
+      "easy",
+      "standard"
+    ],
+    "steps": 376,
+    "seq": 568,
+    "winner": "bot3",
+    "reason": "victory",
+    "hash": "93a7cfb10159f5d8"
+  },
+  {
+    "id": "sf-new-shores-2025/4p/seed1",
+    "profileId": "sf-new-shores-2025",
+    "players": 4,
+    "seed": 1,
+    "setupMode": "fixed",
+    "levels": [
+      "easy",
+      "standard",
+      "easy",
+      "standard"
+    ],
+    "steps": 471,
+    "seq": 699,
+    "winner": "bot2",
+    "reason": "victory",
+    "hash": "731a34f067e64cee"
+  },
+  {
+    "id": "sf-new-shores-2025/4p/seed2",
+    "profileId": "sf-new-shores-2025",
+    "players": 4,
+    "seed": 2,
+    "setupMode": "fixed",
+    "levels": [
+      "standard",
+      "easy",
+      "standard",
+      "easy"
+    ],
+    "steps": 217,
+    "seq": 332,
+    "winner": "bot4",
+    "reason": "victory",
+    "hash": "87168f0cd8bd032b"
+  },
+  {
+    "id": "sf-new-shores-paired-2025/5p/seed1",
+    "profileId": "sf-new-shores-paired-2025",
+    "players": 5,
+    "seed": 1,
+    "setupMode": "variable",
+    "levels": [
+      "easy",
+      "standard",
+      "easy",
+      "standard",
+      "easy"
+    ],
+    "steps": 530,
+    "seq": 837,
+    "winner": "bot5",
+    "reason": "victory",
+    "hash": "97e8ddcbc76db17e"
+  },
+  {
+    "id": "sf-new-shores-paired-2025/5p/seed2",
+    "profileId": "sf-new-shores-paired-2025",
+    "players": 5,
+    "seed": 2,
+    "setupMode": "variable",
+    "levels": [
+      "standard",
+      "easy",
+      "standard",
+      "easy",
+      "standard"
+    ],
+    "steps": 435,
+    "seq": 652,
+    "winner": "bot1",
+    "reason": "victory",
+    "hash": "440107880e52fd69"
+  },
+  {
+    "id": "sf-new-shores-paired-2025/6p/seed1",
+    "profileId": "sf-new-shores-paired-2025",
+    "players": 6,
+    "seed": 1,
+    "setupMode": "variable",
+    "levels": [
+      "easy",
+      "standard",
+      "easy",
+      "standard",
+      "easy",
+      "standard"
+    ],
+    "steps": 479,
+    "seq": 752,
+    "winner": "bot6",
+    "reason": "victory",
+    "hash": "654738f938e8bc57"
+  },
+  {
+    "id": "sf-new-shores-paired-2025/6p/seed2",
+    "profileId": "sf-new-shores-paired-2025",
+    "players": 6,
+    "seed": 2,
+    "setupMode": "variable",
+    "levels": [
+      "standard",
+      "easy",
+      "standard",
+      "easy",
+      "standard",
+      "easy"
+    ],
+    "steps": 363,
+    "seq": 543,
+    "winner": "bot5",
+    "reason": "victory",
+    "hash": "d8df847276b371d8"
+  },
+  {
+    "id": "sf-ck-new-shores-2025/3p/seed1",
+    "profileId": "sf-ck-new-shores-2025",
+    "players": 3,
+    "seed": 1,
+    "setupMode": "fixed",
+    "levels": [
+      "easy",
+      "standard",
+      "easy"
+    ],
+    "steps": 428,
+    "seq": 874,
+    "winner": "bot2",
+    "reason": "victory",
+    "hash": "79bee995dbc04975"
+  },
+  {
+    "id": "sf-ck-new-shores-2025/3p/seed2",
+    "profileId": "sf-ck-new-shores-2025",
+    "players": 3,
+    "seed": 2,
+    "setupMode": "fixed",
+    "levels": [
+      "standard",
+      "easy",
+      "standard"
+    ],
+    "steps": 398,
+    "seq": 755,
+    "winner": "bot3",
+    "reason": "victory",
+    "hash": "9d410cd4ba33bbbb"
+  },
+  {
+    "id": "sf-ck-new-shores-2025/4p/seed1",
+    "profileId": "sf-ck-new-shores-2025",
+    "players": 4,
+    "seed": 1,
+    "setupMode": "fixed",
+    "levels": [
+      "easy",
+      "standard",
+      "easy",
+      "standard"
+    ],
+    "steps": 409,
+    "seq": 798,
+    "winner": "bot2",
+    "reason": "victory",
+    "hash": "488b4f8add221afd"
+  },
+  {
+    "id": "sf-ck-new-shores-2025/4p/seed2",
+    "profileId": "sf-ck-new-shores-2025",
+    "players": 4,
+    "seed": 2,
+    "setupMode": "fixed",
+    "levels": [
+      "standard",
+      "easy",
+      "standard",
+      "easy"
+    ],
+    "steps": 483,
+    "seq": 1023,
+    "winner": "bot3",
+    "reason": "victory",
+    "hash": "0e5de6106e1d02c0"
+  },
+  {
+    "id": "sf-ck-new-shores-paired-2025/5p/seed1",
+    "profileId": "sf-ck-new-shores-paired-2025",
+    "players": 5,
+    "seed": 1,
+    "setupMode": "variable",
+    "levels": [
+      "easy",
+      "standard",
+      "easy",
+      "standard",
+      "easy"
+    ],
+    "steps": 800,
+    "seq": 1594,
+    "winner": "bot3",
+    "reason": "victory",
+    "hash": "389fbede18352560"
+  },
+  {
+    "id": "sf-ck-new-shores-paired-2025/5p/seed2",
+    "profileId": "sf-ck-new-shores-paired-2025",
+    "players": 5,
+    "seed": 2,
+    "setupMode": "variable",
+    "levels": [
+      "standard",
+      "easy",
+      "standard",
+      "easy",
+      "standard"
+    ],
+    "steps": 458,
+    "seq": 852,
+    "winner": "bot5",
+    "reason": "victory",
+    "hash": "f2556ca6a0a7136b"
+  },
+  {
+    "id": "sf-ck-new-shores-paired-2025/6p/seed1",
+    "profileId": "sf-ck-new-shores-paired-2025",
+    "players": 6,
+    "seed": 1,
+    "setupMode": "variable",
+    "levels": [
+      "easy",
+      "standard",
+      "easy",
+      "standard",
+      "easy",
+      "standard"
+    ],
+    "steps": 737,
+    "seq": 1426,
+    "winner": "bot4",
+    "reason": "victory",
+    "hash": "eb5d592178933be6"
+  },
+  {
+    "id": "sf-ck-new-shores-paired-2025/6p/seed2",
+    "profileId": "sf-ck-new-shores-paired-2025",
+    "players": 6,
+    "seed": 2,
+    "setupMode": "variable",
+    "levels": [
+      "standard",
+      "easy",
+      "standard",
+      "easy",
+      "standard",
+      "easy"
+    ],
+    "steps": 975,
+    "seq": 1856,
+    "winner": "bot5",
+    "reason": "victory",
+    "hash": "3aaab29f32244f38"
+  }
+]

@@ -142,7 +142,9 @@ BOTS_SEEDS=10 pnpm --filter @katan/bots exec vitest run   # bot gate: 10 seeds p
 ```
 
 `pnpm verify` runs the expansion profiles' bot games with 3 seeds per player count; the
-`BOTS_SEEDS=10` line is the release gate. Base always runs 10 seeds.
+`BOTS_SEEDS=10` line is the release gate. Base always runs 10 seeds. The further Seafarers scenario
+profiles (a Seafarers scenario other than Heading for New Shores) run 1 seed in `pnpm verify` and 5
+seeds under `BOTS_SEEDS=10`. `sf-golden.test.ts` always replays seeds 1–2.
 
 The `BOTS_SEEDS=10` run is only needed when the release can change how a game plays. Compare the
 branch with the previous release tag; skip the 10-seed run, and say so in the release notes or the

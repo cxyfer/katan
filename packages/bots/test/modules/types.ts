@@ -68,6 +68,12 @@ export interface ModuleTestKit {
 
   /** Q2 計數器工廠；省略表示這個模組沒有要統計的機制。 */
   mechanics?(): MechanicsTally;
+
+  /**
+   * 看門狗的進度量：不反映在分數上、但代表對局在推進的累計值（例如奇觀層數）。必須是 `state` 的純函式；
+   * 超過先前最高值時看門狗歸零。省略（預設）時看門狗只看分數。
+   */
+  progress?(state: GameState): number;
 }
 
 /** 這個 profile 用得到的 kit，依 `ruleModules` 的順序；`available` 裡沒有的 id 略過。 */

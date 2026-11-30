@@ -49,7 +49,8 @@ export const BOT_FAMILIES: readonly BotTestFamily[] = [
   {
     id: 'seafarers',
     profiles: ['sf-new-shores-2025', 'sf-new-shores-paired-2025'],
-    files: ['sf-game.test.ts', 'sf-fair.test.ts', 'sf-fuzz.test.ts', 'sf-fallback.test.ts'],
+    // `sf-golden.test.ts` 也比對 SF+CK 的 New Shores（劇本 bot spec §4.2）。
+    files: ['sf-game.test.ts', 'sf-fair.test.ts', 'sf-fuzz.test.ts', 'sf-fallback.test.ts', 'sf-golden.test.ts'],
   },
   {
     id: 'citiesKnights',
