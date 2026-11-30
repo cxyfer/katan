@@ -210,7 +210,7 @@ S2 沒有新策略：設置沿用 `seafarersSetupScore`，非 home 島走 SB0c �
 
 ### 發版閘門與校準（2026-11-30）
 
-以下在實作 commit `3930793` 上量測；之後只改 `PROFILE_LIMITS`（數值與暫訂值相同）與本紀錄。沒有調整任何策略或門檻。
+以下在實作 commit `3930793` 上量測；Q1／Q2 另在 `ca2d057`（之後只多了 `PROFILE_LIMITS` 註解、`sf-through-the-desert.test.ts` 的固定盤面案例、rules 一處註解與本紀錄）重跑一次，結果相同。沒有調整任何策略或門檻。
 
 指令：
 
@@ -218,7 +218,7 @@ S2 沒有新策略：設置沿用 `seafarersSetupScore`，非 home 島走 SB0c �
 BOTS_SEEDS=10 pnpm --filter @katan/bots exec vitest run test/sf-four-islands.test.ts test/sf-through-the-desert.test.ts --maxWorkers 2
 ```
 
-2 檔 17 passed、0 skipped（加 `--silent=false --disableConsoleIntercept` 才看得到計數表）。每個 profile 是 3、4 人 × fixed／variable × 種子 1–5 共 20 局，Q1 全過。
+`ca2d057` 上 2 檔 22 passed、0 skipped（`3930793` 上是 17 passed，差在之後補的 5 個固定盤面案例；加 `--silent=false --disableConsoleIntercept` 才看得到計數表）。每個 profile 是 3、4 人 × fixed／variable × 種子 1–5 共 20 局，Q1 全過。
 
 Q2（profile 合計）：
 
@@ -248,7 +248,7 @@ Q3（只報告）：`bench/survey.mjs 30 --profile <id> --players <n> --roles st
 - S2 3p fixed 有加分的局是 70%，低於發版局合計的 95%，仍高於 60% 門檻。
 - 策略作答：設置的聚落由模組策略回答（standard、easy 全部），S4 的 `gold.choose` 也是（std 189、easy 140，全部由策略回答）。
 
-定稿後的 tree 重跑：上面的 `BOTS_SEEDS=10` 指令 17 passed、Q2 計數相同；`sf-golden`、`golden-base`、`matrix` 3 檔 39 passed（golden 0 差異，fixture 未重錄）；`@katan/bots` typecheck 通過。`pnpm verify` 的結果寫在 PR 內文。
+`3930793` 之後的 tree 另跑 `sf-golden`、`golden-base`、`matrix`：3 檔 39 passed（golden 0 差異，fixture 未重錄）。最新 head 的 `pnpm verify` 結果寫在 PR 內文。
 
 ### 偏離與待辦
 
