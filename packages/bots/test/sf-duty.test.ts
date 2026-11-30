@@ -569,8 +569,8 @@ describe('module registration (SF-1)', () => {
     for (const profile of profiles) expect(botModulesOf(profile).map((module) => module.id)).toEqual(['seafarers']);
   });
 
-  it('opens both profiles: new-shores is the only supported scenario', () => {
-    expect(SUPPORTED_SCENARIOS).toEqual(['new-shores']);
+  it('opens both profiles: new-shores is among the supported scenarios', () => {
+    expect(SUPPORTED_SCENARIOS).toEqual(['new-shores', 'four-islands', 'through-the-desert']);
     for (const profile of profiles) {
       expect(profile.scenario).toBe('new-shores');
       expect(BOT_MODULES.get('seafarers')!.supports!(profile)).toBe(true);

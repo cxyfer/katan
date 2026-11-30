@@ -70,6 +70,8 @@ export const BOT_FAMILIES: readonly BotTestFamily[] = [
       'sf-scenarios-fixed.test.ts',
       'sf-scenarios-fuzz.test.ts',
       'sf-islands-parity.test.ts',
+      'sf-four-islands.test.ts',
+      'sf-through-the-desert.test.ts',
     ],
   },
   {

@@ -6,7 +6,7 @@
  * - 已開放：每個 setup mode 各一次。房間坐 1 位真人加 easy、standard 兩個 bot，bot 坐起始座位；BotDriver
  *   走完自己的設置步驟（真人的由保底策略代走），並擲出第一次骰。
  *
- * New Shores（早已開放）作為對照列，讓已開放的流程在還沒有任何劇本開放時也有測到。
+ * New Shores（早已開放）作為對照列。
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -25,8 +25,8 @@ const FAST_BOTS: BotSettings = {
 };
 
 const ROWS: readonly { readonly profileId: string; readonly open: boolean }[] = [
-  { profileId: 'sf-four-islands-2025', open: false },
-  { profileId: 'sf-through-the-desert-2025', open: false },
+  { profileId: 'sf-four-islands-2025', open: true },
+  { profileId: 'sf-through-the-desert-2025', open: true },
   { profileId: 'sf-fog-islands-2025', open: false },
   { profileId: 'sf-forgotten-tribe-2025', open: false },
   { profileId: 'sf-cloth-for-catan-2025', open: false },

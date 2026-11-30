@@ -7,6 +7,7 @@
  * - `bandit.ts`（SF-2b）：`banditCandidates` 與 `preroll`
  * - `setup.ts`（SF-2b）：`setup`
  * - `targets.ts`（劇本 bot SB0b）：`robberTargets`
+ * - `scenarios/`（劇本 bot SB1 起）：各劇本專屬的策略，由上面的鉤子依 `profile.scenario` 分派
  */
 
 import type { BotModule } from '../types.ts';
@@ -19,10 +20,11 @@ import { seafarersSetup } from './setup.ts';
 import { seafarersRobberTargets } from './targets.ts';
 
 /**
- * Bot 能玩的 Seafarers 劇本（D-SF9）。SF-4 起只放行 `new-shores`（Heading for New Shores）；
- * 其他劇本與 SF+CK 不會被自動放行，新增劇本時須同步更新 `support.test.ts` 的快照。
+ * Bot 能玩的 Seafarers 劇本（D-SF9）。SF-4 起放行 `new-shores`（Heading for New Shores），劇本 bot 的開放切片
+ * 逐一加入過了閘門的劇本（SB1：`four-islands`、`through-the-desert`）；其他劇本不會被自動放行，新增劇本時須
+ * 同步更新 `support.test.ts` 的快照。
  */
-export const SUPPORTED_SCENARIOS: readonly (string | null)[] = ['new-shores'];
+export const SUPPORTED_SCENARIOS: readonly (string | null)[] = ['new-shores', 'four-islands', 'through-the-desert'];
 
 /** 各指令的思考延遲（毫秒，§4.6）。每個行動視窗的指令上限維持 40，不設 `maxCommandsPerWindow`。 */
 export const SEAFARERS_PACING: Readonly<Record<string, number>> = {

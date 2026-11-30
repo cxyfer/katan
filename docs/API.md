@@ -152,8 +152,9 @@ only the original human players must reconnect and become ready to resume.
   accepts: every rules module of the profile (`ProfileDefinition.ruleModules`)
   needs a bot module, and that module's `supports(profile)` must accept the
   profile. Today the base profiles, the two Heading for New Shores profiles
-  (`sf-new-shores-2025`, `sf-new-shores-paired-2025`), the two Cities &
-  Knights profiles (`ck-2025`, `ck-paired-2025`), the two combined profiles
+  (`sf-new-shores-2025`, `sf-new-shores-paired-2025`), The Four Islands and
+  Through the Desert (`sf-four-islands-2025`, `sf-through-the-desert-2025`),
+  the two Cities & Knights profiles (`ck-2025`, `ck-paired-2025`), the two combined profiles
   (`sf-ck-new-shores-2025`, `sf-ck-new-shores-paired-2025`) and the eight
   playable Traders & Barbarians profiles (`tb-friendly-robber-2025`,
   `tb-harbors-2025`, `tb-friendly-robber-harbors-2025`, `tb-fishing-2025`,

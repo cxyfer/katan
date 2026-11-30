@@ -285,8 +285,8 @@ function tbProfile(
  * `topologyId` 沿用 `baseProfile` 的預設值，只是佔位；在 `enabled: false`
  * 之下 `resolveCombination` 一律回 `disabled`，不會走到建圖。四島群島（S2）
  * 、穿越荒漠（S4）、世外部落（S5）、布匹產地（S6）、喀坦奇觀（S8）與新世界（S9）已有版圖與規則證據，故啟用。
- * 不在 bot 支援清單內（`bots/src/modules/seafarers` 的 `SUPPORTED_SCENARIOS`），
- * 因此一律拒絕 bot 座位。
+ * bot 座位只開放給 bots 支援清單（`bots/src/modules/seafarers` 的
+ * `SUPPORTED_SCENARIOS`）內的劇本。
  */
 const SF_SCENARIO_RULE_VERSION = 'sf-2025.3';
 

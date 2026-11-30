@@ -9,8 +9,10 @@
  *   還沒領過的島嶼加分（`islandBonus.points`）與金礦的萬用點數；金礦在城市與聚落計畫的估值走 `economy.ts` 的
  *   通用機制，不在這裡。
  * - `scoreExtras` 的第二種計畫「沿海聚落」`seafarers.coastSettlement`（海路通達，#171）：見下方「海路通達」一節。
- * - `planStep`：島嶼聚落的下一步，造船或登島後蓋聚落；沿海聚落的下一步，造路或抵達後蓋聚落。一律取自 hints，
- *   不合法時回 null，骨架會繼續處理銀行交易與其他計畫。
+ * - `scoreExtras` 的第三種計畫「修路拿島嶼加分」`seafarers.bonusRoadSettlement`（只在穿越荒漠）：見
+ *   `scenarios/islands.ts`。
+ * - `planStep`：島嶼聚落的下一步，造船或登島後蓋聚落；沿海聚落與修路拿加分的下一步，造路或抵達後蓋聚落。一律
+ *   取自 hints，不合法時回 null，骨架會繼續處理銀行交易與其他計畫。
  *
  * 決定性（P4）：不讀事件、不消耗亂數；候選依分數由高到低排序，同分取路口編號較小者，船路徑則由
  * `searchShips` 保證取 edge index 最小者。
@@ -30,6 +32,7 @@ import {
 import { islandsAt, searchShips, shipEdgesOf, shipsLeft } from '../../sea.ts';
 import type { BotCommand, BotEconomyHooks, BotModule, PlanInput, TurnContext } from '../types.ts';
 import { moduleHints, moduleView } from '../view.ts';
+import { BONUS_ROAD_SETTLEMENT, bonusRoadSettlementPlans } from './scenarios/islands.ts';
 
 /** 島嶼聚落的計畫種類（`<module id>.<名稱>`）。 */
 export const ISLAND_SETTLEMENT = 'seafarers.islandSettlement' as const;
@@ -42,7 +45,7 @@ export const MAX_PLAN_SHIPS = 4;
 export const EASY_MAX_PLAN_SHIPS = 3;
 
 /** 每個計畫保留的候選數（與 base 的聚落計畫相同）。 */
-const PLANS_KEPT = 3;
+export const PLANS_KEPT = 3;
 
 /** 每艘船讓計畫晚一些完成（輪數），與 base 每條道路的 0.35 相同。 */
 export const ETA_PER_SHIP = 0.35;
@@ -53,8 +56,8 @@ export const seafarersEconomy: BotEconomyHooks = {
     model.profile.scenario === 'cloth-for-catan' || model.profile.scenario === 'pirate-islands' ? { longestRoad: false } : {},
   costs: () => ({ ship: SHIP_COST }),
   piecesLeft: (model) => ({ ships: shipsLeft(model) }),
-  // 島嶼計畫在前、沿海計畫在後：同分時保留這個順序（模組計畫同分不依路口編號重排）。
-  scoreExtras: (input) => [...islandSettlementPlans(input), ...coastSettlementPlans(input)],
+  // 島嶼、沿海、修路拿加分依序排列：同分時保留這個順序（模組計畫同分不依路口編號重排）。
+  scoreExtras: (input) => [...islandSettlementPlans(input), ...coastSettlementPlans(input), ...bonusRoadSettlementPlans(input)],
 };
 
 /** 這個 view 還沒領過加分的小島之外，自己已領過的島嶼 id。 */
@@ -170,7 +173,7 @@ export const COAST_SETTLEMENT = 'seafarers.coastSettlement' as const;
 export const ACCESS_WEIGHT = 0.5;
 
 /** 每條道路讓計畫晚一些完成（輪數），與 base 的聚落計畫相同。 */
-const ETA_PER_ROAD = 0.35;
+export const ETA_PER_ROAD = 0.35;
 
 /** 拿掉海盜的盤面：海盜會被移走，所以它旁邊的海邊仍算出發點，也仍是出海的路線。 */
 function withoutPirate(model: BoardModel): BoardModel {
@@ -270,8 +273,8 @@ export function coastSettlementPlans({ model, level, base }: PlanInput): Plan[] 
   return candidates.slice(0, PLANS_KEPT);
 }
 
-/** 沿海聚落的下一步：與 base 的聚落計畫相同，先造路，抵達後蓋聚落。 */
-function coastSettlementStep(turn: TurnContext, plan: Plan): BotCommand | null {
+/** 沿海聚落與修路拿加分的下一步：與 base 的聚落計畫相同，先造路，抵達後蓋聚落。 */
+function roadSettlementStep(turn: TurnContext, plan: Plan): BotCommand | null {
   const { view, economy } = turn;
   const hints = view.hints;
   const edge = plan.roads[0];
@@ -284,11 +287,12 @@ function coastSettlementStep(turn: TurnContext, plan: Plan): BotCommand | null {
 }
 
 /**
- * 模組計畫的下一步。島嶼聚落：船路徑的第一艘，抵達後在目標路口蓋聚落；沿海聚落：見 `coastSettlementStep`。
+ * 模組計畫的下一步。島嶼聚落：船路徑的第一艘，抵達後在目標路口蓋聚落；沿海聚落與修路拿加分：見
+ * `roadSettlementStep`。
  * 模組對不屬於自己的計畫種類回 undefined。
  */
 export const seafarersPlanStep: NonNullable<BotModule['planStep']> = (turn, plan) => {
-  if (plan.kind === COAST_SETTLEMENT) return coastSettlementStep(turn, plan);
+  if (plan.kind === COAST_SETTLEMENT || plan.kind === BONUS_ROAD_SETTLEMENT) return roadSettlementStep(turn, plan);
   if (plan.kind !== ISLAND_SETTLEMENT) return undefined;
   const { view, economy } = turn;
   const ships = plan.ships ?? [];
