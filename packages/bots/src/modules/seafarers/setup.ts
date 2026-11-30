@@ -10,6 +10,7 @@
  * - setup road：standard 比較最佳道路方向與最佳船方向（朝小島的第一步），取分數高者，同分取路；
  *   easy 只放路：回 undefined 讓 base 選路，`legalRoads` 為空時 base 回 null，改走保底（放 `setupShips[0]`）。
  * - setup harbor（只有新世界有這個階段）：見 `scenarios/world.ts`。
+ * - setup robber（只有布匹產地的 variable 開局有這個階段）：見 `scenarios/cloth.ts`。
  * - 合法性一律取自 hints（`legalSettlements`、`legalRoads`、`setupShips`）；這裡的海域模型只用來估值。
  * - 決定性：不讀事件，不額外消耗亂數（挑選只經 `turn.pick`）。
  *
@@ -28,6 +29,7 @@ import { goldPipsAt, resourceWeights, settlementSpotValue } from '../../economy.
 import { islandsAt, searchShips } from '../../sea.ts';
 import type { BotCommand, BotModule, Scored, TurnContext } from '../types.ts';
 import { claimedIslands, unclaimedIslandsAt } from './plan.ts';
+import { clothRobberPlacement } from './scenarios/cloth.ts';
 import { worldHarborPlacement } from './scenarios/world.ts';
 import { moduleHints } from '../view.ts';
 
@@ -200,6 +202,7 @@ export function seafarersSetupScore(turn: TurnContext, vertex: number): number {
 export const seafarersSetup: NonNullable<BotModule['setup']> = (turn) => {
   const stage = turn.view.turn.setup?.stage;
   if (stage === 'harbor') return worldHarborPlacement(turn);
+  if (stage === 'robber') return clothRobberPlacement(turn);
   if (stage === 'building') {
     const legal = turn.view.hints?.legalSettlements ?? [];
     const vertex = turn.pick(legal.map((item) => ({ item, score: seafarersSetupScore(turn, item) })));

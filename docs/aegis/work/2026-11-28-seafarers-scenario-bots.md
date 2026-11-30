@@ -343,3 +343,55 @@ Q3（只報告）：`bench/survey.mjs 30 --profile sf-new-world-2025 --players <
 - 尾端重抽的 server 案例不靠抓時間點：包住 `GameCoordinator.submit`，在 Bot 第一次送 `world.harbor`（計時已走完）時先透過 HTTP 完成重抽，再放行原指令。這一刻在窗口九成以後，原指令得到 `E_STALE_REVISION`，之後斷言下一次送出不早於重抽時刻加一整段延遲。舊計時器在重抽後才醒來的路徑由同一個重新計時涵蓋，沒有另做靠時間點的案例。
 - server 案例的 `delayScale` 是 0.75（窗口 6 秒）；另外多做了重啟後窗口重新開始的案例。
 - `delayFor` 的 `firstHarbor` 是可省略的選項（預設 false），既有的節奏測試不必改。
+
+## SB5：開放布匹產地（S6）
+
+分支 `feat/sf-bots-cloth`，基準 `4333486`（含 SB0a–SB0c、SB1、SB2：#247–#251）。
+
+### 內容
+
+| 位置 | 內容 |
+|---|---|
+| `seafarers/scenarios/cloth.ts`（新） | 小島的 `siteBlocked`；部落計畫 `seafarers.tribe` 與它的下一步；`answerPending`（偷布匹）；variable 開局的選強盜；`onTribeRoute`（移船保護）。全部以 `scenario === 'cloth-for-catan'` 為條件 |
+| `seafarers/plan.ts` | 掛上 `siteBlocked`、部落計畫（排在其他模組計畫之後）與 `planStep` |
+| `seafarers/actions.ts` | 免費路線照部落計畫的下一艘船，離部落的遠近也列入其他船的分數；移船不拆通往部落的半途航線 |
+| `seafarers/bandit.ts` | 偷一次的價值依對手逐一取手牌與布匹的較高者：布匹 0.5 VP，湊成自己或拆掉對方一對時 1 VP（換成點數用 `1 / PIP_VALUE`）；布匹產地的 easy 也移海盜 |
+| `seafarers/setup.ts`、`index.ts` | `robber` 階段分派；掛上 `answerPending`；`SUPPORTED_SCENARIOS` 加 `cloth-for-catan` |
+| `base/setup.ts` | `setupSpotScore` 加可選的 `blockedHex`；起始資源加分在布匹產地只給第三個村落（`setup.third`），其他劇本照舊看 `round === 2` |
+| `packages/rules/src/index.ts` | 只補匯出 `CFC_SMALL_ISLANDS` |
+| bots 測試 | `sf-cloth-for-catan.test.ts`（新）：B-GAME、B-POLICY-SEA、Q2、固定盤面；`sf-scenario-game.ts` 加可選的 `kits`、`sampleProblems`；`sf-scenarios-fixed.test.ts` 兩個偷牌案例固定行動者的布匹數（讓劇本策略不插手）；`families.ts`、`support.test.ts`、`sf-duty.test.ts` 同步 |
+| server 測試 | `seafarers-scenario-bots.test.ts` 的 S6 改成可加入，variable 另外斷言起始座位的 bot 提交 `cloth.robber`；`bots.test.ts`、`seafarers-scenarios-registry.test.ts`、`seafarers-cloth-for-catan.test.ts` 同步 |
+| 文件 | `docs/SPEC.md` §4.9、§5.7（含矩陣 S6 列）、`docs/API.md`、`docs/FIDELITY.md`（S6） |
+
+定稿前的參數（都未經對局調校）：
+
+- 剩餘回合數 =（目標分 − 領先者公開分數）× `ROUNDS_PER_VP`（2），下限 `MIN_ROUNDS_LEFT`（2）。spec §5.5 沒有給估法。
+- 部落計畫的 `immediate`：只差 1 艘船、而且自己的布匹是單數（這 1 枚立即湊成 1 分）。
+- 偷布匹的人選：先拆別人的一對，再看公開分數、布匹數；easy 由 `turn.pick` 的 topK 3 挑。「領先者」是公開分數最高的對手（同分都算）。
+
+### 實測（校準前）
+
+- `sf-golden`、`golden-base` 0 差異，fixture 未重錄。
+- 已開放與其他 Seafarers 劇本行為不變：以不提交的暫存腳本在 `4333486` 與本分支各跑四島群島、穿越荒漠、新世界、New Shores、未知海域 × 3、4 人 × 各 setup mode × 種子 1–4（最多 700 步），64 局的決策雜湊逐局相同。
+- CI 種子數（種子 1，3、4 人 × fixed／variable）的 Q1 通過：
+
+| 人數／setup | 步數 | 最長無創新高 | `cloth.trade`（`gained > 0`） | 建立關係的造船／移船 std／easy |
+|---|---|---|---|---|
+| 3p fixed | 334 | 12 | 6 | 4／2 |
+| 3p variable | 358 | 21 | 5 | 1／4 |
+| 4p fixed | 326 | 7 | 9 | 6／3 |
+| 4p variable | 264 | 8 | 6 | 5／1 |
+
+- 移船保護的量測（暫存腳本，3、4 人 × fixed／variable × 種子 1–5 共 20 局）：沒有保護時 18 次移船有 12 次讓該座位最好的部落航線變長（原本的移船只保護島嶼計畫的路徑）；加上 `onTribeRoute` 後移船 4 次、變長 0 次，`cloth.trade` 135 → 140，20 局都有 `cloth.trade`、全部終局（1 局 `clothExhausted`）。
+- 新測試以 mutation 確認會失敗（逐一破壞後 `sf-cloth-for-catan.test.ts` 失敗，再還原）：拿掉 `siteBlocked`、部落計畫、`planStep`、免費路線的兩處、移船保護；部落計畫的劇本條件、已連上／沒布匹的過濾、分母人數、產量上限、建立時的 1 枚、easy 船數、`immediate`、通路網路；`answerPending` 的掛載、湊對、拆對、領先者條件、沒有手牌、交還 base、人選排序、劇本條件；選強盜的分派、忽略 `blockedHex`、分數反向、同分順序；第三個村落的判斷（改看 `round`、其他劇本也看 `third`）；布匹的 raid 計分（拿掉、固定 0.5、少湊對、少拆對、要求手牌、劇本條件）；easy 移海盜的限制（恢復、全部解除）。
+
+`PROFILE_LIMITS`（仍是暫訂值）、Q2 的發版量測與 Q3 由校準步驟補上。
+
+### 偏離與待辦
+
+- 部落計畫的船路徑只從「沿自己的船接得到自己建築」的網路出發：被對手建築切斷的船接下去不會建立關係（規則端的通路不穿過別人的建築）。
+- 移船保護（`onTribeRoute`）不在計畫的 SB5 清單內，理由見上面的量測。移船仍只朝島嶼計畫移，不會主動朝部落移。
+- 免費路線與其他船的接近分數也把部落計畫算進去（比照 SB1 把新計畫加進免費道路清單）。
+- 為了不在 bot 端重抄小島編號，多了一個 rules 匯出（`CFC_SMALL_ISLANDS`），規則行為不變。
+- 海盜評分的「自己的航線」仍只看島嶼聚落計畫，沒有算部落航線：同一支暫存腳本裡，44 次移海盜（移動者當時有部落計畫）有 3 次讓自己最好的部落航線變長或消失。打騎士移開擋路海盜（`preroll`）也仍只有 standard、只看島嶼航線。
+- 劇本 spec §7.4 的敘述在 SB1 已改成只指尚未開放的劇本，本切片不需要再改。

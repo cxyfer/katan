@@ -4,6 +4,8 @@
  *
  * 海盜候選（hex 或外框 null）的分數＝可偷的對手＋封鎖對手 open-end 船的前線－封鎖我自己的航線：
  * - 可偷的對手：該 hex 的邊上有對手的船、而且對手有牌；與 base 強盜的偷牌加成相同，只看公開的手牌張數。
+ *   布匹產地也能改偷布匹（劇本 bot spec §5.5）：1 枚值 0.5 VP，能湊成自己的一對或拆掉對方的一對時值 1 VP，
+ *   沒有手牌、只有布匹的對手也算；各人兩種偷法取價值最高者。布匹產地的 easy 也移海盜（SB-D3）。
  * - 封鎖前線：對手每艘 open-end 船的下一步（`shipEdgesOf`）中，鄰接該 hex 的邊，乘上領先係數。
  * - 封鎖我的航線：「我的航線」就是 SF-2a 的島嶼聚落計畫（`islandSettlementPlans`，與 bot 實際在走的計畫
  *   同一份目標排序與船路徑上限）。比較「沒有海盜」與「海盜在這個 hex」兩種盤面下最好的計畫 score
@@ -32,8 +34,9 @@ import type { BoardModel } from '../../board.ts';
 import { PIP_VALUE, type Hand } from '../../economy.ts';
 import { shipEdgesOf } from '../../sea.ts';
 import type { BanditTarget, BotModule, Scored, TurnContext } from '../types.ts';
-import { moduleHints } from '../view.ts';
+import { moduleHints, moduleView } from '../view.ts';
 import { islandSettlementPlans } from './plan.ts';
+import { CLOTH_PER_VP, isClothScenario } from './scenarios/cloth.ts';
 
 /** 每條被封鎖的對手前線邊的價值，以及單一對手最多計幾條。 */
 const FRONT_VALUE = 1.5;
@@ -139,16 +142,27 @@ function frontier(model: BoardModel, playerId: string): ReadonlySet<number> {
   return out;
 }
 
-/** 海盜移到 `hex` 時能偷的對手中，最多的手牌張數（沒有則 0）。 */
-function stealableHand(turn: TurnContext, hex: number): number {
+/** 偷 1 枚布匹的價值（加權點數）；`victim` 沒有布匹時為 0。 */
+function clothRaid(held: number, victim: number): number {
+  if (victim <= 0) return 0;
+  const pair = held % CLOTH_PER_VP === 1 || victim % CLOTH_PER_VP === 0;
+  return (pair ? 1 : 0.5) / PIP_VALUE;
+}
+
+/** 海盜移到 `hex` 時偷一次最多值多少（加權點數；沒有可偷的對手時 0）。 */
+function raidValue(turn: TurnContext, hex: number): number {
   const { model, view, ctx } = turn;
-  let most = 0;
+  // 布匹全部公開；其他劇本沒有這個欄位，只算手牌。
+  const cloth = isClothScenario(model) ? moduleView(view, 'seafarers')?.cloth?.cloth : undefined;
+  let best = 0;
   view.board.roads.forEach((road, edge) => {
     if (!road || !road.ship || road.player === ctx.selfId || !model.topo.edges[edge]!.hexes.includes(hex)) return;
     const owner = view.players.find((player) => player.id === road.player);
-    if (owner && owner.handSize > most) most = owner.handSize;
+    if (!owner) return;
+    if (owner.handSize > 0) best = Math.max(best, 1.5 + 0.25 * Math.min(owner.handSize, 8));
+    if (cloth) best = Math.max(best, clothRaid(cloth[ctx.selfId] ?? 0, cloth[owner.id] ?? 0));
   });
-  return most;
+  return best;
 }
 
 /** 所有海盜選擇（hints 的 `pirateTargets`）與各自的分數；沒有 hints 時為空。匯出只為了測試。 */
@@ -192,9 +206,7 @@ export function pirateOptions(turn: TurnContext): PirateOption[] {
       }
       continue;
     }
-    const stealable = stealableHand(turn, target);
-    const raid = stealable > 0 ? 1.5 + 0.25 * Math.min(stealable, 8) : 0;
-    const gain = raid + frontValue(target) - released;
+    const gain = raidValue(turn, target) + frontValue(target) - released;
     options.push({
       target,
       score: gain - placing.loss(target) + placing.unblock + robberHere,
@@ -205,9 +217,9 @@ export function pirateOptions(turn: TurnContext): PirateOption[] {
   return options;
 }
 
-/** easy 只移強盜：回 []，交給 base。 */
+/** easy 只移強盜：回 []，交給 base。布匹產地例外，easy 也移海盜（SB-D3）。 */
 export const seafarersBanditCandidates: NonNullable<BotModule['banditCandidates']> = (turn) => {
-  if (turn.level === 'easy') return [];
+  if (turn.level === 'easy' && !isClothScenario(turn.model)) return [];
   return pirateOptions(turn).map<Scored<BanditTarget>>(({ target, score }) => ({ item: target, score }));
 };
 

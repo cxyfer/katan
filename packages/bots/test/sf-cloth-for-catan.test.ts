@@ -1,0 +1,767 @@
+/**
+ * 布匹產地的 bot（劇本 bot spec §5.5、§7，切片 SB5）：B-GAME、B-POLICY-SEA、Q2 與固定盤面。
+ *
+ * - B-GAME：見 `sf-scenario-game.ts`；結束原因是達到目標分或布匹耗盡。B-POLICY-SEA 另外依指令類型核對劇本船路
+ *   計畫的下一步（`planProblems`）。
+ * - Q2（profile 合計，只在 `BOTS_SEEDS=10`、即 5 個劇本種子時斷言；其他時候只印計數）：≥ 90% 的局有
+ *   `cloth.trade`、平均每局 ≥ 2.0 次（只計 `gained > 0`）；easy 與 standard 座位各自至少有一次造船或移船建立了
+ *   貿易關係。
+ * - I9：選強盜、偷布匹、移海盜、部落計畫、小島封鎖、第三個村落的起始資源。
+ */
+
+import { describe, expect, it } from 'vitest';
+import {
+  actionHints,
+  applyCommand,
+  CFC_SMALL_ISLANDS,
+  projectGame,
+  requireProfile,
+  RESOURCES,
+  seededRng,
+  type GameState,
+  type SetupMode,
+} from '@katan/rules';
+import { act, forceTurn, setHand } from '../../rules/test/helpers.ts';
+import { emptySeafarersGame, settle, ship } from '../../rules/test/seafarers-helpers.ts';
+import { setupSpotScore } from '../src/base/setup.ts';
+import { PIP_VALUE, etaRounds, type Plan } from '../src/economy.ts';
+import { fallbackPolicy } from '../src/fallback.ts';
+import { turnContext } from '../src/heuristic.ts';
+import { botModulesOf } from '../src/modules/registry.ts';
+import type { TurnContext } from '../src/modules/types.ts';
+import { seafarersActions, seafarersFreeRouteCandidates } from '../src/modules/seafarers/actions.ts';
+import { pirateOptions, seafarersBanditCandidates } from '../src/modules/seafarers/bandit.ts';
+import { islandSettlementPlans, seafarersPlanStep } from '../src/modules/seafarers/plan.ts';
+import {
+  CLOTH_TRIBE,
+  clothAnswerPending,
+  clothSiteBlocked,
+  clothTribePlans,
+  expectedCloth,
+  roundsLeft,
+} from '../src/modules/seafarers/scenarios/cloth.ts';
+import { moduleHints } from '../src/modules/view.ts';
+import { createBotPolicy } from '../src/policy.ts';
+import { islandsAt, searchShips } from '../src/sea.ts';
+import type { BotCommand, BotLevel } from '../src/types.ts';
+import { cloneState, GAME_TIMEOUT, newBotGame, SCENARIO_RELEASE_SEED_COUNT, seedsFor, viewFor } from './harness.ts';
+import type { ModuleTestKit } from './modules/types.ts';
+import { createPolicyInstrument } from './policy-instrument.ts';
+import { scenarioBGame, scenarioGameCount, type ScenarioGame } from './sf-scenario-game.ts';
+import { actionStates, actorOf, contextOf, decideAndApply, slotOf, stageClothSteal } from './sf-scenario-states.ts';
+
+const PROFILE = 'sf-cloth-for-catan-2025';
+const LEVELS: readonly BotLevel[] = ['standard', 'easy'];
+
+/** Q2 的初值（spec §7.2）。 */
+const TRADE_GAME_RATIO = 0.9;
+const TRADES_PER_GAME = 2;
+
+declare const console: { table(data: unknown): void; log(...args: unknown[]): void };
+
+// ---------------------------------------------------------------------------
+// B-GAME、B-POLICY-SEA、Q2
+// ---------------------------------------------------------------------------
+
+/** 拿到布匹的貿易關係，以及各難度策略座位建立關係的造船／移船次數。 */
+const clothKit: ModuleTestKit = {
+  id: 'cloth',
+  mechanics: () => {
+    const counts = { trades: 0, standardBuilds: 0, easyBuilds: 0 };
+    return {
+      observe({ actor, level, command, source, events }) {
+        const gained = events.filter((event) => event.type === 'cloth.trade' && Number(event.params.gained) > 0);
+        counts.trades += gained.length;
+        const built = command.type === 'build.ship' || command.type === 'ship.move';
+        if (!built || source !== 'policy' || !gained.some((event) => event.params.playerId === actor)) return;
+        if (level === 'standard') counts.standardBuilds += 1;
+        if (level === 'easy') counts.easyBuilds += 1;
+      },
+      snapshot: () => counts,
+    };
+  },
+};
+
+/** 實際核對過的部落計畫下一步，避免取樣空轉。 */
+let checkedTribeSteps = 0;
+
+/**
+ * B-POLICY-SEA（劇本 bot spec §7.1）：每個座位強制成行動者，劇本船路計畫的下一步依指令類型核對——造路在
+ * `legalRoads`、造船在 `legalShips`，移船候選的 `to` 在該船的 `movableShips` 目標內。
+ */
+function planProblems(state: GameState): string[] {
+  const problems: string[] = [];
+  for (const [seat, player] of state.players.entries()) {
+    const forced = cloneState(state);
+    forced.result = null;
+    forceTurn(forced, seat, 'action');
+    forced.windowId += 1;
+    const view = projectGame(forced, player.id, { hints: actionHints(forced, player.id) });
+    const hints = moduleHints(view.hints, 'seafarers')!;
+    for (const level of LEVELS) {
+      const turn = turnContext(view, { ...contextOf(player.id), level }, level);
+      for (const plan of turn.economy.plans) {
+        if (!plan.kind.startsWith('seafarers.')) continue;
+        const where = `${player.id} ${level} ${plan.kind} v${plan.vertex}`;
+        const road = plan.roads[0];
+        const next = plan.ships?.[0];
+        if (road !== undefined && !view.hints!.legalRoads.includes(road)) problems.push(`${where}: road ${road}`);
+        if (next !== undefined && !hints.legalShips.includes(next)) problems.push(`${where}: ship ${next}`);
+        if (plan.kind === CLOTH_TRIBE) checkedTribeSteps += 1;
+      }
+      for (const { item } of seafarersActions(turn)) {
+        if (item.type !== 'ship.move') continue;
+        const { from, to } = item as unknown as { from: number; to: number };
+        if (!hints.movableShips.find((movable) => movable.edge === from)?.targets.includes(to)) {
+          problems.push(`${player.id} ${level}: move ${from} -> ${to}`);
+        }
+      }
+    }
+  }
+  return problems;
+}
+
+describe('Cloth for Catan B-GAME', () => {
+  const games = scenarioBGame(PROFILE, [undefined, 'clothExhausted'], {
+    countStrategy: true,
+    kits: [clothKit],
+    sampleProblems: planProblems,
+  });
+  const release = seedsFor(requireProfile(PROFILE)).length === SCENARIO_RELEASE_SEED_COUNT;
+  const of = (game: ScenarioGame, key: string): number => game.run.mechanics[`cloth.${key}`] ?? 0;
+  const counts = () => {
+    const sum = (key: string) => games.reduce((total, game) => total + of(game, key), 0);
+    return {
+      games: games.length,
+      tradeGames: games.filter((game) => of(game, 'trades') > 0).length,
+      trades: sum('trades'),
+      standardBuilds: sum('standardBuilds'),
+      easyBuilds: sum('easyBuilds'),
+    };
+  };
+
+  it('prints the Q2 counts', () => {
+    expect(games).toHaveLength(scenarioGameCount(PROFILE));
+    expect(checkedTribeSteps).toBeGreaterThan(0);
+    console.table(
+      games.map((game) => ({
+        game: `${PROFILE} ${game.players}p ${game.setupMode} s${game.seed}`,
+        steps: game.run.steps,
+        stagnant: game.run.longestStagnation,
+        cause: game.run.state.result?.cause ?? 'target',
+        trades: of(game, 'trades'),
+        stdBuilds: of(game, 'standardBuilds'),
+        easyBuilds: of(game, 'easyBuilds'),
+        clothSteals: game.strategy?.['cloth.steal']?.strategy ?? 0,
+      })),
+    );
+    console.log(`Q2 ${PROFILE}: ${JSON.stringify(counts())}`);
+  });
+
+  it('answers every variable setup robber choice from the strategy', () => {
+    for (const game of games.filter((candidate) => candidate.setupMode === 'variable')) {
+      expect(game.strategy?.['cloth.robber'], `${game.players}p s${game.seed}`).toEqual({ total: 1, strategy: 1 });
+    }
+  });
+
+  it.skipIf(!release)('meets the Q2 thresholds across the profile', () => {
+    const total = counts();
+    expect(total.games).toBe(scenarioGameCount(PROFILE));
+    expect(total.tradeGames / total.games, `trade games ${total.tradeGames}/${total.games}`).toBeGreaterThanOrEqual(
+      TRADE_GAME_RATIO,
+    );
+    expect(total.trades / total.games, `trades ${total.trades}/${total.games}`).toBeGreaterThanOrEqual(TRADES_PER_GAME);
+    expect(total.standardBuilds, 'standard trade builds').toBeGreaterThan(0);
+    expect(total.easyBuilds, 'easy trade builds').toBeGreaterThan(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 固定盤面的共用工具
+// ---------------------------------------------------------------------------
+
+const SELF = 'p1';
+
+const turnFor = (state: GameState, playerId: string = SELF, level: BotLevel = 'standard'): TurnContext =>
+  turnContext(viewFor(state, playerId), { ...contextOf(playerId), level }, level);
+
+const tribesOf = (state: GameState) =>
+  (state.moduleState!.seafarers as { cloth: { tribes: { vertex: number; number: number; cloth: number }[] } }).cloth.tribes;
+
+const clothSlot = (state: GameState) => slotOf(state).cloth!;
+
+/** 把玩家的布匹設成 `amount`，差額由供應堆進出。 */
+function setCloth(state: GameState, playerId: string, amount: number): void {
+  const slot = clothSlot(state);
+  slot.supply -= amount - (slot.cloth[playerId] ?? 0);
+  slot.cloth[playerId] = amount;
+}
+
+const touchesSmallIsland = (turn: TurnContext, vertex: number): boolean =>
+  islandsAt(turn.model, vertex).some((island) => CFC_SMALL_ISLANDS.includes(island));
+
+const emptyBoard = (): GameState => emptySeafarersGame(3, 0, 'action', PROFILE);
+
+/** 大島上、不碰小島的路口（可以蓋聚落）。 */
+function bigIslandVertices(state: GameState): number[] {
+  const turn = turnFor(state);
+  return turn.model.topo.vertices
+    .map((_, vertex) => vertex)
+    .filter((vertex) => islandsAt(turn.model, vertex).length > 0 && !touchesSmallIsland(turn, vertex));
+}
+
+/** p1 只有一座大島聚落，離某個部落剛好 `ships` 艘船；回傳盤面與該部落。 */
+function tribeBoard(ships: number): { state: GameState; tribe: number; vertex: number; start: number } {
+  const empty = emptyBoard();
+  for (const start of bigIslandVertices(empty)) {
+    const state = cloneState(empty);
+    settle(state, SELF, start);
+    const { distance } = searchShips(turnFor(state).model, SELF, 6);
+    const tribe = tribesOf(state).findIndex((entry) => distance[entry.vertex] === ships);
+    if (tribe >= 0) return { state, tribe, vertex: tribesOf(state)[tribe]!.vertex, start };
+  }
+  throw new Error(`no big island vertex is ${ships} ships away from a tribe`);
+}
+
+const tribePlans = (turn: TurnContext): Plan[] => turn.economy.plans.filter((plan) => plan.kind === CLOTH_TRIBE);
+
+// ---------------------------------------------------------------------------
+// 部落計畫
+// ---------------------------------------------------------------------------
+
+describe('Cloth for Catan: the tribe plan', { timeout: GAME_TIMEOUT }, () => {
+  it('values the expected cloth of a tribe and costs only ships', () => {
+    const { state, tribe, vertex } = tribeBoard(2);
+    setHand(state, SELF, {});
+    const turn = turnFor(state);
+    const plan = tribePlans(turn).find((candidate) => candidate.vertex === vertex)!;
+    expect(plan).toBeDefined();
+    expect(plan.ships).toHaveLength(2);
+    expect(plan).toMatchObject({ roads: [], cost: { lumber: 2, wool: 2 }, nextCost: { lumber: 1, wool: 1 }, immediate: false });
+    // 開局：領先者 1 分、目標 14，估 26 輪、3 人共 78 次擲骰；部落只有自己要連。
+    const pips = 6 - Math.abs(7 - tribesOf(state)[tribe]!.number);
+    const leader = Math.max(...turn.view.players.map((player) => player.publicScore));
+    const rolls = (14 - leader) * 2 * 3;
+    expect(plan.value).toBeCloseTo((1 + Math.min(5, (pips / 36) * rolls)) / 2, 10);
+    const { hand, yield: mine, rates, kinds } = turn.economy;
+    expect(plan.eta).toBeCloseTo(etaRounds(hand, plan.cost, mine, rates, 3, kinds) + 2 * 0.35, 10);
+    expect(plan.score).toBeCloseTo(plan.value / (1 + plan.eta), 10);
+  });
+
+  it('shares the remaining cloth with linked players and caps production by the rolls left', () => {
+    const { state, tribe, vertex } = tribeBoard(2);
+    const pips = 6 - Math.abs(7 - tribesOf(state)[tribe]!.number);
+    const valueOf = () => tribePlans(turnFor(state)).find((candidate) => candidate.vertex === vertex)?.value;
+    clothSlot(state).links = { p2: [tribe], p3: [tribe] };
+    tribesOf(state)[tribe]!.cloth = 3;
+    const leader = Math.max(...turnFor(state).view.players.map((player) => player.publicScore));
+    expect(valueOf()).toBeCloseTo((1 + Math.min(1, (pips / 36) * (14 - leader) * 6)) / 2, 10);
+    // 領先者快到目標分：只剩 MIN 2 輪（6 次擲骰），產量比剩餘布匹少。
+    clothSlot(state).links = {};
+    tribesOf(state)[tribe]!.cloth = 5;
+    state.players[1]!.bonusPoints += 13;
+    expect(roundsLeft(turnFor(state).view)).toBe(2);
+    expect(valueOf()).toBeCloseTo((1 + (pips / 36) * 6) / 2, 10);
+    expect(expectedCloth(5, 1, 5, 36)).toBe(6);
+    expect(expectedCloth(4, 2, 5, 36)).toBe(3);
+    expect(expectedCloth(5, 1, 2, 18)).toBe(2);
+    expect(expectedCloth(0, 1, 5, 36)).toBe(0);
+  });
+
+  it('skips tribes that are already linked or out of cloth', () => {
+    const { state, tribe, vertex } = tribeBoard(2);
+    const vertices = () => tribePlans(turnFor(state)).map((plan) => plan.vertex);
+    expect(vertices()).toContain(vertex);
+    clothSlot(state).links = { [SELF]: [tribe] };
+    expect(vertices()).not.toContain(vertex);
+    clothSlot(state).links = {};
+    tribesOf(state)[tribe]!.cloth = 0;
+    expect(vertices()).not.toContain(vertex);
+  });
+
+  it('lets easy plan at most three ships and standard four', () => {
+    const { state, vertex } = tribeBoard(4);
+    const plansOf = (level: BotLevel) => {
+      const { model, economy } = turnFor(state, SELF, level);
+      return clothTribePlans({ model, level, base: economy });
+    };
+    expect(plansOf('standard').every((plan) => plan.ships!.length <= 4)).toBe(true);
+    expect(plansOf('easy').every((plan) => plan.ships!.length <= 3)).toBe(true);
+    expect(plansOf('easy').map((plan) => plan.vertex)).not.toContain(vertex);
+    // 前三名以外的部落不保留，所以只留這個部落有布匹再比一次。
+    for (const entry of tribesOf(state)) if (entry.vertex !== vertex) entry.cloth = 0;
+    expect(plansOf('standard').map((plan) => plan.vertex)).toEqual([vertex]);
+    expect(plansOf('easy')).toEqual([]);
+  });
+
+  it('needs as many ships in stock as the route', () => {
+    const { state } = tribeBoard(2);
+    const { model, economy } = turnFor(state);
+    const withShips = (ships: number) =>
+      clothTribePlans({ model, level: 'standard', base: { ...economy, left: { ...economy.left, ships } } });
+    expect(withShips(2).length).toBeGreaterThan(0);
+    expect(withShips(0)).toEqual([]);
+    expect(withShips(1).every((plan) => plan.ships!.length === 1)).toBe(true);
+  });
+
+  for (const level of LEVELS) {
+    it(`builds the route ship by ship and establishes the trade (${level})`, () => {
+      const board = tribeBoard(2);
+      let state = board.state;
+      for (const entry of tribesOf(state)) if (entry.vertex !== board.vertex) entry.cloth = 0;
+      setHand(state, SELF, { lumber: 2, wool: 2 });
+      setCloth(state, SELF, 1);
+      const rng = seededRng(1);
+      const traded: unknown[] = [];
+      for (const remaining of [2, 1]) {
+        const turn = turnFor(state, SELF, level);
+        const plan = tribePlans(turn)[0]!;
+        expect(plan.ships).toHaveLength(remaining);
+        // 最後一艘造好就湊成一對：這一步算立即得分。
+        expect(plan.immediate).toBe(remaining === 1);
+        const command = seafarersPlanStep(turn, plan)!;
+        expect(command).toEqual({ type: 'build.ship', edge: plan.ships![0] });
+        const outcome = applyCommand(state, SELF, command, rng);
+        expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
+        if (!outcome.ok) return;
+        state = outcome.state;
+        traded.push(...outcome.events.filter((event) => event.type === 'cloth.trade').map((event) => event.params));
+      }
+      expect(traded).toEqual([expect.objectContaining({ playerId: SELF, tribe: board.tribe, gained: 1 })]);
+      expect(tribePlans(turnFor(state, SELF, level))).toEqual([]);
+    });
+  }
+
+  it('is what the standard bot builds when it is the main plan', () => {
+    const { state, vertex } = tribeBoard(1);
+    for (const entry of tribesOf(state)) if (entry.vertex !== vertex) entry.cloth = 0;
+    setHand(state, SELF, { lumber: 1, wool: 1 });
+    const plan = turnFor(state).economy.plans[0]!;
+    expect(plan.kind).toBe(CLOTH_TRIBE);
+    expect(createBotPolicy('standard').decide(viewFor(state, SELF), contextOf(SELF))).toEqual({
+      type: 'build.ship',
+      edge: plan.ships![0],
+    });
+  });
+
+  it('does not start from ships that an opponent cut off from the own buildings', () => {
+    const board = tribeBoard(3);
+    const { state, vertex, start } = board;
+    for (const entry of tribesOf(state)) if (entry.vertex !== vertex) entry.cloth = 0;
+    const [first, second] = tribePlans(turnFor(state))[0]!.ships!;
+    ship(state, SELF, first!);
+    ship(state, SELF, second!);
+    expect(tribePlans(turnFor(state))[0]!.ships).toHaveLength(1);
+    const { topo } = turnFor(state).model;
+    const joint = topo.edges[first!]!.vertices.find((candidate) => candidate !== start)!;
+    expect(topo.edges[second!]!.vertices).toContain(joint);
+    settle(state, 'p2', joint);
+    // 切斷之後，第二艘船接不回自己的建築：從它的末端再造一艘不會建立關係。
+    for (const plan of tribePlans(turnFor(state))) expect(plan.ships!.length).toBeGreaterThan(1);
+  });
+
+  it('follows the plan with the free ships of Road Building', () => {
+    const { state } = tribeBoard(2);
+    state.pending = { kind: 'freeRoads', actor: SELF, remaining: 2, granted: 2 };
+    for (const level of LEVELS) {
+      const turn = turnFor(state, SELF, level);
+      const plan = tribePlans(turn)[0]!;
+      const only = Object.create(turn, { economy: { value: { ...turn.economy, plans: [plan] } } }) as TurnContext;
+      const candidates = seafarersFreeRouteCandidates(only);
+      const step = candidates.find(({ item }) => item.type === 'build.ship' && (item as unknown as { edge: number }).edge === plan.ships![0])!;
+      expect(step.score).toBeCloseTo(100 + plan.score, 10);
+      // 不在路徑上的船依離部落的遠近給分，離得夠近的分數大於 0。
+      expect(candidates.some(({ item, score }) => item.type === 'build.ship' && score > 0 && score < 100)).toBe(true);
+      act(cloneState(state), SELF, step.item as Parameters<typeof act>[2]);
+    }
+  });
+
+  it('does not move a ship off a half-built tribe route for an island plan', () => {
+    const empty = emptyBoard();
+    let checked = 0;
+    for (const start of bigIslandVertices(empty)) {
+      const base = cloneState(empty);
+      settle(base, SELF, start);
+      for (const route of tribePlans(turnFor(base)).filter((plan) => plan.ships!.length >= 2)) {
+        const state = cloneState(base);
+        const built = route.ships!.slice(0, -1);
+        for (const edge of built) ship(state, SELF, edge);
+        const turn = turnFor(state);
+        if (!tribePlans(turn).some((plan) => plan.vertex === route.vertex)) continue;
+        const movedOffRoute = (acting: TurnContext): number[] =>
+          seafarersActions(acting).flatMap(({ item }) => {
+            const from = (item as unknown as { from: number }).from;
+            return item.type === 'ship.move' && built.includes(from) ? [from] : [];
+          });
+        // 控制組：看不到部落計畫時，島嶼計畫會把這條航線上的船移走。
+        const plans = turn.economy.plans.filter((plan) => plan.kind !== CLOTH_TRIBE);
+        const blind = Object.create(turn, { economy: { value: { ...turn.economy, plans } } }) as TurnContext;
+        const control = movedOffRoute(blind);
+        if (control.length === 0) continue;
+        checked += 1;
+        expect(movedOffRoute(turn).filter((edge) => control.includes(edge))).toEqual([]);
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  it('belongs to Cloth for Catan only', () => {
+    const { state } = tribeBoard(2);
+    const { model, economy } = turnFor(state);
+    const input = { model, level: 'standard' as const, base: economy };
+    expect(clothTribePlans(input).length).toBeGreaterThan(0);
+    const other = { ...model, profile: { ...model.profile, scenario: 'new-shores' as const } };
+    expect(clothTribePlans({ ...input, model: other })).toEqual([]);
+    const small = model.topo.vertices.findIndex((_, vertex) => clothSiteBlocked(model, vertex));
+    expect(small).toBeGreaterThanOrEqual(0);
+    expect(clothSiteBlocked(other, small)).toBe(false);
+  });
+});
+
+describe('Cloth for Catan: the small islands', { timeout: GAME_TIMEOUT }, () => {
+  it('never plans a settlement on a small island', () => {
+    const empty = emptyBoard();
+    let checked = 0;
+    for (const start of bigIslandVertices(empty)) {
+      const state = cloneState(empty);
+      settle(state, SELF, start);
+      const turn = turnFor(state);
+      const input = { model: turn.model, level: 'standard' as const, base: turn.economy };
+      // 控制組：拿掉封鎖時，島嶼聚落計畫會瞄準小島。
+      const unblocked = islandSettlementPlans({ ...input, model: { ...turn.model, siteBlocked: undefined } });
+      if (!unblocked.some((plan) => touchesSmallIsland(turn, plan.vertex!))) continue;
+      checked += 1;
+      expect(islandSettlementPlans(input).filter((plan) => touchesSmallIsland(turn, plan.vertex!))).toEqual([]);
+      const settlements = turn.economy.plans.filter((plan) => plan.kind !== CLOTH_TRIBE && plan.vertex !== null);
+      expect(settlements.filter((plan) => touchesSmallIsland(turn, plan.vertex!))).toEqual([]);
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 海盜
+// ---------------------------------------------------------------------------
+
+describe('Cloth for Catan: the pirate', { timeout: GAME_TIMEOUT }, () => {
+  /**
+   * p1：一座大島聚落與通到部落的船（可以移動海盜）；p2 在三個離 p1 很遠的海格各有一艘船。盤面上沒有其他建築，
+   * 強盜沒有可打的對象。p1 的分數遠高於 p2，布匹變動不會改變領先係數。
+   */
+  function pirateBoard(): { state: GameState; hexes: number[] } {
+    const { state, vertex } = tribeBoard(2);
+    for (const entry of tribesOf(state)) if (entry.vertex !== vertex) entry.cloth = 0;
+    for (const edge of tribePlans(turnFor(state))[0]!.ships!) ship(state, SELF, edge);
+    state.players[0]!.bonusPoints += 5;
+    const { model } = turnFor(state);
+    const own = new Set(
+      state.board.roads.flatMap((piece, edge) => (piece?.player === SELF ? [...model.topo.edges[edge]!.hexes] : [])),
+    );
+    const targets = moduleHints(turnFor(state).view.hints, 'seafarers')!.pirateTargets;
+    const hexes: number[] = [];
+    const used = new Set<number>();
+    for (const hex of targets) {
+      if (hex === null || own.has(hex)) continue;
+      const edge = model.topo.edges.findIndex(
+        (info, at) => !state.board.roads[at] && info.hexes.includes(hex) && info.hexes.every((other) => !own.has(other) && !used.has(other)),
+      );
+      if (edge < 0) continue;
+      ship(state, 'p2', edge);
+      for (const other of model.topo.edges[edge]!.hexes) used.add(other);
+      hexes.push(hex);
+      if (hexes.length === 3) break;
+    }
+    expect(hexes).toHaveLength(3);
+    return { state, hexes };
+  }
+
+  const scoreAt = (turn: TurnContext, hex: number): number => pirateOptions(turn).find((option) => option.target === hex)!.score;
+
+  it('counts cloth in the raid score: half a point per cloth, a full point when it makes or breaks a pair', () => {
+    const { state, hexes } = pirateBoard();
+    const hex = hexes[0]!;
+    const score = (own: number, victim: number, cards = 0): number => {
+      const board = cloneState(state);
+      setCloth(board, SELF, own);
+      setCloth(board, 'p2', victim);
+      setHand(board, 'p2', { ore: cards });
+      return scoreAt(turnFor(board), hex);
+    };
+    const vp = 1 / PIP_VALUE;
+    const none = score(0, 0);
+    // 有布匹、0 張手牌的對手也算可偷。
+    expect(score(0, 1) - none).toBeCloseTo(0.5 * vp, 8);
+    expect(score(0, 2) - none).toBeCloseTo(vp, 8);
+    expect(score(1, 1) - score(1, 0)).toBeCloseTo(vp, 8);
+    // 手牌與布匹取價值高者。
+    expect(score(0, 0, 8) - none).toBeCloseTo(3.5, 8);
+    expect(score(0, 1, 8) - none).toBeCloseTo(0.5 * vp, 8);
+  });
+
+  it('ignores cloth in the other scenarios', () => {
+    const { state, hexes } = pirateBoard();
+    const score = (victim: number): number => {
+      const board = cloneState(state);
+      setCloth(board, 'p2', victim);
+      const turn = turnFor(board);
+      const model = { ...turn.model, profile: { ...turn.model.profile, scenario: 'new-shores' as const } };
+      return scoreAt(Object.create(turn, { model: { value: model } }) as TurnContext, hexes[0]!);
+    };
+    expect(score(2)).toBeCloseTo(score(0), 8);
+  });
+
+  for (const level of LEVELS) {
+    it(`moves the pirate to a ship with cloth and is accepted (${level})`, () => {
+      const { state, hexes } = pirateBoard();
+      setCloth(state, 'p2', 2);
+      state.pending = { kind: 'moveRobber', actor: SELF, cause: 'seven', pirate: false };
+      const command = decideAndApply(state, createBotPolicy(level), SELF, `pirate ${level}`) as { type: string; hex: number };
+      expect(command.type).toBe('pending.moveRobber');
+      expect(hexes).toContain(command.hex);
+    });
+  }
+
+  it('lets easy offer pirate targets only in Cloth for Catan', () => {
+    const { state } = pirateBoard();
+    const turn = turnFor(state, SELF, 'easy');
+    expect(seafarersBanditCandidates(turn, 'seven').length).toBeGreaterThan(0);
+    const model = { ...turn.model, profile: { ...turn.model.profile, scenario: 'new-shores' as const } };
+    expect(seafarersBanditCandidates(Object.create(turn, { model: { value: model } }) as TurnContext, 'seven')).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 偷牌
+// ---------------------------------------------------------------------------
+
+describe('Cloth for Catan: stealing after moving the pirate', { timeout: GAME_TIMEOUT }, () => {
+  interface Victim {
+    readonly cloth: number;
+    readonly cards: number;
+    readonly bonus?: number;
+  }
+
+  /** 行動者持有 `own` 枚布匹，依序給兩位候選人指定的布匹、手牌與額外分數。 */
+  function stealBoard(own: number, victims: readonly Victim[]): { state: GameState; actor: string; ids: string[] } {
+    const state = actionStates(PROFILE, 'fixed', 1)[0]!;
+    state.offers = [];
+    stageClothSteal(state, seededRng(5), true);
+    const actor = actorOf(state).id;
+    const others = state.players.filter((player) => player.id !== actor);
+    setCloth(state, actor, own);
+    for (const [index, player] of others.entries()) {
+      const victim = victims[index] ?? { cloth: 0, cards: 0 };
+      setCloth(state, player.id, victim.cloth);
+      for (const resource of RESOURCES) {
+        state.bank[resource] += player.resources[resource];
+        player.resources[resource] = 0;
+      }
+      state.bank.ore -= victim.cards;
+      player.resources.ore = victim.cards;
+      player.bonusPoints += victim.bonus ?? 0;
+    }
+    const ids = others.slice(0, victims.length).map((player) => player.id);
+    (state.pending as { candidates: string[] }).candidates = ids;
+    return { state, actor, ids };
+  }
+
+  function answer(state: GameState, actor: string, level: BotLevel): { command: BotCommand; hook: string | null } {
+    const instrument = createPolicyInstrument();
+    const modules = instrument.wrap(botModulesOf(requireProfile(PROFILE)));
+    const command = createBotPolicy(level, { modules }).decide(viewFor(state, actor), contextOf(actor))!;
+    expect(applyCommand(state, actor, command, seededRng(7)).ok, JSON.stringify(command)).toBe(true);
+    return { command, hook: instrument.observe({ actor, command }) };
+  }
+
+  for (const level of LEVELS) {
+    it(`steals cloth when it completes its own pair (${level})`, () => {
+      const { state, actor, ids } = stealBoard(1, [{ cloth: 1, cards: 3 }]);
+      expect(answer(state, actor, level)).toEqual({ command: { type: 'cloth.steal', victim: ids[0] }, hook: 'answerPending' });
+    });
+
+    it(`steals cloth when it breaks the leader's pair (${level})`, () => {
+      const { state, actor, ids } = stealBoard(0, [{ cloth: 2, cards: 3, bonus: 6 }, { cloth: 0, cards: 1 }]);
+      expect(answer(state, actor, level)).toEqual({ command: { type: 'cloth.steal', victim: ids[0] }, hook: 'answerPending' });
+    });
+
+    it(`leaves the card steal to base when cloth gains nothing (${level})`, () => {
+      // 自己雙數；領先者單數（拆不了對），雙數的那位不是領先者。
+      const { state, actor } = stealBoard(0, [{ cloth: 1, cards: 3, bonus: 6 }, { cloth: 2, cards: 2 }]);
+      const result = answer(state, actor, level);
+      expect(result.command.type).toBe('pending.steal');
+      expect(result.hook).toBeNull();
+      expect(clothAnswerPending(turnFor(state, actor, level), state.pending as never)).toBeUndefined();
+    });
+
+    it(`answers itself when the only candidate has cloth and no cards (${level})`, () => {
+      const { state, actor, ids } = stealBoard(0, [{ cloth: 1, cards: 0 }]);
+      expect(answer(state, actor, level)).toEqual({ command: { type: 'cloth.steal', victim: ids[0] }, hook: 'answerPending' });
+    });
+  }
+
+  it('is accepted from the fallback when the only candidate has cloth and no cards', () => {
+    const { state, actor, ids } = stealBoard(0, [{ cloth: 1, cards: 0 }]);
+    expect(decideAndApply(state, fallbackPolicy, actor, 'fallback cloth only')).toEqual({ type: 'cloth.steal', victim: ids[0] });
+  });
+
+  it('prefers the victim whose pair it breaks', () => {
+    // 兩位都能湊成自己的一對；第二位雖然分數低，偷了會拆掉他的一對。
+    const { state, actor, ids } = stealBoard(1, [{ cloth: 1, cards: 3, bonus: 6 }, { cloth: 2, cards: 1 }]);
+    expect(answer(state, actor, 'standard').command).toEqual({ type: 'cloth.steal', victim: ids[1] });
+  });
+
+  it('has no opinion on a robber steal, another player or another scenario', () => {
+    const { state, actor } = stealBoard(1, [{ cloth: 1, cards: 3 }]);
+    const turn = turnFor(state, actor);
+    expect(clothAnswerPending(turn, state.pending as never)).toMatchObject({ type: 'cloth.steal' });
+    const model = { ...turn.model, profile: { ...turn.model.profile, scenario: 'new-shores' as const } };
+    expect(clothAnswerPending(Object.create(turn, { model: { value: model } }) as TurnContext, state.pending as never)).toBeUndefined();
+    const other = state.players.find((player) => player.id !== actor)!.id;
+    expect(clothAnswerPending(turnFor(state, other), state.pending as never)).toBeUndefined();
+    // 強盜的偷牌沒有 `clothVictims`。
+    const robber = cloneState(state);
+    (robber.pending as { pirate: boolean }).pirate = false;
+    expect(clothAnswerPending(turnFor(robber, actor), robber.pending as never)).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 設置
+// ---------------------------------------------------------------------------
+
+describe('Cloth for Catan: choosing the starting robber hex', { timeout: GAME_TIMEOUT }, () => {
+  const variable = (seed: number): GameState => newBotGame({ profileId: PROFILE, players: 3, seed, setupMode: 'variable' }).state;
+
+  it('is answered by the strategy and accepted for both levels', () => {
+    for (const seed of [1, 2, 3]) {
+      const state = variable(seed);
+      expect(state.turn.setup?.stage).toBe('robber');
+      const actor = actorOf(state).id;
+      for (const level of LEVELS) {
+        const instrument = createPolicyInstrument();
+        const modules = instrument.wrap(botModulesOf(requireProfile(PROFILE)));
+        const command = createBotPolicy(level, { modules }).decide(viewFor(state, actor), contextOf(actor))!;
+        const label = `seed ${seed} ${level}`;
+        expect(command.type, label).toBe('cloth.robber');
+        expect(instrument.observe({ actor, command }), label).toBe('setup');
+        expect(applyCommand(state, actor, command, seededRng(7)).ok, label).toBe(true);
+      }
+    }
+  });
+
+  /**
+   * 只有兩個 12 號格與某個路口另外兩格（6、8）有圓片，那個路口也碰到 `touched` 這個 12 號格：它是唯一最好的開局點，
+   * 強盜放到另一個 12 號格才不影響它。找不到這種版圖時回 null。
+   */
+  function lopsided(seed: number, touched: 0 | 1): { state: GameState; best: number; touched: number; other: number } | null {
+    const state = variable(seed);
+    const actor = actorOf(state).id;
+    const { model, view } = turnFor(state, actor);
+    const twelves = [...moduleHints(view.hints, 'seafarers')!.targets!['cloth.robber']!].sort((a, b) => a - b);
+    const hex = twelves[touched]!;
+    const other = twelves[1 - touched]!;
+    for (const best of model.hexVertices[hex]!) {
+      const hexes = model.topo.vertices[best]!.hexes;
+      const rest = hexes.filter((candidate) => candidate !== hex);
+      if (rest.length !== 2 || hexes.includes(other) || touchesSmallIsland(turnFor(state, actor), best)) continue;
+      if (!rest.every((candidate) => model.hexResource[candidate])) continue;
+      const board = cloneState(state);
+      board.board.layout.numbers = board.board.layout.numbers.map((_, at) =>
+        at === rest[0] ? 6 : at === rest[1] ? 8 : twelves.includes(at) ? 12 : null,
+      );
+      const turn = turnFor(board, actor);
+      const scoreWith = (blocked: number): number =>
+        Math.max(
+          ...turn.model.topo.vertices
+            .map((_, vertex) => vertex)
+            .filter((vertex) => islandsAt(turn.model, vertex).length > 0 && !touchesSmallIsland(turn, vertex))
+            .map((vertex) => setupSpotScore(turn, vertex, blocked)),
+        );
+      if (scoreWith(other) > scoreWith(hex)) return { state: board, best, touched: hex, other };
+    }
+    return null;
+  }
+
+  for (const touched of [0, 1] as const) {
+    it(`keeps the robber away from its preferred opening spot (spot beside the ${touched === 0 ? 'lower' : 'higher'} 12 hex)`, () => {
+      let board: ReturnType<typeof lopsided> = null;
+      for (let seed = 1; !board && seed <= 20; seed++) board = lopsided(seed, touched);
+      expect(board).not.toBeNull();
+      const actor = actorOf(board!.state).id;
+      const command = createBotPolicy('standard').decide(viewFor(board!.state, actor), contextOf(actor));
+      expect(command).toEqual({ type: 'cloth.robber', hex: board!.other });
+    });
+  }
+
+  it('takes the lower hex when both leave the same opening spots', () => {
+    const state = variable(1);
+    const actor = actorOf(state).id;
+    const twelves = moduleHints(turnFor(state, actor).view.hints, 'seafarers')!.targets!['cloth.robber']!;
+    // 沒有任何圓片產能差異：兩個候選同分。
+    state.board.layout.numbers = state.board.layout.numbers.map((_, at) => (twelves.includes(at) ? 12 : null));
+    state.board.layout.terrain = state.board.layout.terrain.map((terrain, at) => (twelves.includes(at) ? 'forest' : terrain));
+    state.board.layout.harbors = [];
+    const command = createBotPolicy('standard').decide(viewFor(state, actor), contextOf(actor));
+    expect(command).toEqual({ type: 'cloth.robber', hex: Math.min(...twelves) });
+  });
+});
+
+describe('Cloth for Catan: starting resources come with the third village', { timeout: GAME_TIMEOUT }, () => {
+  /** 以保底走開局，停在第一個符合條件的起始村落步驟。 */
+  function villageStep(profileId: string, setupMode: SetupMode, wanted: (setup: NonNullable<GameState['turn']['setup']>) => boolean): GameState {
+    let { state, rng } = newBotGame({ profileId, players: 3, seed: 1, setupMode });
+    for (let step = 0; step < 40 && state.turn.phase === 'setup'; step++) {
+      const setup = state.turn.setup!;
+      if (setup.stage === 'building' && wanted(setup)) return state;
+      const actor = actorOf(state).id;
+      const outcome = applyCommand(state, actor, fallbackPolicy.decide(viewFor(state, actor), contextOf(actor))!, rng);
+      expect(outcome.ok).toBe(true);
+      if (outcome.ok) state = outcome.state;
+    }
+    throw new Error('no such setup step');
+  }
+
+  /** 每個合法開局點上，`setupSpotScore` 在兩個 turn 之間的差，以及該點的資源格數。 */
+  function grants(a: TurnContext, b: TurnContext): { difference: number; resources: number }[] {
+    const legal = a.view.hints!.legalSettlements;
+    expect(legal.length).toBeGreaterThan(0);
+    return legal.map((vertex) => ({
+      difference: setupSpotScore(a, vertex) - setupSpotScore(b, vertex),
+      resources: a.model.topo.vertices[vertex]!.hexes.filter((hex) => a.model.hexResource[hex]).length,
+    }));
+  }
+
+  const asScenario = (turn: TurnContext, scenario: 'new-shores' | 'cloth-for-catan'): TurnContext =>
+    Object.create(turn, { model: { value: { ...turn.model, profile: { ...turn.model.profile, scenario } } } }) as TurnContext;
+
+  const expectGrant = (rows: readonly { difference: number; resources: number }[]): void => {
+    expect(rows.some((row) => row.resources > 0)).toBe(true);
+    for (const row of rows) expect(row.difference).toBeCloseTo(0.3 * row.resources, 10);
+  };
+
+  it('adds no starting resource bonus to the second village', () => {
+    const state = villageStep(PROFILE, 'fixed', (setup) => setup.round === 2 && setup.third !== true);
+    const turn = turnFor(state, actorOf(state).id);
+    expect(turn.view.turn.setup).toMatchObject({ round: 2 });
+    expect(turn.view.turn.setup?.third).toBeUndefined();
+    // 對照：同一個盤面照「第 2 輪就給起始資源」的劇本算，多出每個資源格 0.3。
+    expectGrant(grants(asScenario(turn, 'new-shores'), turn));
+  });
+
+  it('adds it to the third village', () => {
+    const state = villageStep(PROFILE, 'fixed', (setup) => setup.third === true);
+    const turn = turnFor(state, actorOf(state).id);
+    expect(turn.view.turn.setup?.third).toBe(true);
+    const second = Object.create(turn, {
+      view: { value: { ...turn.view, turn: { ...turn.view.turn, setup: { ...turn.view.turn.setup!, third: undefined } } } },
+    }) as TurnContext;
+    expectGrant(grants(turn, second));
+  });
+
+  it('still adds it to the second village of New Shores', () => {
+    const state = villageStep('sf-new-shores-2025', 'fixed', (setup) => setup.round === 2);
+    const turn = turnFor(state, actorOf(state).id);
+    // 對照：布匹產地的第二個村落（沒有 `third`）不給。
+    expectGrant(grants(turn, asScenario(turn, 'cloth-for-catan')));
+  });
+});

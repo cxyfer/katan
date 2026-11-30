@@ -9,7 +9,9 @@
  * - 要計數策略作答的劇本傳 `countStrategy`：模組經 `policy-instrument.ts` 包裝（不改變決策與亂數消耗），每局的
  *   累計放在 `ScenarioGame.strategy`。
  * - B-POLICY-SEA（比照 `sf-sea.test.ts` 與 `sf-game.test.ts`）：每 5 步取樣一次，`sea.ts` 算出的船位、道路位置
- *   與移船目標等於 hints，含船的路線長度等於規則端的 `longestRouteLength`。
+ *   與移船目標等於 hints，含船的路線長度等於規則端的 `longestRouteLength`。劇本有自己的船路計畫時傳
+ *   `sampleProblems`，在同樣的取樣點另外核對（例如計畫的下一步在 hints 裡）。
+ * - 劇本自己的 Q2 計數以 `kits` 傳入只有 `mechanics` 的 kit。
  */
 
 import { expect, it } from 'vitest';
@@ -40,6 +42,7 @@ import {
   type RunResult,
 } from './harness.ts';
 import { seafarersKit } from './modules/seafarers.ts';
+import type { ModuleTestKit } from './modules/types.ts';
 import { createPolicyInstrument, type CommandTally } from './policy-instrument.ts';
 
 const KITS = [seafarersKit];
@@ -88,7 +91,16 @@ function seaMismatches(state: GameState, seat: number): string[] {
 export function scenarioBGame(
   profileId: string,
   causes: readonly (string | undefined)[],
-  { countStrategy = false }: { readonly countStrategy?: boolean } = {},
+  {
+    countStrategy = false,
+    kits = [],
+    sampleProblems,
+  }: {
+    readonly countStrategy?: boolean;
+    readonly kits?: readonly ModuleTestKit[];
+    /** 取樣點上的額外核對；回傳不一致的描述。 */
+    readonly sampleProblems?: (state: GameState) => readonly string[];
+  } = {},
 ): ScenarioGame[] {
   const profile = requireProfile(profileId);
   const seeds = seedsFor(profile);
@@ -116,7 +128,7 @@ export function scenarioBGame(
               seed,
               profileId,
               setupMode,
-              kits: KITS,
+              kits: [...KITS, ...kits],
               onDecision: (state, decision) => {
                 instrument?.observe(decision);
                 const { actor, command } = decision;
@@ -130,7 +142,9 @@ export function scenarioBGame(
               onStep: ({ after }) => {
                 if (step++ % 5 !== 0) return;
                 samples += 1;
-                for (const problem of seaMismatches(after, after.turn.seat)) seaProblems.push(`seq ${after.seq} ${problem}`);
+                for (const problem of [...seaMismatches(after, after.turn.seat), ...(sampleProblems?.(after) ?? [])]) {
+                  seaProblems.push(`seq ${after.seq} ${problem}`);
+                }
               },
             });
             games.push({ players, setupMode, seed, run, ...(instrument ? { strategy: instrument.tally() } : {}) });
