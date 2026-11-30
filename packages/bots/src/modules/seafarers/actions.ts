@@ -4,7 +4,7 @@
  * - `actions`：
  *   - 立即蓋聚落：base 的立即建造（`buildDecision` 的第一步）只看產能，不計小島加分；買得起聚落時，
  *     小島上的合法點另外回傳一個 `build.settlement` 候選，分數與 base 同單位（勝利分當量）：
- *     `1 + PIP_VALUE × settlementSpotValue`，再加上 `ISLAND_BONUS_VP` × 還沒領過加分的小島數。小島加分是
+ *     `1 + PIP_VALUE × settlementSpotValue`，再加上 `islandBonus.points` × 還沒領過加分的獎勵島數。島嶼加分是
  *     實際的勝利分，而且這座島的加分只有這一次，所以權重為 1（不打折，與島嶼計畫的價值相同）。
  *     同一個指令在 base 與這裡各出現一次，骨架合併候選時去重（保留最高分），不會佔掉 easy topK 的名額。
  *     沒有船的出發點時，沿海計畫的建地也以同樣的方式另外回傳（`coastSettlements`，#171）。
@@ -31,7 +31,7 @@ import { moduleHints } from '../view.ts';
 import {
   claimedIslands,
   COAST_SETTLEMENT,
-  ISLAND_BONUS_VP,
+  islandBonusVp,
   ISLAND_SETTLEMENT,
   islandSettlementPlans,
   MAX_PLAN_SHIPS,
@@ -82,7 +82,7 @@ function islandSettlements(turn: TurnContext): Scored<BotCommand>[] {
   const mine = playerYield(model, ctx.selfId, true);
   const out: Scored<BotCommand>[] = [];
   for (const vertex of view.hints?.legalSettlements ?? []) {
-    const bonus = unclaimedIslandsAt(model, vertex, claimed) * ISLAND_BONUS_VP;
+    const bonus = islandBonusVp(model, vertex, claimed);
     if (bonus === 0) continue;
     const spot = settlementSpotValue(model, vertex, economy.weights, mine);
     out.push({ item: { type: 'build.settlement', vertex }, score: 1 + PIP_VALUE * spot + bonus });

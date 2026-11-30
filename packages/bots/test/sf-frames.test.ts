@@ -35,7 +35,7 @@ import { pirateOptions, seafarersBanditCandidates, seafarersPreroll } from '../s
 import { seafarersAnswerFrame } from '../src/modules/seafarers/frames.ts';
 import { ETA_PER_SHIP, ISLAND_SETTLEMENT, islandSettlementPlans } from '../src/modules/seafarers/plan.ts';
 import {
-  ISLAND_VP_VALUE,
+  islandVpValue,
   SHIP_WOOL_PENALTY,
   islandSetupBonus,
   islandSites,
@@ -1050,24 +1050,41 @@ describe('setup: islands and ships', () => {
       expect(shipDiscount(3)).toBeLessThan(shipDiscount(2));
     });
 
+    /** New Shores 的一座獎勵島折成的開局點數（2 VP × 3）。 */
+    const NS_ISLAND_VALUE = islandVpValue({ points: 2, skip: 'main' });
+
     it('islandSites follows the claimed islands even on a model it has already seen', () => {
       const turn = turnContext(setupView(), ctxFor('p1'), 'standard');
       const open = islandSites(turn.model, new Set<number>());
       const taken = islandSites(turn.model, new Set([2, 3, 4]));
       expect(taken.map((site) => site.vertex)).toEqual(open.map((site) => site.vertex));
       expect(open.length).toBeGreaterThan(10);
-      open.forEach((site, index) => expect(site.value - taken[index]!.value).toBeCloseTo(ISLAND_VP_VALUE, 9));
+      expect(NS_ISLAND_VALUE).toBe(6);
+      open.forEach((site, index) => expect(site.value - taken[index]!.value).toBeCloseTo(NS_ISLAND_VALUE, 9));
       // 只領取其中一座島：只有那座島的點不再有 +2 VP。
       islandSites(turn.model, new Set([3])).forEach((site, index) => {
-        expect(open[index]!.value - site.value).toBeCloseTo(site.island === 3 ? ISLAND_VP_VALUE : 0, 9);
+        expect(open[index]!.value - site.value).toBeCloseTo(site.island === 3 ? NS_ISLAND_VALUE : 0, 9);
       });
     });
 
-    it('the +2 VP only counts under the New Shores island rules', () => {
+    it('the island VP follows profile.islandBonus', () => {
       const turn = turnContext(setupView(), ctxFor('p1'), 'standard');
-      const plain = { ...turn.model, profile: { ...turn.model.profile, scenario: null } };
-      const withRules = islandSites(turn.model, new Set<number>());
-      islandSites(plain, new Set<number>()).forEach((site, index) => expect(withRules[index]!.value - site.value).toBeCloseTo(ISLAND_VP_VALUE, 9));
+      const withBonus = (islandBonus: BoardModel['profile']['islandBonus']): BoardModel => ({
+        ...turn.model,
+        profile: { ...turn.model.profile, islandBonus },
+      });
+      // 零加分對照：地理候選相同（`skip: 'main'`），獎勵島全部領完。以路口比對，不依陣列索引。
+      const zero = new Map(islandSites(turn.model, new Set([2, 3, 4])).map((site) => [site.vertex, site.value]));
+      expect(zero.size).toBeGreaterThan(10);
+      for (const [points, difference] of [[2, 6], [1, 3]] as const) {
+        const sites = islandSites(withBonus({ points, skip: 'main' }), new Set<number>());
+        expect(sites).toHaveLength(zero.size);
+        for (const site of sites) expect(site.value - zero.get(site.vertex)!, `${points}`).toBeCloseTo(difference, 9);
+      }
+      // 沒有島嶼獎勵：地理候選不依島編號排除（多了主島的點），原有的點沒有加分。
+      const plain = new Map(islandSites(withBonus(undefined), new Set<number>()).map((site) => [site.vertex, site.value]));
+      expect(plain.size).toBeGreaterThan(zero.size);
+      for (const [vertex, value] of zero) expect(plain.get(vertex)).toBeCloseTo(value, 9);
     });
 
     it('S5: gold is counted once — a gold site is worth the plain site plus one gold value', () => {

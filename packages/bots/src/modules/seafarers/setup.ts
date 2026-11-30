@@ -12,26 +12,34 @@
  * - 合法性一律取自 hints（`legalSettlements`、`legalRoads`、`setupShips`）；這裡的海域模型只用來估值。
  * - 決定性：不讀事件，不額外消耗亂數（挑選只經 `turn.pick`）。
  *
- * 評分單位與 `setupSpotScore` 相同（加權點數）。`ISLAND_VP_VALUE`、`SETUP_REACH`、`BONUS_WEIGHT` 仍是未經對局
+ * 登島目標分兩步決定（劇本 bot spec §4.2）：地理候選（`baseSites`）與獎勵分（`islandSites`）分開，所以只排除
+ * home 的劇本在 home 還沒投影的設置階段仍有登島目標，只是不含獎勵分。
+ *
+ * 評分單位與 `setupSpotScore` 相同（加權點數）。`SITE_VALUE_PER_VP`、`SETUP_REACH`、`BONUS_WEIGHT` 仍是未經對局
  * 調校的起點；兩個輪次的分工與 `SHIP_WOOL_PENALTY` 依 #135 的 bench 選定（數字見 PR）。
  */
 
-import { MAIN_ISLAND } from '@katan/rules';
+import { MAIN_ISLAND, type IslandBonusRule } from '@katan/rules';
 import { roadDirectionScore } from '../../base/roads.ts';
 import { setupSpotScore } from '../../base/setup.ts';
 import { isFreeSpot, playerYield, vertexYield, type BoardModel, type RoadSearch } from '../../board.ts';
 import { goldPipsAt, resourceWeights, settlementSpotValue } from '../../economy.ts';
-import { islandOfVertex, searchShips } from '../../sea.ts';
+import { islandsAt, searchShips } from '../../sea.ts';
 import type { BotCommand, BotModule, Scored, TurnContext } from '../types.ts';
-import { claimedIslands } from './plan.ts';
+import { claimedIslands, unclaimedIslandsAt } from './plan.ts';
 import { moduleHints } from '../view.ts';
 
 /**
- * 小島第一座聚落的 +2 VP 折成加權點數；一座聚落 1 VP 約 3 點，所以約 6 點。這是開局選位的尺度（與
- * `setupSpotScore` 同單位）；`bandit.ts` 把計畫分數（VP）換成點數用 `1 / PIP_VALUE` 約 14.3 點／VP，
- * 那是強盜與海盜評分的尺度，兩種決策各用各的，不互換。
+ * 開局選位時 1 VP 折成的加權點數（一座聚落 1 VP 約 3 點）。這是開局選位的尺度（與 `setupSpotScore` 同單位）；
+ * `bandit.ts` 把計畫分數（VP）換成點數用 `1 / PIP_VALUE` 約 14.3 點／VP，那是強盜與海盜評分的尺度，兩種決策
+ * 各用各的，不互換。
  */
-export const ISLAND_VP_VALUE = 6;
+export const SITE_VALUE_PER_VP = 3;
+
+/** 一座獎勵島的加分折成開局選位的點數。 */
+export function islandVpValue(rule: IslandBonusRule): number {
+  return SITE_VALUE_PER_VP * rule.points;
+}
 /** 每多一艘船的折扣，與 `roadDirectionScore` 對第二步的 0.75 一致。 */
 const SHIP_DISCOUNT = 0.75;
 /** 開局時，聚落最遠能以幾艘船登島。 */
@@ -45,10 +53,13 @@ const BONUS_WEIGHT = 0.5;
  */
 export const SHIP_WOOL_PENALTY = 2;
 
-/** 離島上的一個空點與它的價值（加權點數）。 */
+/** 登島目標上的一個空點與它的價值（加權點數）。 */
 export interface IslandSite {
   readonly vertex: number;
+  /** 路口碰到的最小島嶼 id；不屬於任何島（翻開的迷霧地）時是 0。 */
   readonly island: number;
+  /** 路口碰到的全部島嶼 id（穿越荒漠有同時碰到兩座島的路口）。 */
+  readonly islands: readonly number[];
   readonly value: number;
 }
 
@@ -57,38 +68,55 @@ export function shipDiscount(ships: number): number {
   return SHIP_DISCOUNT ** Math.max(0, ships - 1);
 }
 
-/** 與 `claimed` 無關的部分（空點、所在島、不含 +2 VP 的價值）；同一次決策內只算一次。 */
+/** 與 `claimed` 無關的部分（地理候選與不含獎勵分的價值）；同一次決策內只算一次。 */
 const siteCache = new WeakMap<BoardModel, readonly IslandSite[]>();
 
+/**
+ * 地理候選，不看 home：`skip: 'main'` 時只留碰到非主島的空點；`skip: 'home'` 與沒有島嶼獎勵時不依島編號排除
+ * （不能蓋的小島由 `economy.siteBlocked` 經 `isFreeSpot` 擋掉）。
+ */
 function baseSites(model: BoardModel): readonly IslandSite[] {
   const cached = siteCache.get(model);
   if (cached) return cached;
   const weights = resourceWeights(model);
   const mine = playerYield(model, model.selfId, true);
+  const skipMain = model.profile.islandBonus?.skip === 'main';
   const sites: IslandSite[] = [];
   for (let vertex = 0; vertex < model.topo.vertices.length; vertex++) {
     if (!isFreeSpot(model, vertex)) continue;
-    // New Shores 3–6 人盤面沒有同時鄰接兩座島的路口，取最小的島 id 與規則的島嶼判定沒有差異。
-    const island = islandOfVertex(model, vertex);
-    if (island === null || island === MAIN_ISLAND) continue;
+    const islands = islandsAt(model, vertex);
+    if (skipMain && !islands.some((island) => island !== MAIN_ISLAND)) continue;
     // 金礦由 `settlementSpotValue` 計價（`economy.ts`，SF-2a）：這裡不再另外加，否則會算兩次。
     const value = settlementSpotValue(model, vertex, weights, mine);
-    sites.push({ vertex, island, value });
+    sites.push({ vertex, island: islands[0] ?? 0, islands, value });
   }
   siteCache.set(model, sites);
   return sites;
 }
 
 /**
- * 小島（非主島）上目前可以蓋聚落的空點，由小到大。價值＝`settlementSpotValue`（點數、缺少資源加成、
- * 金礦各算一次）加上尚未領取的 +2 VP（只在 New Shores 的島嶼規則下，與 rules 的 `claimIslands` 一致）。
- * `claimed` 是自己已領取 +2 VP 的小島（plan.ts 的 `claimedIslands`）。
+ * 目前可以蓋聚落的登島目標，路口由小到大。價值＝`settlementSpotValue`（點數、缺少資源加成、金礦各算一次）
+ * 加上還沒領過的獎勵島數 × `islandVpValue`（`unclaimedIslandsAt`，與 rules 的 `claimIslands` 一致；home 還沒
+ * 投影時為 0）。`claimed` 是自己已領取加分的島（plan.ts 的 `claimedIslands`）。
  */
 export function islandSites(model: BoardModel, claimed: ReadonlySet<number>): readonly IslandSite[] {
-  const bonus = model.profile.scenario === 'new-shores';
-  return baseSites(model).map((site) =>
-    bonus && !claimed.has(site.island) ? { ...site, value: site.value + ISLAND_VP_VALUE } : site,
-  );
+  const rule = model.profile.islandBonus;
+  if (!rule) return baseSites(model);
+  const perIsland = islandVpValue(rule);
+  return baseSites(model).map((site) => {
+    const bonus = unclaimedIslandsAt(model, site.vertex, claimed) * perIsland;
+    return bonus === 0 ? site : { ...site, value: site.value + bonus };
+  });
+}
+
+/**
+ * 開局聚落在 `vertex` 時，`site` 算不算要靠船去的目標。New Shores 與 `skip: 'main'` 的劇本靠地理候選就夠了；
+ * 其餘劇本（只排除 home 或沒有獎勵）另外排除與 `vertex` 同島的點。
+ */
+function overseas(model: BoardModel, vertex: number, site: IslandSite): boolean {
+  if (model.profile.scenario === 'new-shores' || model.profile.islandBonus?.skip === 'main') return true;
+  const own = islandsAt(model, vertex);
+  return !site.islands.some((island) => own.includes(island));
 }
 
 /** 不屬於任何座位的 id：把自己的棋子「移出」船搜尋的起點，但邊仍然被占用。 */
@@ -109,35 +137,41 @@ export function reachFrom(model: BoardModel, starts: readonly number[], maxDepth
 }
 
 /**
- * 登島加權（純函式，SF+CK 的組合 setup 會重用）：`vertex` 若是開局聚落，能以 ≤3 艘船登上的
- * 小島中，價值（點數、金礦、未領取的 +2 VP）乘上距離折扣後最高者，再乘上比重。
- * 沒有可登的小島（或不是 Seafarers 盤面）時為 0。
+ * 登島加權（純函式，SF+CK 的組合 setup 會重用）：`vertex` 若是開局聚落，能以 ≤3 艘船登上的目標中，價值
+ * （點數、金礦、未領取的獎勵分）乘上距離折扣後最高者，再乘上比重。沒有可登的目標（或不是 Seafarers 盤面）時為 0。
+ *
+ * New Shores 維持原本的條件（≤ `SETUP_REACH` 艘；主島海岸點可能經一條海邊鄰接小島點）。其他劇本的地理候選
+ * 含 `vertex` 附近的點，所以只算至少 1 艘船、不是 `vertex` 鄰點、而且（只排除 home 或沒有獎勵的劇本）不同島的點。
  */
 export function islandSetupBonus(turn: TurnContext, vertex: number): number {
   const { model } = turn;
   const sites = islandSites(model, claimedIslands(model));
   if (sites.length === 0) return 0;
   const { distance } = reachFrom(model, [vertex], SETUP_REACH);
+  const newShores = model.profile.scenario === 'new-shores';
   let best = 0;
   for (const site of sites) {
     const ships = distance[site.vertex]!;
-    if (ships <= SETUP_REACH) best = Math.max(best, site.value * shipDiscount(ships));
+    if (ships > SETUP_REACH) continue;
+    if (!newShores && (ships < 1 || model.neighbors[vertex]!.includes(site.vertex) || !overseas(model, vertex, site))) continue;
+    best = Math.max(best, site.value * shipDiscount(ships));
   }
   return best * BONUS_WEIGHT;
 }
 
-/** setup 船的方向分數：這艘船之後最多再接 `SETUP_REACH - 1` 艘，能登上的最佳小島，折扣同路的第二步。 */
+/** setup 船的方向分數：這艘船之後最多再接 `SETUP_REACH - 1` 艘，能登上的最佳目標（`overseas`），折扣同路的第二步。 */
 export function setupShipScore(turn: TurnContext, edge: number): number {
   const { model, view, ctx } = turn;
   const [a, b] = model.topo.edges[edge]!.vertices;
   // 船靠在剛放的聚落上；另一端才是出海的方向。
-  const far = view.board.buildings[a]?.player === ctx.selfId ? b : a;
+  const near = view.board.buildings[a]?.player === ctx.selfId ? a : b;
+  const far = near === a ? b : a;
   const sites = islandSites(model, claimedIslands(model));
   const { distance } = reachFrom(model, [far], SETUP_REACH - 1);
   let best = 0;
   for (const site of sites) {
     const ships = 1 + distance[site.vertex]!;
-    if (ships <= SETUP_REACH) best = Math.max(best, site.value * shipDiscount(ships));
+    if (ships <= SETUP_REACH && overseas(model, near, site)) best = Math.max(best, site.value * shipDiscount(ships));
   }
   return best;
 }

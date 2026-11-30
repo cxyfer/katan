@@ -65,7 +65,12 @@ export const BOT_FAMILIES: readonly BotTestFamily[] = [
       'sf-wonders-of-catan-2025',
       'sf-new-world-2025',
     ],
-    files: ['sf-scenarios-fallback.test.ts', 'sf-scenarios-fixed.test.ts', 'sf-scenarios-fuzz.test.ts'],
+    files: [
+      'sf-scenarios-fallback.test.ts',
+      'sf-scenarios-fixed.test.ts',
+      'sf-scenarios-fuzz.test.ts',
+      'sf-islands-parity.test.ts',
+    ],
   },
   {
     id: 'citiesKnights',
