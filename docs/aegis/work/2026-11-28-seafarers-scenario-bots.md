@@ -208,9 +208,50 @@ S2 沒有新策略：設置沿用 `seafarersSetupScore`，非 home 島走 SB0c �
 - 合計：S2 有加分的局 4／4、付費造船 std 14、easy 18；S4 4／4、std 22、easy 6。
 - 新測試以 mutation 確認會失敗：拿掉 `setupShipScore` 的同島排除、拿掉 `islandSetupBonus` 的鄰點排除、拿掉新計畫的劇本條件／加分值／已領過濾、從 `scoreExtras`、`planStep`、免費道路清單各拿掉新計畫。
 
+### 發版閘門與校準（2026-11-30）
+
+以下在實作 commit `3930793` 上量測；之後只改 `PROFILE_LIMITS`（數值與暫訂值相同）與本紀錄。沒有調整任何策略或門檻。
+
+指令：
+
+```bash
+BOTS_SEEDS=10 pnpm --filter @katan/bots exec vitest run test/sf-four-islands.test.ts test/sf-through-the-desert.test.ts --maxWorkers 2
+```
+
+2 檔 17 passed、0 skipped（加 `--silent=false --disableConsoleIntercept` 才看得到計數表）。每個 profile 是 3、4 人 × fixed／variable × 種子 1–5 共 20 局，Q1 全過。
+
+Q2（profile 合計）：
+
+| profile | 有 `island.bonus` 的局（門檻） | std 付費造船次數 | easy 付費造船次數（共同門檻：兩者各 ≥ 1） | 最多步數 | 最長無創新高 |
+|---|---|---|---|---|---|
+| S2 | 19／20 = 95%（≥ 60%） | 83 | 72 | 437 | 18 |
+| S4 | 20／20 = 100%（≥ 80%） | 79 | 59 | 475 | 20 |
+
+`PROFILE_LIMITS` 定稿：兩個劇本都是 5,000 步、N=60（與暫訂值、預設值相同）。另用不提交的暫存腳本跑同樣四組的種子 1–30（每個 profile 120 局，`mixedLevels`）：全部由達到目標分終局，0 拒絕、0 卡死、看門狗未觸發、0 次保底代打、守恆通過、沒有殘留 pending。腳本不含 B-POLICY-SEA、非行動者指令與配件數檢查。
+
+| profile | 步數（中位數／p95／最多） | 最長無創新高（中位數／p95／最多） | 單視窗最多指令 |
+|---|---|---|---|
+| S2 | 327／465／626 | 13／21／35 | 12 |
+| S4 | 347／501／615 | 13／20／24 | 14 |
+
+Q3（只報告）：`bench/survey.mjs 30 --profile <id> --players <n> --roles standard:easy --setup-mode fixed --trajectory`，game 0–29（種子自 10000 起）。120 局全部由達到目標分終局，0 problems。
+
+| profile／人數 | standard 勝率（95% CI） | 公平份額 | 平均回合 | decide 平均／最大（ms） | 保底次數 | 有 `island.bonus` 的局（總次數） | 付費造船總次數（std／easy 有造船的局） |
+|---|---|---|---|---|---|---|---|
+| S2 3p | 86.7%（70.3–94.7） | 33.3% | 24.3 | 0.085／73.9 | 0 | 21／30（26） | 105（19／24） |
+| S2 4p | 56.7%（39.2–72.6） | 25.0% | 22.5 | 0.064／78.7 | 0 | 30／30（83） | 246（27／30） |
+| S4 3p | 83.3%（66.4–92.7） | 33.3% | 26.0 | 0.077／63.2 | 0 | 30／30（118） | 192（30／29） |
+| S4 4p | 50.0%（33.2–66.8） | 25.0% | 20.8 | 0.057／62.9 | 0 | 30／30（153） | 327（28／30） |
+
+- 四組的 standard 勝率都達到 soft target（公平份額 + 10 pp）。
+- S2 4p 依 standard 所坐座位的勝率是 87.5%、62.5%、57.1%、14.3%（座位 1–4，各 7–8 局；同質性卡方 p = 0.040）。每格樣本小，只記錄，沒有據此調整。
+- S2 3p fixed 有加分的局是 70%，低於發版局合計的 95%，仍高於 60% 門檻。
+- 策略作答：設置的聚落由模組策略回答（standard、easy 全部），S4 的 `gold.choose` 也是（std 189、easy 140，全部由策略回答）。
+
+定稿後的 tree 重跑：上面的 `BOTS_SEEDS=10` 指令 17 passed、Q2 計數相同；`sf-golden`、`golden-base`、`matrix` 3 檔 39 passed（golden 0 差異，fixture 未重錄）；`@katan/bots` typecheck 通過。`pnpm verify` 的結果寫在 PR 內文。
+
 ### 偏離與待辦
 
-- `PROFILE_LIMITS` 的 S2、S4 仍是暫訂值（5,000 步、N=60）；定稿與 `BOTS_SEEDS=10` 的 Q2／Q3 量測由後續校準者補在本節，本次沒有跑。
 - 兩個劇本測試檔共用的 B-GAME 與 B-POLICY-SEA 放在 `sf-scenario-game.ts`，之後的開放切片可以沿用。
 - `scenarios/islands.ts` 與 `plan.ts` 互相 import：只在函式內使用對方的匯出，模組載入時不取值。
 - 計畫 §3 清單之外，一併改了 `docs/SPEC.md` 矩陣的 S2、S4 兩列與劇本 spec §1 的非目標敘述，避免文件互相矛盾。`docs/FIDELITY.md` 的「fixed setup」照切片計畫留給 SB8。

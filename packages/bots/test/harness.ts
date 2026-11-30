@@ -258,10 +258,17 @@ const PROFILE_LIMITS: Readonly<Record<string, Partial<GameLimits>>> = {
   // Seafarers + Cities & Knights（SF+CK 計畫 §6.1、D4）：步數 6000（第一輪全 standard、不打卡的版本最多 2004 步，約為它的 3 倍，與 C&K 一致）、看門狗 72 次擲骰（`turn.roll` 次數，每回合恰好一次；paired 只有 Player 1 擲骰）。計畫的原型 mixed 40 局最長一段無創新高為 41 次擲骰（10.3 回合），72 約為它的 1.8 倍；超過約 50 次要提報（SFCK-3 回報 `longestStagnation`）。
   'sf-ck-new-shores-2025': { maxSteps: 6000, watchdogRolls: 72 },
   'sf-ck-new-shores-paired-2025': { maxSteps: 6000, watchdogRolls: 72 },
-  // Seafarers 其餘八個劇本（劇本 bot spec §7.1）：以下全是**暫訂值**，各開放切片依實測定稿並把量測寫在這裡。步數 5000、看門狗
-  // 60 次擲骰同預設（基線探測的健康局最多 654 步）；海盜巢穴與喀坦奇觀的進度（移除巢穴標記、蓋奇觀層）不加分，暫訂 8000 步、N=80。
+  // Seafarers 開放劇本（劇本 bot spec §7.1）。下面兩筆是定稿值（SB1，2026-11-30），都沿用預設的步數 5000、看門狗 60。量測是
+  // `mixedLevels` 的完整對局：發版局數（3、4 人 × fixed／variable × 種子 1–5，每個 profile 20 局），以及同樣四組的種子 1–30
+  // （每個 profile 120 局，全部終局、看門狗未觸發）。
+  // 四島群島：120 局步數中位數 327、p95 465、最多 626（發版局最多 437）；最長無創新高中位數 13、p95 21、最多 35 次擲骰
+  // （發版局最多 18）。5000 步約為最長局的 8 倍，60 約為最長停滯的 1.7 倍。
   'sf-four-islands-2025': { maxSteps: 5000, watchdogRolls: 60 },
+  // 穿越荒漠：120 局步數中位數 347、p95 501、最多 615（發版局最多 475）；最長無創新高中位數 13、p95 20、最多 24 次擲骰
+  // （發版局最多 20）。5000 步約為最長局的 8 倍，60 為最長停滯的 2.5 倍。
   'sf-through-the-desert-2025': { maxSteps: 5000, watchdogRolls: 60 },
+  // 其餘六個劇本：以下全是**暫訂值**，各開放切片依實測定稿並把量測寫在這裡。步數 5000、看門狗 60 次擲骰同預設（基線探測的
+  // 健康局最多 654 步）；海盜巢穴與喀坦奇觀的進度（移除巢穴標記、蓋奇觀層）不加分，暫訂 8000 步、N=80。
   'sf-fog-islands-2025': { maxSteps: 5000, watchdogRolls: 60 },
   'sf-forgotten-tribe-2025': { maxSteps: 5000, watchdogRolls: 60 },
   'sf-cloth-for-catan-2025': { maxSteps: 5000, watchdogRolls: 60 },
