@@ -6,6 +6,7 @@
  * - `frames.ts`（SF-2b）：`answerFrame`
  * - `bandit.ts`（SF-2b）：`banditCandidates` 與 `preroll`
  * - `setup.ts`（SF-2b）：`setup`
+ * - `targets.ts`（劇本 bot SB0b）：`robberTargets`
  */
 
 import type { BotModule } from '../types.ts';
@@ -15,6 +16,7 @@ import { seafarersDuty } from './duty.ts';
 import { seafarersAnswerFrame } from './frames.ts';
 import { seafarersEconomy, seafarersPlanStep } from './plan.ts';
 import { seafarersSetup } from './setup.ts';
+import { seafarersRobberTargets } from './targets.ts';
 
 /**
  * Bot 能玩的 Seafarers 劇本（D-SF9）。SF-4 起只放行 `new-shores`（Heading for New Shores）；
@@ -28,6 +30,16 @@ export const SEAFARERS_PACING: Readonly<Record<string, number>> = {
   'setup.placeShip': 600,
   'ship.move': 700,
   'gold.choose': 800,
+  // 其餘劇本的指令（劇本 bot spec §4.7）。S9 第一個港口的長延遲只在 server 端處理。
+  'fog.choose': 700,
+  'harbor.place': 800,
+  'world.harbor': 800,
+  'cloth.robber': 800,
+  'cloth.steal': 800,
+  'seven.steal': 700,
+  'pirate.gift': 700,
+  'wonder.choose': 1000,
+  'wonder.build': 900,
 };
 
 export const seafarersBotModule: BotModule = {
@@ -40,9 +52,10 @@ export const seafarersBotModule: BotModule = {
   actions: seafarersActions,
   freeRouteCandidates: seafarersFreeRouteCandidates,
   banditCandidates: seafarersBanditCandidates,
+  robberTargets: seafarersRobberTargets,
   planStep: seafarersPlanStep,
   economy: seafarersEconomy,
   pacing: SEAFARERS_PACING,
-  // 非行動者在 gold frame 裡也要作答（依序輪到自己時）。
-  responseCommands: ['gold.choose'],
+  // 非行動者在 gold frame 與打贏海盜的獎勵 frame 裡也要作答（依序輪到自己時）。
+  responseCommands: ['gold.choose', 'pirate.gift'],
 };

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { requireProfile, type GameState } from '@katan/rules';
 import { botModulesOf } from '../src/modules/registry.ts';
 import { seafarersBotModule } from '../src/modules/seafarers/index.ts';
-import type { BotModule } from '../src/modules/types.ts';
+import type { BasePending, BotModule, TurnContext } from '../src/modules/types.ts';
 import { createBotPolicy } from '../src/policy.ts';
 import {
   botSeats,
@@ -86,12 +86,22 @@ describe('createPolicyInstrument', () => {
     expect(instrument.tally()['setup.placeRoad']).toEqual({ total: 5, strategy: 1 });
   });
 
+  it('counts an answer from the pending hook', () => {
+    const command = { type: 'cloth.steal', victim: 'bot2' } as const;
+    const instrument = createPolicyInstrument();
+    const [module] = instrument.wrap([{ id: 'x', answerPending: () => command }]);
+    module!.answerPending!({ ctx: { selfId: 'bot1' } } as unknown as TurnContext, { kind: 'steal' } as unknown as BasePending);
+    expect(instrument.observe({ actor: 'bot1', command })).toBe('answerPending');
+    expect(instrument.tally()['cloth.steal']).toEqual({ total: 1, strategy: 1 });
+  });
+
   it('keeps absent hooks absent and other fields untouched', () => {
     const duty: BotModule['duty'] = () => undefined;
     const [module] = createPolicyInstrument().wrap([{ id: 'x', duty }]);
     expect(module).toEqual({ id: 'x', duty });
     expect('setup' in module!).toBe(false);
     expect('answerFrame' in module!).toBe(false);
+    expect('answerPending' in module!).toBe(false);
   });
 
   it(

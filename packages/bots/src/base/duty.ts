@@ -26,7 +26,8 @@ export function pendingDuty(view: GameView, selfId: string, modules: readonly Bo
     }
     case 'steal': {
       if (pending.actor !== selfId) return null;
-      const victim = pending.candidates[0];
+      // 沒有手牌的候選（布匹產地海盜：只有布匹）偷不到；全都沒有時回 null，交給模組。
+      const victim = pending.candidates.find((id) => (view.players.find((player) => player.id === id)?.handSize ?? 0) > 0);
       return victim === undefined ? null : { type: 'pending.steal', victim };
     }
     case 'yearOfPlenty': {

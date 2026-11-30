@@ -6,7 +6,7 @@
  * - hideDifferently：SF 無額外隱藏資訊；
  * - perturb：隨機擾動船、海盜位置、gold frame、freeRoads、moveRobber；並約半數的擲骰前狀態會佈置成
  *   「騎士打海盜」情境（見 `stageKnightPirate`），讓 fuzz 確實走到移動海盜的指令；
- * - responseCommands：宣告 `gold.choose`；
+ * - responseCommands：宣告 `gold.choose` 與 `pirate.gift`（海盜巢穴打贏的人依序作答）；
  * - mechanics：造船、移船、setup 放船、小島聚落與加分、gold 張數、強盜與海盜的移動、含船的最長路線。
  */
 
@@ -228,7 +228,7 @@ export function stageKnightPirate(state: GameState, rng: Rng, odds = KNIGHT_PIRA
 
 export const seafarersKit: ModuleTestKit = {
   id: 'seafarers',
-  responseCommands: ['gold.choose'],
+  responseCommands: ['gold.choose', 'pirate.gift'],
 
   conservation(state: GameState): readonly string[] {
     const problems: string[] = [];

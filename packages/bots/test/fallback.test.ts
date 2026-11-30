@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fallbackPolicy } from '../src/fallback.ts';
+import { fallbackPolicy, pendingDuty } from '../src/fallback.ts';
 import { botSeed } from '../src/seed.ts';
 import {
   ALL_FALLBACK_SEEDS,
@@ -78,6 +78,37 @@ describe('fallback policy', () => {
     for (const id of others) {
       expect(fallbackPolicy.decide(viewFor(state, id), ctx(id))).toBeNull();
     }
+  });
+});
+
+describe('fallback steal in Cloth for Catan', () => {
+  /** 海盜移動後的偷牌 frame：第一位候選人沒有手牌、只有布匹。 */
+  function stealState(secondHasCard: boolean) {
+    const { state } = newBotGame({ profileId: 'sf-cloth-for-catan-2025', players: 3, seed: 1, setupMode: 'fixed' });
+    const [actor, first, second] = state.players.map((player) => player.id) as [string, string, string];
+    (state.moduleState!.seafarers as { cloth: { cloth: Record<string, number> } }).cloth.cloth[first] = 1;
+    if (secondHasCard) {
+      state.bank.ore -= 1;
+      state.players[2]!.resources.ore += 1;
+    }
+    state.turn.phase = 'action';
+    state.pending = { kind: 'steal', actor, hex: 0, candidates: [first, second], pirate: true };
+    return { state, actor, first, second };
+  }
+
+  it('skips a candidate without cards', () => {
+    const { state, actor, second } = stealState(true);
+    expect(pendingDuty(viewFor(state, actor), actor)).toEqual({ type: 'pending.steal', victim: second });
+  });
+
+  it('takes cloth when no candidate has a card', () => {
+    const { state, actor, first } = stealState(false);
+    const view = viewFor(state, actor);
+    expect(pendingDuty(view, actor)).toBeNull();
+    expect(fallbackPolicy.decide(view, { selfId: actor, level: 'standard', seed: botSeed(actor), offerPhases: {} })).toEqual({
+      type: 'cloth.steal',
+      victim: first,
+    });
   });
 });
 

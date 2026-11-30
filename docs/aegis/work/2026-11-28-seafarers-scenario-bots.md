@@ -109,3 +109,35 @@ B-POLICY-SEA+K：3 種子 1352 次比對、其中 10 次騎士阻擋改變答案
 - 審查指出、留給後續切片的覆蓋空洞：SFCK 的 `knight.chasePirate`、`sfckRobberTargets` 的 `pirate`／`robber` 分支、開局前出騎士移海盜在原本 16 局沒有走到（擴充後未重新量測）；海盜評分的覆蓋薄；`policy-instrument.test.ts` 只測 SF；`createWatchdog` 的 `progress` 沒有單元測試（第一個提供 `progress` 的切片補）。
 - 最新 head 的 `pnpm verify` 結果寫在 PR 內文。
 
+## SB0b：保底、安全與平台鉤子（不開放任何劇本）
+
+分支 `feat/sf-scenario-fallback`。
+
+### 內容
+
+| 位置 | 內容 |
+|---|---|
+| `packages/rules/src/index.ts` | 只新增匯出：`bonusIslands`（N1）、四個 SF frame kind（`HARBOR_FRAME` 匯出成 `SF_HARBOR_FRAME`）與四個指令常數（N2） |
+| `packages/bots/src/modules/seafarers/targets.ts`（新） | `robberTargets` fold：New Shores 原樣回傳、海盜巢穴回 `[]`、其他劇本與 hints 取交集 |
+| `seafarers/duty.ts` | 迷霧、禮物港口、海盜獎勵、擲 7 偷牌的 frame，布匹產地的偷布匹與選強盜、新世界的放港口 |
+| `seafarers/index.ts`、`plan.ts` | 掛上 fold、9 個 pacing 鍵、`pirate.gift` 回應指令；布匹產地與海盜巢穴 `longestRoad: false` |
+| `modules/types.ts`、`heuristic.ts` | N5 `answerPending`；`BasePending` 移到合約匯出 |
+| `base/duty.ts`、`heuristic.ts` | 偷牌先濾掉 `handSize = 0` 的候選 |
+| 測試 | `sf-scenarios-{fallback,fixed,fuzz}.test.ts`、`sf-scenario-states.ts`、`seafarersScenarios` family；server 的 `seafarers-scenario-bots.test.ts` 與 `bot-helpers.ts` |
+
+### 實測
+
+- `sf-golden`、`golden-base` 0 差異。
+- 偷牌過濾在布匹產地以外是 no-op：投影的 `handSize` 是 `totalCards`（含 C&K 商品）；偷牌候選只來自 base 的 `stealCandidates`（要求有牌，模組只會再縮小）與 SF 的海盜（只有布匹產地會列出 0 張手牌的人）。
+- 開發中另跑過一次不提交的探測：8 個劇本 × 各 setup mode × 3、4 人 × 種子 1–5 × 兩種混座（策略與保底），800 步、看門狗關閉，共 340 局，0 拒絕、0 卡死。保底局裡沒有出現 `fog.choose`、`pirate.gift`、`cloth.steal`，這三個靠固定盤面與 fuzz。
+- 本切片沒有劇本策略：standard 與 easy 在新 frame 上都退回保底。
+
+### 偏離
+
+- `sf-scenarios-fixed.test.ts` 另放三個鉤子案例（`awards`、New Shores 與海盜巢穴的 fold、未知 profile 不拋錯）。
+- server 參數化測試多一列 New Shores 對照，讓「已開放」的流程（`botFirst`、BotDriver 走完設置並擲第一次骰）在還沒有劇本開放時也有測到。
+- `liveSocket`、`humanStep` 移到 `packages/server/test/bot-helpers.ts`，`seafarers-bots.test.ts` 改為引用。
+
+### 驗證
+
+- 開 PR 前的雙審與最新 head 的 `pnpm verify` 結果寫在 PR 內文。
