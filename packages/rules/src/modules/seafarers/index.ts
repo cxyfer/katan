@@ -114,7 +114,7 @@ export function projectSeafarers(state: GameState) {
     ...(slot.pirateIslands ? { pirateIslands: projectPirateIslands(state, slot.pirateIslands) } : {}),
     // 新世界：現在抽到的港口與已放數量（尚未抽的港口不投影）。
     ...(slot.world ? { world: projectWorld(slot.world, state) } : {}),
-    // 卡坦奇觀的標記、各玩家的奇觀與層數（全部公開）；其餘劇本不帶此欄。
+    // 喀坦奇觀的標記、各玩家的奇觀與層數（全部公開）；其餘劇本不帶此欄。
     ...(slot.wonders ? { wonders: projectWonders(slot.wonders) } : {}),
   };
 }
@@ -170,7 +170,7 @@ export function seafarersHints(state: GameState, playerId: string, ctx: ModuleVi
     ...(view.pirateIslands ? pirateFrameHints(state, playerId) : {}),
     // 新世界設置階段的港口：只有輪到的玩家有選邊提示；其他劇本不帶這些鍵。
     ...(view.world ? worldHints(state, playerId) : {}),
-    // 卡坦奇觀才有奇觀提示欄位：可認領的奇觀與能否蓋下一層（只對自己的行動階段）；其他劇本的鍵集合不變（D7）。
+    // 喀坦奇觀才有奇觀提示欄位：可認領的奇觀與能否蓋下一層（只對自己的行動階段）；其他劇本的鍵集合不變（D7）。
     ...(view.wonders ? { wonders: wonderHints(state, playerId, ctx, inAction) } : {}),
     goldRequired: required,
     /**
@@ -215,7 +215,7 @@ function backtrackHint(
 
 export type SeafarersHints = ReturnType<typeof seafarersHints>;
 
-/** 卡坦奇觀的提示：現在可認領的奇觀，以及能否付得起並蓋下一層。 */
+/** 喀坦奇觀的提示：現在可認領的奇觀，以及能否付得起並蓋下一層。 */
 function wonderHints(state: GameState, playerId: string, ctx: ModuleViewContext, inAction: boolean): { claimable: string[]; buildable: boolean } {
   if (!inAction) return { claimable: [], buildable: false };
   const cost = nextLevelCost(state, playerId);
@@ -256,7 +256,7 @@ export const seafarersModule: RulesModule = {
     setModuleState(state, SEAFARERS, slot);
   },
 
-  // 卡坦奇觀：完成自己的奇觀，或達到目標分且層數比其他每位玩家都高（取代單純的目標分）。
+  // 喀坦奇觀：完成自己的奇觀，或達到目標分且層數比其他每位玩家都高（取代單純的目標分）。
   // 海盜巢穴：已收復自己的堡壘且達到目標分（自己的回合任一時刻）。
   winCause(state, playerId, score, ctx) {
     if (isPirateIslands(ctx)) return pirateCause(state, playerId, score, ctx);

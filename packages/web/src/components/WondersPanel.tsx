@@ -10,7 +10,7 @@ import { GameIcon, ResourceIcon } from './GameArt.tsx';
 import '../styles/seafarers.css';
 
 /**
- * 卡坦奇觀（The Wonders of Catan）的奇觀牌與每位玩家的進度。五張牌各自顯示條件與每層費用；
+ * 喀坦奇觀（The Wonders of Katan）的奇觀牌與每位玩家的進度。五張牌各自顯示條件與每層費用；
  * 被拿走的牌標出持有者與層數。符合條件的牌可認領（`wonder.choose`），自己的奇觀付得起就可蓋下一層
  * （`wonder.build`）。這個面板與渲染器無關：SVG 與 3D 兩種棋盤都用它操作。其他劇本不顯示。
  */

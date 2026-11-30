@@ -1,5 +1,5 @@
 /**
- * 卡坦奇觀瀏覽器證據的盤面準備：讀 stdin 的持久化 state（JSON）。
+ * 喀坦奇觀瀏覽器證據的盤面準備：讀 stdin 的持久化 state（JSON）。
  * - `check`：確認所有已建村落都在大島（島 1），沒有在 Great Wall／Great Bridge／X 標記的交叉點，並回傳各玩家的村落數；
  * - `plan`：挑一個 Great Wall 標記的交叉點，周圍沒有任何建築，讓 test-only 夾具能直接放一座村落；
  *   另回傳 Great Bridge 標記的頂點（給別的玩家當作已被拿走的奇觀）。Python 不自己推導拓樸。

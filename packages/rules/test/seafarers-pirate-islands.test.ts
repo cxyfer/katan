@@ -1451,7 +1451,7 @@ describe('Pirate Islands views and isolation (D7)', () => {
     expect(sf(state, 'p2').pirateLine).toMatchObject({ next: 'beachhead', edges: shared.lines.p2!.edges });
   });
 
-  it('其他劇本沒有 pirateIslands 狀態、提示與船線限制（New Shores 與 Cloth for Catan 的船規則不變）', () => {
+  it('其他劇本沒有 pirateIslands 狀態、提示與船線限制（New Shores 與 Cloth for Katan 的船規則不變）', () => {
     for (const profileId of ['sf-new-shores-2025', 'sf-cloth-for-catan-2025']) {
       const state = emptySeafarersGame(3, 0, 'action', profileId);
       expect(seafarersState(state).pirateIslands).toBeUndefined();

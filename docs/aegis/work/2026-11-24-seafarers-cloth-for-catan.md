@@ -1,4 +1,4 @@
-# Seafarers scenario S6: Cloth for Catan
+# Seafarers scenario S6: Cloth for Katan
 
 Advisory work record for slice S6 of
 [the scenarios spec](../specs/2026-11-22-seafarers-scenarios.md) (D2–D5, D7,
@@ -13,7 +13,7 @@ the cloth ending, rule version `sf-2025.3`), enabled by this slice.
 
 | Id | Edition | Publication | File | SHA-256 | Pages used |
 |---|---|---|---|---|---|
-| SF25 | CATAN – Seafarers, 2025 (`v6.250401`) | CN3083 | `CN3083 CATAN–Seafarers Rulebook 2025 secured reduced.pdf` (20 pp.) | `a499abe2b613afd618dd3c806790400c7e84adebcc9b9ab19a24fb80dd04b099` (same file as `2026-11-01-seafarers.md`) | 2–3 (rules), 14–15 (Cloth for Catan: component table, setup, additional rules, victory, variable setup; the map is a two-page spread) |
+| SF25 | Seafarers, 2025 (`v6.250401`) | CN3083 | 20 pp. | `a499abe2b613afd618dd3c806790400c7e84adebcc9b9ab19a24fb80dd04b099` (same file as `2026-11-01-seafarers.md`) | 2–3 (rules), 14–15 (Cloth for Katan: component table, setup, additional rules, victory, variable setup; the map is a two-page spread) |
 
 Rendered pages (outside the repository, read as images): `p14.png`
 `d67737770510e74b317f3e71948e4d4d3fe5f74fe958135f4353786b71e744cd`, `p15.png`

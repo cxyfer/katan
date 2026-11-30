@@ -402,7 +402,7 @@
       "name": "wonders-of-catan-lobby-variable",
       "status": "PASS",
       "note": "lobby: wonders-of-catan, setup mode switched to variable and saved",
-      "sha256": "85659364626c8aed3364a0cc4b6bb53f7720a88f24a7c285ce05cd1689fe25ed",
+      "sha256": "50afb356eddbde1800e053ca74621a63af8b815c0aae30567f7b2d2c3366ddee",
       "viewport": {
         "width": 1366,
         "height": 900

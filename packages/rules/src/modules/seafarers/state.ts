@@ -36,7 +36,7 @@ export interface SeafarersState {
   pirateIslands?: PirateIslandsState;
   /** 新世界（new-world）的港口設置階段；其他劇本沒有此欄位。 */
   world?: WorldState;
-  /** 卡坦奇觀（wonders-of-catan）的標記、各玩家的奇觀與層數；其他劇本沒有此欄位。 */
+  /** 喀坦奇觀（wonders-of-catan）的標記、各玩家的奇觀與層數；其他劇本沒有此欄位。 */
   wonders?: WondersState;
 }
 

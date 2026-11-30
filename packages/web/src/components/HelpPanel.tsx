@@ -28,7 +28,7 @@ export function HelpPanel({ controller }: { controller: TableController }) {
   // 新世界：隨機版圖、輪流放港口、home islands 與每座非 home 島 1 分。
   const newWorld = scenario === 'new-world';
   const harborWorld = seafarersView(controller.state.game?.view)?.world ?? null;
-  // 卡坦奇觀：小島獎勵每座 1 分、沒有海盜與金礦產出的特殊規則，另有奇觀與兩種終局。
+  // 喀坦奇觀：小島獎勵每座 1 分、沒有海盜與金礦產出的特殊規則，另有奇觀與兩種終局。
   const wonders = scenario === 'wonders-of-catan';
   // 海盜巢穴：船線、巡弋海盜、戰船、進攻堡壘與收復；沒有島嶼獎勵、最長道路與強盜。
   const pirateIslands = scenario === 'pirate-islands';

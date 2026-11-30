@@ -16,12 +16,12 @@ of rule or card text.
 
 | Id | Edition | Publication id | File | SHA-256 | Accessed |
 |---|---|---|---|---|---|
-| TB25 | CATAN – Traders & Barbarians Expansion, 2025 English rulebook (6th edition), page footers `v6.250701` | CN3089 | [`CN3089 CATAN – T&B Rulebook.pdf`](https://www.catan.com/sites/default/files/2025-04/CN3089%20CATAN%20%E2%80%93%20T%26B%20Rulebook.pdf), 24 pages, 27,843,748 bytes, PDF created 2025-03-10 | `7c4938dc45480ed28fde1fccbeca450c815b36ee2f4ed57107650013313acaaf` | 2026-11-01 |
+| TB25 | Traders & Barbarians Expansion, 2025 English rulebook (6th edition), page footers `v6.250701` | CN3089 | [rulebook](https://www.catan.com/sites/default/files/2025-04/CN3089%20CATAN%20%E2%80%93%20T%26B%20Rulebook.pdf), 24 pages, 27,843,748 bytes, PDF created 2025-03-10 | `7c4938dc45480ed28fde1fccbeca450c815b36ee2f4ed57107650013313acaaf` | 2026-11-01 |
 
 Read page by page (text extraction plus rendered page images for every map,
 component and example). Pages: 2–3 components, 4 Friendly Robber and Harbors
-of Catan, 4–6 Event Cards, 7–8 Catan for Two, 9–10 Fishing on Catan, 11–12
-Rivers of Catan, 13–14 Merchant Trains, 15–19 Barbarian Attack, 20–24 Traders
+of Katan, 4–6 Event Cards, 7–8 Katan for Two, 9–10 Fishing on Katan, 11–12
+Rivers of Katan, 13–14 Merchant Trains, 15–19 Barbarian Attack, 20–24 Traders
 & Barbarians.
 
 Out of scope and not read for this phase: the T&B 5–6 rulebook (CN3090) and
@@ -45,11 +45,11 @@ with the five scenarios (p. 2).
   valid, move it to the desert and steal 1 random card from a player with an
   adjacent building who has more than 2 VP. Combines with all T&B variants and
   scenarios without changes.
-- **Harbors of Catan** (p. 4). One Strongest Ports tile, worth 2 VP: the first
+- **Harbors of Katan** (p. 4). One Strongest Ports tile, worth 2 VP: the first
   player with 3 VP in buildings on ports takes it; a player with more VP in
   buildings on ports takes it immediately. Victory at 11 VP. Combined with
-  other CATAN products: +1 VP to that target.
-- **CATAN Event Cards** (pp. 4–6). 37 cards: 36 events plus New Year. Deck:
+  other products: +1 VP to that target.
+- **Event Cards** (pp. 4–6). 37 cards: 36 events plus New Year. Deck:
   set New Year aside, shuffle 36, deal 5 face down, New Year on top of them,
   the remaining cards on top. Instead of rolling, reveal the top card, resolve
   its event, then produce or resolve a 7 by the card's number disc; New Year
@@ -72,10 +72,10 @@ with the five scenarios (p. 2).
   then steal; Robber Flees: no effect), Traders & Barbarians p. 24
   (Earthquake: 2 MP to move along a damaged road; Robber Attacks: the
   scenario's 7; Robber Flees: no effect).
-- **Catan for Two** (pp. 7–8): two players with two neutral players and trade
+- **Katan for Two** (pp. 7–8): two players with two neutral players and trade
   tokens. Out of scope (2-player mode deferred).
 
-### Fishing on Catan (pp. 9–10)
+### Fishing on Katan (pp. 9–10)
 
 - Components: 6 fishing ground tiles numbered 4, 5, 6, 8, 9, 10; 1 lake hex
   showing 2, 3, 11, 12; 29 fish tokens (11 × one fish, 10 × two, 8 × three);
@@ -113,10 +113,10 @@ with the five scenarios (p. 2).
   the robber and cannot be traded.
 - Victory: 10 VP, 11 with the old boot.
 
-### Rivers of Catan (pp. 11–12)
+### Rivers of Katan (pp. 11–12)
 
 - Components: two river tiles (a four-hex and a three-hex river), 1 Wealthiest
-  Catanian tile (+1 VP), 4 Poor Catanian tiles (−2 VP), 40 coins (15 × 5 gold,
+  Katanian tile (+1 VP), 4 Poor Katanian tiles (−2 VP), 40 coins (15 × 5 gold,
   25 × 1 gold = 100 gold), 12 bridges (3 per colour), 4 player aids.
 - Setup: return 2 hills, 2 pastures, 2 mountains and the desert. River tiles
   as printed: four-hex river mountains `(-1,-1)`, hills `(-1,0)`, pasture
@@ -125,7 +125,7 @@ with the five scenarios (p. 2).
   1 mountains) are random. Number discs: set aside the 2, place the rest as
   normal from a corner skipping the swamps, then put the 2 on the 12 hex (it
   produces on 2 and 12). Robber on either swamp. Each player takes 3 bridges,
-  an aid and a Poor Catanian tile.
+  an aid and a Poor Katanian tile.
 - Bridge sites: where the river crosses or meets an edge. From the tile art:
   four-hex river at mountains|hills, hills|pasture, pasture|swamp and the
   swamp's lower-left coast; three-hex river at mountains|hills, hills|swamp
@@ -140,8 +140,8 @@ with the five scenarios (p. 2).
   1 resource of choice, up to twice per turn. Coins may be used in trades with
   players; they do not count on a 7, cannot be stolen, and Monopoly cannot
   take them.
-- Wealth: the unique player with most gold holds Wealthiest Catanian (tie: in
-  the supply); every player with the least gold holds a Poor Catanian tile.
+- Wealth: the unique player with most gold holds Wealthiest Katanian (tie: in
+  the supply); every player with the least gold holds a Poor Katanian tile.
 - Victory: 10 VP.
 
 ### Merchant Trains (pp. 13–14)

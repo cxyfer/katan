@@ -29,7 +29,7 @@ export function ResultScreen({ controller }: { controller: TableController }) {
   const shared = winners.length > 1;
   // 布匹耗盡的終局不是靠目標分，所以不顯示目標分（單一或共同勝者都一樣）。
   const clothEnd = result?.cause === 'clothExhausted';
-  // 卡坦奇觀的終局（完成奇觀，或 10 分且層數最高）也不是靠「達到目標分」，所以同樣不顯示目標分。
+  // 喀坦奇觀的終局（完成奇觀，或 10 分且層數最高）也不是靠「達到目標分」，所以同樣不顯示目標分。
   const wonderEnd = result?.cause === 'wonderComplete' || result?.cause === 'wonderLead';
   // 海盜巢穴：收復自己的堡壘且 10 分；分數照常帶目標分，原因另有說明。
   const fortressEnd = result?.cause === 'fortressRecaptured';
