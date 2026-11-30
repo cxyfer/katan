@@ -8,18 +8,17 @@
  * 4. gold frame 等待中重啟伺服器，恢復後 Bot 繼續作答，對局可以推進。
  */
 
-import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GOLD_FRAME, RESOURCES, type GameState, type GameView } from '@katan/rules';
-import { createBotPolicy, fallbackPolicy, type BotCommand, type BotPolicy } from '@katan/bots';
+import { createBotPolicy, type BotPolicy } from '@katan/bots';
 import { loadConfig, type BotSettings } from '../src/config.ts';
 import type { BotDriverDeps } from '../src/bot-driver.ts';
-import type { Connection } from '../src/rooms.ts';
 import { startService, type RunningService } from '../src/main.ts';
 import { createClient, startHarness, type TestClient, type TestHarness } from './helpers.ts';
+import { humanStep, id, liveSocket, type Receipt, type Snapshot } from './bot-helpers.ts';
 
 const FAST_BOTS: BotSettings = {
   ...loadConfig().bots,
@@ -40,17 +39,6 @@ afterAll(async () => {
   await harness.close();
 });
 
-interface Snapshot {
-  revision: number;
-  view: GameView;
-}
-
-interface Receipt {
-  outcome: 'accepted' | 'rejected';
-  revision: number;
-  error?: { messageId: string };
-}
-
 interface RoomShape {
   id: string;
   members: { playerId: string; bot: boolean; seat: number }[];
@@ -60,10 +48,6 @@ interface LogEntry {
   level: string;
   message: string;
   meta: Record<string, unknown>;
-}
-
-function id(prefix: string): string {
-  return `${prefix}-${randomUUID().slice(0, 8)}`;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -77,13 +61,6 @@ async function waitFor(check: () => Promise<boolean>, label: string, timeoutMs =
     await sleep(15);
   }
   throw new Error(`timed out waiting for ${label}`);
-}
-
-/** 以假連線模擬真人的 live socket；Bot 只在有真人在線時推進。 */
-async function liveSocket(service: RunningService, roomId: string, playerId: string): Promise<() => Promise<void>> {
-  const connection: Connection = { id: randomUUID(), playerId, roomId, send() {}, close() {} };
-  await service.rooms.registerConnection(connection);
-  return () => service.rooms.unregisterConnection(connection);
 }
 
 function driverDeps(service: RunningService): BotDriverDeps {
@@ -154,27 +131,6 @@ async function seaGame(
   const { gameId } = host.expectOk<{ gameId: string }>(await host.post(`/api/rooms/${room.id}/start`));
   expect((await state(gameId, service)).profileId).toBe(options.profileId ?? 'sf-new-shores-2025');
   return { roomId: room.id, gameId, botIds: room.members.filter((member) => member.bot).map((member) => member.playerId) };
-}
-
-/** 真人座位用保底策略走一步（放置、擲骰、結束回合）。 */
-async function humanStep(client: TestClient, gameId: string): Promise<BotCommand | null> {
-  const snapshot = client.expectOk<Snapshot>(await client.get(`/api/games/${gameId}`));
-  const command = fallbackPolicy.decide(snapshot.view, {
-    selfId: client.playerId!,
-    level: 'standard',
-    seed: 1,
-    offerPhases: {},
-  });
-  if (!command) return null;
-  const receipt = client.expectOk<Receipt>(
-    await client.post(`/api/games/${gameId}/commands`, {
-      commandId: id('human'),
-      expectedRevision: snapshot.revision,
-      command,
-    }),
-  );
-  expect(receipt.outcome).toBe('accepted');
-  return command;
 }
 
 /** 走完 setup：輪到真人時以保底放置，Bot 的席位由排程器推進（需要真人在線）。 */

@@ -6,13 +6,13 @@
  *
  * 用法：座位用 `createBotPolicy(level, { modules: instrument.wrap(botModulesOf(profile)) })`，每個決策送出時
  * （例如 `runBotGame` 的 `onDecision`）呼叫一次 `instrument.observe`。一局建一個，所有座位共用。
- * 包裝只記錄回傳值，不改變決策與亂數消耗。目前包 `setup` 與 `answerFrame`。
+ * 包裝只記錄回傳值，不改變決策與亂數消耗。包 `setup`、`answerFrame` 與 `answerPending`。
  */
 
 import type { BotModule, TurnContext } from '../src/modules/types.ts';
 import type { BotCommand } from '../src/types.ts';
 
-export type StrategyHook = 'setup' | 'answerFrame';
+export type StrategyHook = 'setup' | 'answerFrame' | 'answerPending';
 
 export interface ObservedDecision {
   readonly actor: string;
@@ -54,6 +54,9 @@ export function createPolicyInstrument(): PolicyInstrument {
         ...(module.setup ? { setup: (turn) => capture('setup', turn, module.setup!(turn)) } : {}),
         ...(module.answerFrame
           ? { answerFrame: (turn, frame) => capture('answerFrame', turn, module.answerFrame!(turn, frame)) }
+          : {}),
+        ...(module.answerPending
+          ? { answerPending: (turn, pending) => capture('answerPending', turn, module.answerPending!(turn, pending)) }
           : {}),
       })),
 

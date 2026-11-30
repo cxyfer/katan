@@ -11,8 +11,6 @@ import {
   type CardKind,
   type Command,
   type GameView,
-  type PublicModulePendingView,
-  type PublicPendingView,
   type Resource,
 } from '@katan/rules';
 import { bankHas } from './bank.ts';
@@ -37,7 +35,7 @@ import { LEVEL_PARAMS, type LevelParams } from './level.ts';
 import { fallbackDecision } from './fallback.ts';
 import { collectScored, firstAnswer, isModuleFrame, rescoreDelta } from './modules/compose.ts';
 import { botModulesOf } from './modules/registry.ts';
-import type { BotModule, Scored, TurnContext } from './modules/types.ts';
+import type { BasePending, BotModule, Scored, TurnContext } from './modules/types.ts';
 import { Turn } from './turn.ts';
 import {
   acceptMargin,
@@ -75,7 +73,8 @@ function decide(
       if (!pending.responders.includes(ctx.selfId)) return null;
       return firstAnswer(turn.modules, (module) => module.answerFrame?.(turn, pending)) ?? duty();
     }
-    return basePendingDecision(turn, pending) ?? duty();
+    const answer = firstAnswer(turn.modules, (module) => module.answerPending?.(turn, pending));
+    return (answer !== undefined ? answer : basePendingDecision(turn, pending)) ?? duty();
   }
   if (view.turn.phase === 'setup') {
     if (view.turn.playerId !== ctx.selfId) return null;
@@ -113,8 +112,6 @@ export function turnContext(
 // ---------------------------------------------------------------------------
 // 待決效果
 // ---------------------------------------------------------------------------
-
-type BasePending = Exclude<NonNullable<PublicPendingView>, PublicModulePendingView>;
 
 function basePendingDecision(turn: TurnContext, pending: BasePending): BotCommand | null {
   const { ctx } = turn;
@@ -175,10 +172,12 @@ function discardDecision(turn: TurnContext, count: number): Command | null {
   return { type: 'pending.discard', resources: out };
 }
 
+/** 偷牌對象；沒有手牌的候選（布匹產地海盜：只有布匹）不能用 `pending.steal` 偷，先濾掉。 */
 function stealVictim(turn: TurnContext, candidates: readonly string[]): string | null {
-  const scored = candidates.map((id) => {
+  const scored = candidates.flatMap((id) => {
     const player = turn.view.players.find((candidate) => candidate.id === id);
-    return { item: id, score: (player?.handSize ?? 0) * 10 + (player?.publicScore ?? 0) };
+    const cards = player?.handSize ?? 0;
+    return cards > 0 ? [{ item: id, score: cards * 10 + (player?.publicScore ?? 0) }] : [];
   });
   return turn.pick(scored);
 }

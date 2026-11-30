@@ -46,6 +46,9 @@ const PLANS_KEPT = 3;
 export const ETA_PER_SHIP = 0.35;
 
 export const seafarersEconomy: BotEconomyHooks = {
+  // 布匹產地與海盜巢穴沒有最長道路（規則端以 `awardRules` 關閉）。
+  awards: (model) =>
+    model.profile.scenario === 'cloth-for-catan' || model.profile.scenario === 'pirate-islands' ? { longestRoad: false } : {},
   costs: () => ({ ship: SHIP_COST }),
   piecesLeft: (model) => ({ ships: shipsLeft(model) }),
   // 島嶼計畫在前、沿海計畫在後：同分時保留這個順序（模組計畫同分不依路口編號重排）。

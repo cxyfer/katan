@@ -580,13 +580,27 @@ describe('module registration (SF-1)', () => {
     expect(botsCanPlay(getProfile('sf-ck-new-shores-2025') as ProfileDefinition)).toBe(true);
   });
 
-  it('merges the planned pacing, keeps the window limit and lets gold responders answer', () => {
-    expect(SEAFARERS_PACING).toEqual({ 'build.ship': 900, 'setup.placeShip': 600, 'ship.move': 700, 'gold.choose': 800 });
+  it('merges the planned pacing, keeps the window limit and lets frame responders answer', () => {
+    expect(SEAFARERS_PACING).toEqual({
+      'build.ship': 900,
+      'setup.placeShip': 600,
+      'ship.move': 700,
+      'gold.choose': 800,
+      'fog.choose': 700,
+      'harbor.place': 800,
+      'world.harbor': 800,
+      'cloth.robber': 800,
+      'cloth.steal': 800,
+      'seven.steal': 700,
+      'pirate.gift': 700,
+      'wonder.choose': 1000,
+      'wonder.build': 900,
+    });
     for (const [type, ms] of Object.entries(SEAFARERS_PACING)) expect(BOT_PACING[type]).toBe(ms);
     expect(BOT_MODULES.get('seafarers')!.maxCommandsPerWindow).toBeUndefined();
     for (const profile of profiles) expect(botCommandLimit(profile, 40)).toBe(40);
     for (const profile of profiles) {
-      expect([...botResponseCommands(profile)].sort()).toEqual([...BASE_RESPONSE_COMMANDS, 'gold.choose'].sort());
+      expect([...botResponseCommands(profile)].sort()).toEqual([...BASE_RESPONSE_COMMANDS, 'gold.choose', 'pirate.gift'].sort());
     }
     // 其他 profile 不受影響。
     expect(botResponseCommands(getProfile('base-2025')!)).toEqual(BASE_RESPONSE_COMMANDS);
@@ -594,10 +608,13 @@ describe('module registration (SF-1)', () => {
 
   it('hooks nothing the skeleton never calls', () => {
     const module = BOT_MODULES.get('seafarers')!;
-    for (const hook of ['phase', 'endWindow', 'robberTargets', 'rescore', 'trade'] as const) expect(hook in module).toBe(false);
-    for (const hook of ['awards', 'cardKinds', 'rates', 'weights', 'hexYield', 'vertexBlocker', 'siteBlocked', 'routeEdge']) {
+    for (const hook of ['phase', 'endWindow', 'rescore', 'trade'] as const) expect(hook in module).toBe(false);
+    for (const hook of ['cardKinds', 'rates', 'weights', 'hexYield', 'vertexBlocker', 'siteBlocked', 'routeEdge']) {
       expect(module.economy && hook in module.economy).toBeFalsy();
     }
+    // 劇本 bot（SB0b）起提供：盜賊目標 fold 與獎項。
+    expect(typeof module.robberTargets).toBe('function');
+    expect(typeof module.economy?.awards).toBe('function');
   });
 
   it('keeps the gold frame resolvable in every resource order', () => {

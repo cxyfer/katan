@@ -57,9 +57,10 @@ describe('bot ruleset support', () => {
     }
   });
 
-  it('refuses bot seats on the eight further Seafarers scenario profiles (S0)', () => {
-    const ids = ['sf-four-islands-2025', 'sf-fog-islands-2025', 'sf-through-the-desert-2025', 'sf-forgotten-tribe-2025', 'sf-cloth-for-catan-2025', 'sf-pirate-islands-2025', 'sf-wonders-of-catan-2025', 'sf-new-world-2025'];
-    for (const id of ids) {
+  // 劇本 bot 的開放切片逐一把自己的劇本從這份清單移除。
+  it('refuses bot seats on the Seafarers scenario profiles that are not open yet', () => {
+    const closed = ['sf-four-islands-2025', 'sf-fog-islands-2025', 'sf-through-the-desert-2025', 'sf-forgotten-tribe-2025', 'sf-cloth-for-catan-2025', 'sf-pirate-islands-2025', 'sf-wonders-of-catan-2025', 'sf-new-world-2025'];
+    for (const id of closed) {
       const profile = getProfile(id)!;
       expect(botsCanPlay(profile), id).toBe(false);
       expect(botLevelsFor(profile), id).toEqual([]);
@@ -164,7 +165,7 @@ describe('bot module registry', () => {
     const combined = profileWith(['seafarersCitiesKnights', 'seafarers', 'citiesKnights']);
     expect(botCommandLimit(combined, 40)).toBe(40);
     expect(botResponseCommands(combined)).toEqual(
-      new Set([...BASE_RESPONSE_COMMANDS, 'gold.choose', ...CK_PENDING_COMMANDS]),
+      new Set([...BASE_RESPONSE_COMMANDS, 'gold.choose', 'pirate.gift', ...CK_PENDING_COMMANDS]),
     );
     expect(CK_PENDING_COMMANDS).toHaveLength(13);
     expect([...BASE_RESPONSE_COMMANDS].sort()).toEqual([

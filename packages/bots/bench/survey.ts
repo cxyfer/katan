@@ -102,7 +102,6 @@ const SCENARIO_EVENTS = [
 
 /**
  * 策略作答表固定列出的劇本指令（spec §4.3 中由模組鉤子作答的）：只要有人送過就列出，0 次策略作答也要看得到。
- * `cloth.steal` 走 `answerPending`，`policy-instrument.ts` 包住它之前（SB0b）一律記成 0。
  */
 const SCENARIO_COMMANDS = ['cloth.robber', 'world.harbor', 'fog.choose', 'harbor.place', 'cloth.steal', 'seven.steal', 'pirate.gift', 'gold.choose'];
 
@@ -741,7 +740,7 @@ function scenarioSection(all: readonly GameRecord[]): string[] {
     }),
   );
   if (rows.length > 0) {
-    lines.push('Commands answered by a module strategy hook (`setup`, `answerFrame`; duty and base answers excluded):', '');
+    lines.push('Commands answered by a module strategy hook (`setup`, `answerFrame`, `answerPending`; duty and base answers excluded):', '');
     lines.push(...table(['command', 'role', 'strategy', 'total'], rows), '');
   }
   return lines;

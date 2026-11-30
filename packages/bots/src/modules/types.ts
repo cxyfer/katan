@@ -16,6 +16,7 @@ import type {
   MoveRobberPending,
   ProfileDefinition,
   PublicModulePendingView,
+  PublicPendingView,
   PublicPlayerView,
   Rng,
 } from '@katan/rules';
@@ -34,6 +35,9 @@ export interface Scored<T> {
 
 /** 與 rules 的 MoveRobberPending.cause 同步（view 的 cause 只是 string）。 */
 export type RobberCause = MoveRobberPending['cause'];
+
+/** 非模組的待決效果（base 的 discard、moveRobber、steal 等）。 */
+export type BasePending = Exclude<NonNullable<PublicPendingView>, PublicModulePendingView>;
 
 /** 盜賊目標：hex index；null 是外框（SF 海盜離場）。 */
 export type BanditTarget = number | null;
@@ -167,6 +171,12 @@ export interface BotModule {
    * gold）由模組自行檢查 `responders[0] === self`。
    */
   answerFrame?(turn: TurnContext, frame: PublicModulePendingView): BotCommand | null | undefined;
+  /**
+   * 搶先回應 base 的待決效果（例如布匹產地以 `cloth.steal` 取代 `pending.steal`）。骨架在 base 的決定之前依模組順序
+   * 詢問，第一個非 undefined 勝出：undefined 表示沒意見、照舊走 base；null 改走保底。模組要自己檢查是不是輪到自己。
+   * 沒有模組提供時不呼叫。
+   */
+  answerPending?(turn: TurnContext, pending: BasePending): BotCommand | null | undefined;
   setup?(turn: TurnContext): BotCommand | null | undefined;
   preroll?(turn: TurnContext): readonly Scored<BotCommand>[];
   actions?(turn: TurnContext): readonly Scored<BotCommand>[];
