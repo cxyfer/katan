@@ -23,7 +23,7 @@ import { botModulesOf } from '../src/modules/registry.ts';
 import type { BotModule } from '../src/modules/types.ts';
 import { createBotPolicy } from '../src/policy.ts';
 import type { BotCommand } from '../src/types.ts';
-import { cloneState, newBotGame, viewFor } from './harness.ts';
+import { cloneState, GAME_TIMEOUT, newBotGame, viewFor } from './harness.ts';
 import { createPolicyInstrument } from './policy-instrument.ts';
 import {
   actionStates,
@@ -53,19 +53,20 @@ function answers(state: GameState, label: string): BotCommand[] {
   });
 }
 
+/** 取樣池的大小；`sample` 與 `firstStaged` 共用同一批對局。 */
+const POOL = 40;
+
 function sample(profileId: string): GameState {
-  const [state] = actionStates(profileId, 'fixed', 1);
-  const copy = cloneState(state!);
-  copy.offers = [];
-  return copy;
+  const state = actionStates(profileId, 'fixed', POOL)[0]!;
+  state.offers = [];
+  return state;
 }
 
 /** 依序試取樣狀態，回傳第一個能注入成功（且滿足 `accept`）的盤面。 */
 function firstStaged(profileId: string, stage: (state: GameState) => boolean): GameState {
-  for (const state of actionStates(profileId, 'fixed', 40)) {
-    const copy = cloneState(state);
-    copy.offers = [];
-    if (stage(copy)) return copy;
+  for (const state of actionStates(profileId, 'fixed', POOL)) {
+    state.offers = [];
+    if (stage(state)) return state;
   }
   throw new Error(`no sampled ${profileId} state can be staged`);
 }
@@ -81,7 +82,7 @@ function without(state: GameState, hook: 'robberTargets'): BotModule[] {
 const applies = (state: GameState, command: BotCommand): boolean =>
   applyCommand(state, owingSeat(state), command, seededRng(99)).ok;
 
-describe('frames of the further Seafarers scenarios (duty)', () => {
+describe('frames of the further Seafarers scenarios (duty)', { timeout: GAME_TIMEOUT }, () => {
   it('answers the fog choice', () => {
     const state = sample('sf-fog-islands-2025');
     expect(stageFog(state, seededRng(1))).toBe(true);
@@ -130,7 +131,7 @@ describe('frames of the further Seafarers scenarios (duty)', () => {
   });
 });
 
-describe('scenario hooks', () => {
+describe('scenario hooks', { timeout: GAME_TIMEOUT }, () => {
   const module = botModulesOf(requireProfile('sf-new-shores-2025'))[0]!;
   const awardsOf = (profileId: string) => {
     const { state } = newBotGame({ profileId, players: 3, seed: 1 });
@@ -164,7 +165,7 @@ describe('scenario hooks', () => {
   });
 });
 
-describe('the answerPending hook', () => {
+describe('the answerPending hook', { timeout: GAME_TIMEOUT }, () => {
   /** 兩位候選人都有手牌，第二位比較多：base 挑第二位，保底挑第一位，三種回傳值才分得開。 */
   function stealState() {
     const state = sample('sf-cloth-for-catan-2025');
@@ -209,7 +210,7 @@ describe('the answerPending hook', () => {
   });
 });
 
-describe('sea targets of the further Seafarers scenarios', () => {
+describe('sea targets of the further Seafarers scenarios', { timeout: GAME_TIMEOUT }, () => {
   const targetsOf = (state: GameState) => {
     const seat = actorOf(state).id;
     const view = viewFor(state, seat);
@@ -244,7 +245,7 @@ describe('sea targets of the further Seafarers scenarios', () => {
   });
 });
 
-describe('robber targets of the further Seafarers scenarios', () => {
+describe('robber targets of the further Seafarers scenarios', { timeout: GAME_TIMEOUT }, () => {
   it('Forgotten Tribe: never moves the robber to a hex without a number disc', () => {
     const state = sample('sf-forgotten-tribe-2025');
     // 強盜放回 −1 之外的任意位置都一樣；這裡只佈置移動義務。

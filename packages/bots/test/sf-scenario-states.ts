@@ -51,8 +51,20 @@ export function actorOf(state: GameState): PlayerState {
   return state.players[state.turn.seat]!;
 }
 
-/** 行動階段、沒有待決效果的取樣狀態（3 人混座局，每 `every` 步取一個）。 */
+const SAMPLES = new Map<string, GameState[]>();
+
+/**
+ * 行動階段、沒有待決效果的取樣狀態（3 人混座局，每 `every` 步取一個）。取樣要跑真實對局，同一個檔案裡
+ * 重複使用；每次回傳新的複本。
+ */
 export function actionStates(profileId: string, setupMode: SetupMode, count: number, every = 9): GameState[] {
+  const key = `${profileId}/${setupMode}/${count}/${every}`;
+  let cached = SAMPLES.get(key);
+  if (!cached) SAMPLES.set(key, (cached = playForStates(profileId, setupMode, count, every)));
+  return cached.map(cloneState);
+}
+
+function playForStates(profileId: string, setupMode: SetupMode, count: number, every: number): GameState[] {
   const out: GameState[] = [];
   for (let seed = 1; out.length < count && seed <= 12; seed++) {
     const seats: BotSeat[] = (['standard', 'fallback', 'easy'] as const).map((role, index) => ({
