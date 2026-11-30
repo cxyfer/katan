@@ -166,23 +166,52 @@ export const GENERIC_MATRIX: readonly MatrixEntry[] = (() => {
 export const BASE_SEED_COUNT = 10;
 /** 擴充 profile 的預設種子數；發布閘門以 `BOTS_SEEDS=10` 覆寫（RELEASING.md Pre-flight）。 */
 export const EXTENSION_SEED_COUNT = 3;
+/** Seafarers 劇本 profile 的預設種子數（劇本 bot spec §7.1：CI 每組 1 個）。 */
+export const SCENARIO_SEED_COUNT = 1;
+/** Seafarers 劇本 profile 的種子上限：發布閘門（`BOTS_SEEDS=10`）跑 5 個。 */
+export const SCENARIO_RELEASE_SEED_COUNT = 5;
 
 function isBaseProfile(profile: Pick<ProfileDefinition, 'ruleModules'>): boolean {
   return profile.ruleModules.length === 0;
 }
 
-/** `BOTS_SEEDS`：擴充 profile 的種子數；沒設定時用預設，設了卻不是正整數就報錯，不默默少跑。 */
-export function extensionSeedCount(): number {
+/**
+ * Seafarers 的劇本 profile：有劇本、而且不是 New Shores（SF+CK 的劇本是 New Shores，不算）。T&B 與 E&P 的
+ * profile 也有 `scenario`，所以要一併看模組，它們的種子數不變。
+ */
+export function isSeafarersScenario(profile: Pick<ProfileDefinition, 'ruleModules' | 'scenario'>): boolean {
+  return profile.ruleModules.includes('seafarers') && profile.scenario !== null && profile.scenario !== 'new-shores';
+}
+
+/** `BOTS_SEEDS` 指定的種子數；沒設定回 null，設了卻不是正整數就報錯，不默默少跑。 */
+function requestedSeedCount(): number | null {
   const raw = process.env.BOTS_SEEDS;
-  if (raw === undefined || raw === '') return EXTENSION_SEED_COUNT;
+  if (raw === undefined || raw === '') return null;
   // 只收十進位正整數：Number() 會接受 '1e1'、' 3'、'0x3'，那些都不是使用者想要的種子數。
   if (!/^[1-9]\d*$/.test(raw)) throw new Error(`BOTS_SEEDS must be a positive integer, got "${raw}"`);
   return Number(raw);
 }
 
-/** B-GAME 的種子（1 起算）：base 固定 10 個，擴充 profile 預設 3 個、可由 `BOTS_SEEDS` 覆寫。 */
-export function seedsFor(profile: Pick<ProfileDefinition, 'ruleModules'>): number[] {
-  const count = isBaseProfile(profile) ? BASE_SEED_COUNT : extensionSeedCount();
+/** `BOTS_SEEDS`：擴充 profile 的種子數；沒設定時用預設。 */
+export function extensionSeedCount(): number {
+  return requestedSeedCount() ?? EXTENSION_SEED_COUNT;
+}
+
+/** Seafarers 劇本 profile 的種子數：`BOTS_SEEDS` 沒設定時 1，設成 n 時 min(n, 5)。 */
+export function scenarioSeedCount(): number {
+  return Math.min(requestedSeedCount() ?? SCENARIO_SEED_COUNT, SCENARIO_RELEASE_SEED_COUNT);
+}
+
+/**
+ * B-GAME 的種子（1 起算）：base 固定 10 個；Seafarers 劇本 profile 見 `scenarioSeedCount`；其餘擴充 profile
+ * 預設 3 個、可由 `BOTS_SEEDS` 覆寫。
+ */
+export function seedsFor(profile: Pick<ProfileDefinition, 'ruleModules' | 'scenario'>): number[] {
+  const count = isBaseProfile(profile)
+    ? BASE_SEED_COUNT
+    : isSeafarersScenario(profile)
+      ? scenarioSeedCount()
+      : extensionSeedCount();
   return Array.from({ length: count }, (_, index) => index + 1);
 }
 
@@ -229,6 +258,16 @@ const PROFILE_LIMITS: Readonly<Record<string, Partial<GameLimits>>> = {
   // Seafarers + Cities & Knights（SF+CK 計畫 §6.1、D4）：步數 6000（第一輪全 standard、不打卡的版本最多 2004 步，約為它的 3 倍，與 C&K 一致）、看門狗 72 次擲骰（`turn.roll` 次數，每回合恰好一次；paired 只有 Player 1 擲骰）。計畫的原型 mixed 40 局最長一段無創新高為 41 次擲骰（10.3 回合），72 約為它的 1.8 倍；超過約 50 次要提報（SFCK-3 回報 `longestStagnation`）。
   'sf-ck-new-shores-2025': { maxSteps: 6000, watchdogRolls: 72 },
   'sf-ck-new-shores-paired-2025': { maxSteps: 6000, watchdogRolls: 72 },
+  // Seafarers 其餘八個劇本（劇本 bot spec §7.1）：以下全是**暫訂值**，各開放切片依實測定稿並把量測寫在這裡。步數 5000、看門狗
+  // 60 次擲骰同預設（基線探測的健康局最多 654 步）；海盜巢穴與喀坦奇觀的進度（移除巢穴標記、蓋奇觀層）不加分，暫訂 8000 步、N=80。
+  'sf-four-islands-2025': { maxSteps: 5000, watchdogRolls: 60 },
+  'sf-through-the-desert-2025': { maxSteps: 5000, watchdogRolls: 60 },
+  'sf-fog-islands-2025': { maxSteps: 5000, watchdogRolls: 60 },
+  'sf-forgotten-tribe-2025': { maxSteps: 5000, watchdogRolls: 60 },
+  'sf-cloth-for-catan-2025': { maxSteps: 5000, watchdogRolls: 60 },
+  'sf-pirate-islands-2025': { maxSteps: 8000, watchdogRolls: 80 },
+  'sf-wonders-of-catan-2025': { maxSteps: 8000, watchdogRolls: 80 },
+  'sf-new-world-2025': { maxSteps: 5000, watchdogRolls: 60 },
   // Traders & Barbarians（T&B 計畫 §6.1；S2 一次加齊 8 筆，QA 在 W3 依實測調整）：plus 原型 20 種子 × 3、4 人實測的最多步數／最長無得分
   // 回合為 FR、H、FR+H 522／23、Fishing 451／29、Rivers 508／26、Trains 556／24，步數 3000 約為最長局的 5.4 倍；BA 1079／31、
   // Traders 538／14（rules 腳本模擬最多 1091 步）沿用預設 5000。看門狗都沿用 60 次 `turn.roll`（Traders 擲出 2、12 的重擲在同一個指令內，只算一次）。
@@ -261,8 +300,10 @@ export interface Watchdog {
   /**
    * 記錄一次擲骰後各玩家的分數；回傳是否已達上限。任何玩家的分數超過「自己先前的最高分」
    * 就歸零。用「創新高」而不是「有變化」，因為失去城市、最長道路易手都會讓分數下降。
+   * `progress` 是不反映在分數上的模組進度（`ModuleTestKit.progress`）：超過先前最高值同樣歸零；
+   * 省略時只看分數。
    */
-  roll(scores: readonly number[]): boolean;
+  roll(scores: readonly number[], progress?: number): boolean;
   /** 目前連續沒有創新高的擲骰次數。 */
   readonly stagnant: number;
   /** 整局最長的一段。 */
@@ -271,10 +312,11 @@ export interface Watchdog {
 
 export function createWatchdog(limit: number): Watchdog {
   let best: number[] = [];
+  let bestProgress: number | null = null;
   let stagnant = 0;
   let longest = 0;
   return {
-    roll(scores) {
+    roll(scores, progress) {
       let improved = false;
       scores.forEach((score, index) => {
         if (best[index] === undefined || score > best[index]!) {
@@ -282,6 +324,10 @@ export function createWatchdog(limit: number): Watchdog {
           improved = true;
         }
       });
+      if (progress !== undefined && (bestProgress === null || progress > bestProgress)) {
+        bestProgress = progress;
+        improved = true;
+      }
       stagnant = improved ? 0 : stagnant + 1;
       longest = Math.max(longest, stagnant);
       return stagnant >= limit;
@@ -552,6 +598,8 @@ export function runBotGame(options: RunOptions): RunResult {
     kit.mechanics ? [{ id: kit.id, tally: kit.mechanics() }] : [],
   );
   const watchdog = watchdogLimit === null ? null : createWatchdog(watchdogLimit);
+  // 沒有 kit 提供 `progress` 時看門狗只看分數。
+  const progressKits = kits.filter((kit) => kit.progress);
   const idleFallbacks: IdleFallback[] = [];
   let window = { id: -1, commands: new Map<string, number>() };
   let maxWindowCommands = 0;
@@ -612,7 +660,9 @@ export function runBotGame(options: RunOptions): RunResult {
     // 的 `applyCommand` 只有這一條路徑呼叫 `rollDice`）；若將來有模組另開擲骰指令，要改看 `turn.rolled` event。
     if (watchdog && decision.command.type === 'turn.roll') {
       const scores = state.players.map((player) => scoreOf(state, player.id, { includeHidden: true }));
-      if (watchdog.roll(scores)) {
+      const progress =
+        progressKits.length > 0 ? progressKits.reduce((sum, kit) => sum + kit.progress!(state), 0) : undefined;
+      if (watchdog.roll(scores, progress)) {
         tripped = { seq: state.seq, rolls: watchdog.stagnant, steps, scores };
         break;
       }
@@ -851,9 +901,20 @@ export function createDecisionHasher(): { onDecision(state: GameState, decision:
   };
 }
 
-/** 一局與 golden 記錄的差異（步數、seq、勝者、結束原因、雜湊）；空陣列表示逐項相同。 */
-export function goldenMismatches(id: string, run: Pick<RunResult, 'steps' | 'state'>, hash: string): string[] {
-  const record = GOLDEN.find((candidate) => candidate.id === id);
+/** golden 逐局比對用到的欄位；base 與 SF／SFCK（`golden/sf-v046.json`）的 fixture 都符合。 */
+export type GoldenSummary = Pick<GoldenRecord, 'id' | 'steps' | 'seq' | 'winner' | 'reason' | 'hash'>;
+
+/**
+ * 一局與 golden 記錄的差異（步數、seq、勝者、結束原因、雜湊）；空陣列表示逐項相同。`fixture` 省略時是 base 的
+ * golden。
+ */
+export function goldenMismatches(
+  id: string,
+  run: Pick<RunResult, 'steps' | 'state'>,
+  hash: string,
+  fixture: readonly GoldenSummary[] = GOLDEN,
+): string[] {
+  const record = fixture.find((candidate) => candidate.id === id);
   if (!record) return [`${id}: missing from the golden fixture`];
   const actual = {
     steps: run.steps,

@@ -134,7 +134,7 @@
   - 不沿用 golden driver：`packages/bots/test/golden/driver.ts:118` 的投影不帶 events，server 會傳入整局歷史（`packages/server/src/bot-driver.ts:378`），而 `bankTradesThisTurn`（`packages/bots/src/trade.ts:226`）依同回合事件改變選擇。
   - 改用 harness 的 `runBotGame`（投影帶歷史，`packages/bots/test/harness.ts:135`），以 `onDecision` 接 `createDecisionHasher`。每局記 `steps`、`seq`、勝者、結束原因與雜湊。
   - `goldenMismatches` 綁定 base 的 `GOLDEN`，SB0a 加可選的 fixture 參數，預設仍是 base 的 fixture。
-  - 範圍：`sf-new-shores` 3／4 人、`sf-new-shores-paired` 5／6 人、`sf-ck-new-shores` 3／4 人、`sf-ck-new-shores-paired` 5／6 人；`mixedLevels`；種子 1–2；完整對局。
+  - 範圍：`sf-new-shores` 3／4 人、`sf-new-shores-paired` 5／6 人、`sf-ck-new-shores` 3／4 人、`sf-ck-new-shores-paired` 5／6 人；`mixedLevels`；種子 1–6，另每個 profile × 人數各一局保底席（seat 1、種子 1）；完整對局（2026-11-30 由 1–2 擴充：只跑 1–2 抓不到拿掉 `seaAccessValue` 島嶼過濾的改動）。
   - 新增 `packages/bots/test/sf-golden.test.ts` 逐局比對，登記在 `families.ts` 的 seafarers family。SB0a 起每個 PR 都必須 0 差異。
 - **讀取規則**：`plan.ts`、`actions.ts`、`setup.ts` 裡寫死的 `scenario === 'new-shores'` 和 `ISLAND_BONUS_VP`，改成讀 `model.profile.islandBonus`：
   - 沒有這個欄位：沒有獎勵（S3、S5、S6、S7）。
@@ -477,7 +477,7 @@ N5 的細節：
 
 | 家族 | 範圍 | 種子（CI／發布） | 斷言 |
 |---|---|---|---|
-| 回歸 golden | `sf-golden.test.ts`，範圍見 §4.2 | 1–2 | SB0a 起每個 PR 0 差異 |
+| 回歸 golden | `sf-golden.test.ts`，範圍見 §4.2 | 1–6（另有保底席局） | SB0a 起每個 PR 0 差異 |
 | B-GAME | 每個已開放的 profile × 3、4 人 × 它所有的 setup mode；座位 `mixedLevels` | 1／5（劇本種子函式，見下） | 有勝者，cause 屬於該劇本合法的終局（見下）；0 拒絕；沒有殘留 pending；資源守恆；船與道路 ≤ 15；0 次「策略閒置、但保底有動作」；每視窗每座位 ≤ 40；非行動者只送 `responseCommands` |
 | 保底混座 | 每個 profile 一局：3 人、fixed（S9 用 variable）；座位 `[standard, fallback, easy]`。S6 另跑一局 variable。S6 variable 與 S9 各加一局 `[fallback, standard, easy]`（保底坐 seat 0）。S5 另跑一局全保底座位 `[fallback, fallback, fallback]`。一律明確傳 `setupMode`；每一局都傳 `watchdogRolls: null`（同 `packages/bots/test/sf-fallback.test.ts:65`、`packages/bots/test/fallback.test.ts:43`） | 1 | 800 步內 0 拒絕、不卡死，不要求終局；沒有終局時要跑滿 800 步。S5 全保底那局：擲出 7 的保底座位自己送出至少一次 `pending.moveRobber`，而且被接受（見下）。全保底局永遠不得分，SB6 之前的 S8、SB7b 之前的 S7 也不可能終局，所以不靠看門狗判定。不要求出現 `pirateGift` |
 | B-POLICY 決定性 | S3（SB3）和 S7（SB7b）各一局（4 人、種子 1） | 1 | 重播兩次，指令序列逐一相同 |
@@ -488,7 +488,7 @@ N5 的細節：
 | I9 固定盤面 | §4.3 每一列一個案例，各用 fallback、standard、easy 跑一次 | — | `applyCommand` 接受 |
 
 - **合法的 cause**：S2、S3、S4、S5、S9 沒有 cause（視為 `target`）；S6 為無 cause 或 `clothExhausted`；S7 只有 `fortressRecaptured`；S8 為 `wonderComplete` 或 `wonderLead`，絕不能沒有 cause。
-- **劇本種子函式**：`seedsFor`（`packages/bots/test/harness.ts:183-186`）只看 ruleModules，劇本 profile 預設會跑 3 個種子。新增劇本 profile 的種子函式，判定條件是 `scenario` 不是 null 也不是 `new-shores`：`BOTS_SEEDS` 未設 → [1]；設成 n → 1..min(n, 5)。`packages/bots/test/matrix.test.ts` 加兩條斷言。
+- **劇本種子函式**：`seedsFor`（`packages/bots/test/harness.ts:183-186`）只看 ruleModules，劇本 profile 預設會跑 3 個種子。新增劇本 profile 的種子函式，判定條件是 `ruleModules` 含 `seafarers`，而且 `scenario` 不是 null 也不是 `new-shores`（T&B、E&P 的 profile 也有 `scenario`，只看後者會把它們的種子數降到 1）：`BOTS_SEEDS` 未設 → [1]；設成 n → 1..min(n, 5)。`packages/bots/test/matrix.test.ts` 加兩條斷言。
 - **策略作答的計數**：`idleFallbacks = 0` 只抓得到 policy 整體回 null 的情況，不能證明某個 frame 或階段由策略作答。heuristic 在內部會退回 `duty()`（`packages/bots/src/heuristic.ts:71,76,82-83`），harness 仍記成 `source: 'policy'`。
   - 測試以 `createBotPolicy(level, { modules: [instrumented SF] })` 包住 `setup`、`answerFrame`、`answerPending`。只有鉤子本身回傳、且與送出指令 JSON 相同的才算策略。
   - 包裝放在新增的 `packages/bots/test/policy-instrument.ts`：SB0a 包 `setup` 與 `answerFrame`，`answerPending` 的包裝隨 N5 放進 SB0b。
@@ -606,7 +606,7 @@ SB0a → SB0b → SB0c → { SB1, SB2, SB3, SB4, SB5, SB6, SB7a → SB7b } → S
 | 切片 | 內容 | 開放 | 驗收 |
 |---|---|---|---|
 | P0 | v0.4.6 stable 發版後，把 master merge 回 `release/v0.4.7`。在獨立 worktree 開 merge 分支（`git merge`，不 rebase），以 PR 合併，不直接 push base 分支。這個 PR 是 SB-D5 squash 規則的例外：用 **Create a merge commit** 合併（`RELEASING.md:44-46` 的第 2 條路徑），squash 只會帶入檔案差異，release commit 不會成為祖先。v0.4.6 stable 目前等 PR #240（文件更名）的 AI 審查 | — | `git merge-base --is-ancestor <v0.4.6 stable release commit> release/v0.4.7` 成立；`pnpm verify`；`sf-golden.test.ts` 0 差異（SB0a 已合併時） |
-| SB0a | 回歸基準與測試基礎設施，行為不變：`sf-v046.json` 與 `sf-golden.test.ts`（§4.2）；劇本種子函式與 `matrix.test.ts` 斷言；`PROFILE_LIMITS` 的 8 筆暫訂值；`createWatchdog` 與 `ModuleTestKit` 預留可選的 `progress`（預設關閉）；`policy-instrument.ts`（`setup`、`answerFrame`）；`survey.ts` 的 `--setup-mode`、劇本事件統計與策略作答計數（§7.3）；`sf-golden.test.ts` 登記進既有的 `seafarers` family；`RELEASING.md` 註記、劇本 spec §7.4 加註與 work record 開檔 | 不開放 | golden 以 `runBotGame` 在 `9a068ae` 上錄製並自我比對通過；其他測試不受影響；`pnpm verify` |
+| SB0a | 回歸基準與測試基礎設施，行為不變：`sf-v046.json` 與 `sf-golden.test.ts`（§4.2）；劇本種子函式與 `matrix.test.ts` 斷言；`PROFILE_LIMITS` 的 8 筆暫訂值；`createWatchdog` 與 `ModuleTestKit` 預留可選的 `progress`（預設關閉）；`policy-instrument.ts`（`setup`、`answerFrame`）；`survey.ts` 的 `--setup-mode`、劇本事件統計、策略作答計數、decide 耗時與保底次數（§7.3）；`sf-golden.test.ts` 登記進既有的 `seafarers` family；`RELEASING.md` 註記、劇本 spec §7.4 加註與 work record 開檔 | 不開放 | golden 以 `runBotGame` 在 `9a068ae` 上錄製並自我比對通過；其他測試不受影響；`pnpm verify` |
 | SB0b | 保底、安全與平台鉤子：§4.3 全部的保底與 `setup`／`duty` 接手；`robberTargets` fold；S7 騎士不出牌；偷牌過濾；N1、N2、N5（含 `answerPending` 的包裝）；`responseCommands` 加 `pirate.gift`；`SEAFARERS_PACING` 的 9 個鍵；`awards` 關掉 S6、S7 的最長道路；§4.2 列出的鉤子形狀測試更新；共用 fuzz、I9 與保底混座檔；`families.ts` 的 `seafarersScenarios` family；§7.3 的 server 參數化測試檔（8 列都斷言 `E_INVALID_BOT`） | 不開放 | 8 個 profile 的保底混座 0 拒絕、不卡死；S5 全保底那局由保底座位送出 `pending.moveRobber` 且被接受；golden 0 差異；`pnpm verify` |
 | SB0c | 島嶼獎勵泛化（§4.2）：`unclaimedIslandsAt`、船計畫過濾、`baseSites`、`islandSetupBonus` 的目標範圍（New Shores 維持現行迴圈）、`ISLAND_VP_VALUE`、`islandSettlements`、`unclaimedIslandSpots`；`islandsAt` parity 測試；`packages/bots/test/sf-frames.test.ts:1066-1071` 改成按 `vertex` 比對 | 不開放 | golden 0 差異；`sf-decisions`、`sfck-strategy` 的期望值不變；I9「S3 翻開的陸地旁會產生島嶼計畫」；`pnpm verify` |
 | SB1 | S2 和 S4：獎勵估值接上計畫，S4 的 `seafarers.bonusRoadSettlement`；§7.3 server 參數化測試的 S2、S4 兩列改成可以加入 | `four-islands`、`through-the-desert` | Q1、Q2（S2、S4） |

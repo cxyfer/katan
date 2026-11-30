@@ -438,6 +438,8 @@ SFCN-20 的分區表（檢查和）：
 
 新 profile 沒有任何 bot 策略。`docs/SPEC.md` §4.9 已規定服務拒絕不在支援清單的 profile 的 bot 座位，所以只要**不**把這八個 profile 加進 bot 支援清單就自然成立。測試要有一條：在新 profile 的房間加 bot 座位被拒絕並顯示原因（`E_INVALID_BOT`，reason `profile`，見 `packages/server/src/rooms.ts`）。電腦對手另開切片，不在本 spec。
 
+電腦對手見 `docs/aegis/specs/2026-11-28-seafarers-scenario-bots.md`。
+
 ### 7.5 前端
 
 - `SvgSeafarers.tsx` 與 `DioramaSeafarers.tsx`（SVG 與 3D 兩個渲染器）都要處理新的疊加物：迷霧格、部落圓片、禮物位置、beachhead 與堡壘、巡弋航道與海盜、戰船（橫放）、奇觀牌與 Great Bridge／Great Wall／X 標記。兩個渲染器都要可操作（沿用既有的「每個命令在兩個渲染器都 reachable」的證據標準）。

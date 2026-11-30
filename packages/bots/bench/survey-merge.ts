@@ -6,7 +6,8 @@
  * - 分片不能是空的；`meta.from`、`meta.games`、每局的 `game`、`seed`、`seats` 都是必填（缺少、型別不對一律拒絕，
  *   不會靜默略過檢查）；`meta.games` 要等於實際局數（檔案被截斷時拒絕），局號要落在 `[from, from + games)`；
  * - 種子必須是 `10000 + 局號`（`SEED_BASE`），否則不同來源的對局被當成同一局；
- * - 分片必須是同一組態：profile、人數、`--roles`、`--openings`、`--script-roles`、`--setup-from` 都相同，否則拒絕；
+ * - 分片必須是同一組態：profile、人數、`--roles`、`--openings`、`--script-roles`、`--setup-from`、`--setup-mode`
+ *   都相同，否則拒絕；
  * - 局號以 `(shift, game)` 判斷唯一：同一個 shift 內不能有兩個分片含有同一局（否則該局會被重複計入）；
  *   不同 shift 之間局號可以相同（拉丁方陣每個 shift 都從同一批種子起跑）；
  * - 位移不同的分片只能「池化」：座位 × 開局被平衡掉，合併後的 `meta.shift` 移除（`poolBalanceWarning`
@@ -30,6 +31,8 @@ export interface ShardMeta {
   scriptRoles?: string;
   /** standard 座位的 setup 改用哪個策略的決定（`--setup-from`）；不同的分片不能合併。 */
   setupFrom?: string;
+  /** 指定的開局模式（`--setup-mode`）；不同的分片不能合併。 */
+  setupMode?: string;
   /** 分片宣告的起始局與局數（必填）：與實際記錄對照。 */
   from: number;
   games: number;
@@ -96,7 +99,8 @@ export function checkShards<M extends ShardMeta, G extends ShardGame>(shards: re
       meta.roles !== first.roles ||
       meta.openings !== first.openings ||
       meta.scriptRoles !== first.scriptRoles ||
-      meta.setupFrom !== first.setupFrom
+      meta.setupFrom !== first.setupFrom ||
+      meta.setupMode !== first.setupMode
     ) {
       throw new ShardMergeError(`cannot merge shards of different configs: ${JSON.stringify(first)} vs ${JSON.stringify(meta)}`);
     }

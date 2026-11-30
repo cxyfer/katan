@@ -186,8 +186,18 @@ describe('harness defaults', () => {
 });
 
 describe('seed counts', () => {
-  const base = { ruleModules: [] as string[] };
-  const extension = { ruleModules: ['seafarers'] };
+  const base = { ruleModules: [] as string[], scenario: null };
+  const extension = { ruleModules: ['seafarers'], scenario: 'new-shores' as const };
+  const scenarioProfiles = [
+    'sf-four-islands-2025',
+    'sf-through-the-desert-2025',
+    'sf-fog-islands-2025',
+    'sf-forgotten-tribe-2025',
+    'sf-cloth-for-catan-2025',
+    'sf-pirate-islands-2025',
+    'sf-wonders-of-catan-2025',
+    'sf-new-world-2025',
+  ].map((id) => getProfile(id)!);
   const withSeeds = (value: string | undefined, run: () => void): void => {
     const previous = process.env.BOTS_SEEDS;
     if (value === undefined) delete process.env.BOTS_SEEDS;
@@ -217,6 +227,22 @@ describe('seed counts', () => {
     withSeeds('5', () => {
       expect(seedsFor(extension)).toHaveLength(5);
       expect(seedsFor(base)).toHaveLength(10);
+    });
+  });
+
+  it('gives a Seafarers scenario profile one seed by default', () => {
+    withSeeds(undefined, () => {
+      for (const profile of scenarioProfiles) expect(seedsFor(profile), profile.id).toEqual([1]);
+      // T&B 與 E&P 也有 scenario，不套用劇本的種子數。
+      for (const id of ['tb-fishing-2025', 'ep-land-ho-2025', 'sf-ck-new-shores-2025']) {
+        expect(seedsFor(getProfile(id)!), id).toEqual([1, 2, 3]);
+      }
+    });
+  });
+
+  it('caps a Seafarers scenario profile at five seeds for the release gate', () => {
+    withSeeds('10', () => {
+      for (const profile of scenarioProfiles) expect(seedsFor(profile), profile.id).toEqual([1, 2, 3, 4, 5]);
     });
   });
 

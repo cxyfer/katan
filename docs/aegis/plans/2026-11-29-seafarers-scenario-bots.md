@@ -66,15 +66,16 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
 - **目標**：在改任何 bot 程式碼之前，先鎖住 SF／SFCK 的決策序列，並備好劇本測試要用的 harness。
 - **檔案**：
   - 不改 `packages/bots/test/golden/driver.ts`：它的投影不帶 events（:118），server 會傳入整局歷史（`packages/server/src/bot-driver.ts:378`），`bankTradesThisTurn`（`packages/bots/src/trade.ts:226`）又依同回合事件改變選擇。
-  - 新增 `packages/bots/test/golden/sf-v046.json`：用 harness 的 `runBotGame`（投影帶歷史，`packages/bots/test/harness.ts:135`），以 `onDecision` 接 `createDecisionHasher`（`packages/bots/test/harness.ts:844`）錄製。每局記 `steps`、`seq`、勝者、結束原因與雜湊。範圍：sf-new-shores 3／4 人、sf-new-shores-paired 5／6 人、sf-ck-new-shores 3／4 人、sf-ck-new-shores-paired 5／6 人；座位 `mixedLevels`；種子 1–2；完整對局。
+  - 新增 `packages/bots/test/golden/sf-v046.json`：用 harness 的 `runBotGame`（投影帶歷史，`packages/bots/test/harness.ts:135`），以 `onDecision` 接 `createDecisionHasher`（`packages/bots/test/harness.ts:844`）錄製。每局記 `steps`、`seq`、勝者、結束原因與雜湊。範圍：sf-new-shores 3／4 人、sf-new-shores-paired 5／6 人、sf-ck-new-shores 3／4 人、sf-ck-new-shores-paired 5／6 人；座位 `mixedLevels`；種子 1–6，另每個 profile × 人數各一局保底席（seat 1、種子 1）；完整對局。
   - 新增 `packages/bots/test/sf-golden.test.ts`：逐局比對；登記在 `packages/bots/test/families.ts` 的 `seafarers` family。`goldenMismatches` 綁定 base 的 `GOLDEN`，所以加可選的 fixture 參數，預設仍是 base 的 fixture。
   - `packages/bots/test/harness.ts`：
-    - 劇本 profile 的種子函式（判定：`scenario` 不是 null 也不是 `new-shores`）：`BOTS_SEEDS` 未設 → `[1]`；設成 n → `1..min(n, 5)`。現行的 `seedsFor`（:184）只看 `ruleModules`，劇本 profile 會跑 3 個種子。
+    - 劇本 profile 的種子函式（判定：`ruleModules` 含 `seafarers`，而且 `scenario` 不是 null 也不是 `new-shores`）：`BOTS_SEEDS` 未設 → `[1]`；設成 n → `1..min(n, 5)`。現行的 `seedsFor`（:184）只看 `ruleModules`，劇本 profile 會跑 3 個種子。
     - `PROFILE_LIMITS`（:222）加 8 筆暫訂值：步數上限 5,000、看門狗 N 60；S7、S8 為 8,000 步、N 80。
     - `createWatchdog`（:272）預留可選的 `progress`，預設關閉。
   - `packages/bots/bench/survey.ts`：各切片的 Q3 校準要用，所以在這裡接好，不等 SB8。
     - 自己的 parser（:637）加 `--setup-mode`，傳進 `runBotGame`（:228；現行沒有傳，會跑 variable）。`packages/bots/bench/args.ts` 是 `run.ts` 的 parser，不改。
     - events 統計（:226、:241-249）補上 spec §7.2 的劇本事件。
+    - 報告補上 Q3 要的 decide 平均與最大耗時、策略閒置的保底次數（spec §7.3）。
     - 策略作答的計數與 Q2 共用 `policy-instrument.ts`：standard／easy 座位（:216）現在經 `packages/bots/bench/roles.ts` 的 `policyOf` 取 `heuristicPolicy(role)`；計數時改用 `createBotPolicy(level, { modules })`（`packages/bots/src/policy.ts:15`），`modules` 是 `policy-instrument.ts` 包過的模組清單。
     - `survey.ts` 拒絕 `botsCanPlay` 不成立的 profile（:869），所以校準在各切片分支加進 `SUPPORTED_SCENARIOS` 之後才跑。
   - `packages/bots/test/modules/types.ts`：`ModuleTestKit` 加可選的 `progress?(state): number`。
@@ -90,7 +91,7 @@ SB1 … SB7b（含沒過閘門而未開放者）→ SB8
   - work record 記下 SF／SFCK 現行 Q2 的精確計數，作為 SB0 之後比對的基準。
   - 其他測試不受影響；`pnpm verify`。
 - **依賴**：無。現在就在 `release/v0.4.7` 開工。
-- **風險**：golden 的執行時間。範圍控制在種子 1–2；仍太慢就只錄 checkpoint 雜湊。劇本局的基線是每局 ≤ 2.3 s；`GAME_TIMEOUT` 120 s（`packages/bots/test/harness.ts:59`）是每個 `it`，不是每個檔。
+- **風險**：golden 的執行時間。56 局合計約 37 s（2026-11-30 實測）；仍太慢就只錄 checkpoint 雜湊。劇本局的基線是每局 ≤ 2.3 s；`GAME_TIMEOUT` 120 s（`packages/bots/test/harness.ts:59`）是每個 `it`，不是每個檔。
 
 ### SB0b：保底、安全與平台鉤子（不開放任何劇本）
 

@@ -3,6 +3,7 @@
  *
  *   node bench/survey.mjs [局數] --profile <id> --players <n> --roles <規格>
  *                         [--from <起始局>] [--openings <開局表> [--shift <k>] [--script-roles <角色>]]
+ *                         [--setup-mode <fixed|variable|official>]
  *                         [--setup-from naive] [--trajectory] [--jsonl <檔>] [--markdown <檔>]
  *   node bench/survey.mjs --merge <jsonl 檔>... [--markdown <檔>]
  *   node bench/survey.mjs --latin <jsonl 檔>... [--markdown <檔>]
@@ -22,6 +23,14 @@
  * 策略的決定，其餘階段仍是 standard；naive 與其他角色照常自選，不用腳本頂點。用來檢驗「standard 對 naive 的落差
  * 是不是來自 standard 的 setup」：這是對單一角色的 setup 做的對照，沒有開局腳本造成的頂點衝突，也不會改動
  * 對手的開局。與 `--openings` 互斥。
+ *
+ * `--setup-mode` 指定開局模式（必須是 profile 支援的模式）；省略時用 harness 預設：profile 允許 `variable` 時用它，
+ * 否則取第一個模式。
+ *
+ * 含 Seafarers 的 profile 另記劇本機制（劇本 bot spec §7.2）：機制事件的次數、終局原因，以及 standard／easy 座位
+ * 由策略鉤子作答的指令數（`test/policy-instrument.ts`，保底代答不算），彙整成「Scenario mechanics」兩張表，
+ * 另列全部座位的 `decide` 平均與最長耗時、策略閒置由保底代打的次數；這些包含沒有正常終局的局。
+ * `--setup-from naive` 時 standard 座位的 `setup.*` 指令是 naive 的決定，不算策略作答。
  *
  * `--latin` 讀入同一組開局、不同 `--shift` 的分片（每個位移一個檔，座位 × 開局成拉丁方陣），輸出
  * 「座位 × 開局」勝率矩陣與兩個邊際：座位邊際（每個座位輪過每一份開局，開局的影響平均掉，剩下回合順序）、
@@ -49,14 +58,16 @@ import {
   topologyOf,
   type GameState,
   type ProfileDefinition,
+  type SetupMode,
 } from '@katan/rules';
-import { botsCanPlay } from '../src/index.ts';
+import { botModulesOf, botsCanPlay, createBotPolicy } from '../src/index.ts';
 import type { BotPolicy } from '../src/types.ts';
 import { runBotGame, type BotSeat } from '../test/harness.ts';
 import { citiesKnightsKit } from '../test/modules/citiesKnights.ts';
 import { seafarersKit } from '../test/modules/seafarers.ts';
 import { sfckKit } from '../test/modules/seafarersCitiesKnights.ts';
 import { kitsOf, type ModuleTestKit } from '../test/modules/types.ts';
+import { createPolicyInstrument } from '../test/policy-instrument.ts';
 import { policyOf } from './roles.ts';
 import { cohortWarning, latinCohort, mergeShards, poolBalanceWarning, SEED_BASE, ShardMergeError, type Shard } from './survey-merge.ts';
 import { checkpointVp, openingMetrics } from './survey-observations.ts';
@@ -66,10 +77,45 @@ const BENCH_KITS: readonly ModuleTestKit[] = [seafarersKit, citiesKnightsKit, sf
 
 const USAGE =
   'usage: survey [games] --profile <id> --players <n> --roles <role | focus:rest> [--from <game>] [--openings <a/b,...> [--shift <k>] [--script-roles <role>]] [--setup-from naive] [--trajectory] [--jsonl <file>] [--markdown <file>]\n' +
+  '       [--setup-mode <fixed|variable|official>]\n' +
   '       survey --merge <jsonl>... [--markdown <file>]\n' +
   '       survey --latin <jsonl>... [--markdown <file>]';
 
 // 記錄格式（Meta、SeatRecord、GameRecord）與 jsonl 分片的解析在 `survey-records.ts`。
+
+const SETUP_MODES: readonly SetupMode[] = ['fixed', 'variable', 'official'];
+
+/**
+ * spec §7.2 的劇本機制事件（`island.bonus` 另由 `islandBonuses` 欄位統計）。`cloth.trade` 只計 `gained > 0`；
+ * `fortress.attacked` 另計進攻時戰船數 ≥ 3 的次數。
+ */
+const SCENARIO_EVENTS = [
+  'fog.revealed',
+  'tribe.gift',
+  'cloth.trade',
+  'warship.converted',
+  'fortress.attacked',
+  'fortress.attacked (warships>=3)',
+  'wonder.chosen',
+  'wonder.built',
+] as const;
+
+/**
+ * 策略作答表固定列出的劇本指令（spec §4.3 中由模組鉤子作答的）：只要有人送過就列出，0 次策略作答也要看得到。
+ * `cloth.steal` 走 `answerPending`，`policy-instrument.ts` 包住它之前（SB0b）一律記成 0。
+ */
+const SCENARIO_COMMANDS = ['cloth.robber', 'world.harbor', 'fog.choose', 'harbor.place', 'cloth.steal', 'seven.steal', 'pirate.gift', 'gold.choose'];
+
+/** 這個事件要記到哪些機制鍵；不是劇本機制事件時回空陣列。 */
+function scenarioKeys(type: string, params: Record<string, unknown>): string[] {
+  if (type === 'cloth.trade') return Number(params.gained) > 0 ? [type] : [];
+  if (type === 'fortress.attacked') return Number(params.warships) >= 3 ? [type, `${type} (warships>=3)`] : [type];
+  return (SCENARIO_EVENTS as readonly string[]).includes(type) ? [type] : [];
+}
+
+const bump = (counts: Record<string, number>, key: string): void => {
+  counts[key] = (counts[key] ?? 0) + 1;
+};
 
 // ---------------------------------------------------------------------------
 // 統計
@@ -207,18 +253,30 @@ function playGame(
   script: OpeningScript | null,
   setupFromNaive: boolean,
   trajectory: boolean,
+  setupMode: SetupMode | undefined,
 ): GameRecord {
   const roles = rolesFor(spec, players, game);
   const misses: number[] = roles.map(() => 0);
+  // standard／easy 座位用包裝過的模組建策略（決策與 `heuristicPolicy(role)` 相同），其他角色照 `policyOf`。
+  const instrument = createPolicyInstrument();
+  const modules = instrument.wrap(botModulesOf(profile));
+  const strategy = (role: Role): BotPolicy =>
+    role === 'standard' || role === 'easy' ? createBotPolicy(role, { modules }) : policyOf(role, profile);
+  const seafarers = profile.expansions.includes('seafarers');
+  const scenario = roles.map(() => ({
+    scenarioEvents: {} as Record<string, number>,
+    commandTotals: {} as Record<string, number>,
+    policyAnswers: {} as Record<string, number>,
+  }));
   const seats: BotSeat[] = roles.map((role, index) => ({
     id: `bot${index + 1}`,
     level: role === 'naive' ? 'standard' : role === 'hard0' ? 'hard' : role,
     policy:
       script && (script.onlyRole === undefined || script.onlyRole === role)
-        ? scripted(policyOf(role, profile), script, index, players, misses)
+        ? scripted(strategy(role), script, index, players, misses)
         : setupFromNaive && role === 'standard'
-          ? setupFrom(policyOf(role, profile), policyOf('naive', profile))
-          : policyOf(role, profile),
+          ? setupFrom(strategy(role), policyOf('naive', profile))
+          : strategy(role),
   }));
   const openings: number[][] = seats.map(() => []);
   // 開局描述必須在放置當下（套用前的狀態）取得：之後的對局可能改動數字標記（例如 C&K 的 Inventor）。
@@ -229,8 +287,19 @@ function playGame(
     seats,
     seed,
     profileId: profile.id,
+    ...(setupMode ? { setupMode } : {}),
     kits,
     onDecision: (before, decision) => {
+      const answered = instrument.observe(decision);
+      const index = seatIndexOf(decision.actor);
+      const role = roles[index];
+      const counted = scenario[index];
+      if (counted && (role === 'standard' || role === 'easy')) {
+        bump(counted.commandTotals, decision.command.type);
+        // `setupFrom` 先問過包裝的策略才換成 naive 的決定；兩者 JSON 相同時鉤子也不算作答。
+        const replaced = setupFromNaive && role === 'standard' && decision.command.type.startsWith('setup.');
+        if (answered && !replaced) bump(counted.policyAnswers, decision.command.type);
+      }
       const vertex = (decision.command as { vertex?: unknown }).vertex;
       if (decision.command.type === 'setup.placeBuilding' && typeof vertex === 'number') {
         const seat = seatIndexOf(decision.actor);
@@ -247,6 +316,7 @@ function playGame(
         else if (event.type === 'setup.ship') tally.setupShips += 1;
         else if (event.type === 'ship.moved') tally.shipsMoved += 1;
         else if (event.type === 'island.bonus') tally.islandBonuses += 1;
+        for (const key of scenarioKeys(event.type, event.params)) bump(scenario[owner]!.scenarioEvents, key);
       }
     },
   });
@@ -286,6 +356,7 @@ function playGame(
       openHarbor: placed.map((entry) => entry.harbor),
       openKinds: new Set(placed.flatMap((entry) => entry.kinds)).size,
       ...events[seat]!,
+      ...(seafarers ? scenario[seat]! : {}),
       settlements: stats?.settlementsBuilt ?? 0,
       cities: stats?.citiesBuilt ?? 0,
       roads: stats?.roadsBuilt ?? 0,
@@ -319,6 +390,15 @@ function playGame(
     winner: winnerId ? state.players.findIndex((player) => player.id === winnerId) : null,
     ...(coWinners ? { coWinners } : {}),
     rounds: (state.stats?.turns ?? 0) / players,
+    ...(seafarers && state.result ? { cause: state.result.cause ?? 'target' } : {}),
+    ...(seafarers
+      ? {
+          decideCount: run.decide.count,
+          decideTotalMs: run.decide.totalMs,
+          decideMaxMs: run.decide.maxMs,
+          idleFallbacks: run.idleFallbacks.length,
+        }
+      : {}),
     seats: records,
   };
 }
@@ -382,6 +462,7 @@ function renderReport(meta: Meta, games: readonly GameRecord[], command: string)
   lines.push(
     `# Seat survey: ${meta.profile} ${meta.players}p ${meta.roles}` +
       (meta.setupFrom ? ` (standard seats use ${meta.setupFrom}'s setup decisions)` : '') +
+      (meta.setupMode ? ` (${meta.setupMode} setup)` : '') +
       (meta.openings
         ? ` (scripted openings ${meta.openings}${meta.scriptRoles ? ` for ${meta.scriptRoles} seats only` : ''}, ${meta.shift === undefined ? 'pooled over shifts' : `shift ${meta.shift}`})`
         : ''),
@@ -598,6 +679,8 @@ function renderReport(meta: Meta, games: readonly GameRecord[], command: string)
       );
     }
   }
+  lines.push(...scenarioSection(games));
+
   lines.push(
     '- seat 1 = turn order first and the first placement of round 1 (and the last of round 2); in a fixed-map profile the map is identical every game.',
     '- `pips` = production-number dots (6 − |7 − n|) around the settlement; `kinds` = distinct resources (gold counted) over both settlements.',
@@ -605,6 +688,63 @@ function renderReport(meta: Meta, games: readonly GameRecord[], command: string)
     '',
   );
   return lines.join('\n');
+}
+
+/** 劇本機制（spec §7.2）與策略作答；記錄裡沒有這些欄位（非 Seafarers、舊分片）時不輸出。 */
+function scenarioSection(all: readonly GameRecord[]): string[] {
+  const games = all.filter((game) => game.seats.some((seat) => seat.scenarioEvents !== undefined));
+  if (games.length === 0) return [];
+  const roles = ROLES.filter((role) => games.some((game) => game.seats.some((seat) => seat.role === role)));
+  const mechanics: readonly [string, (seat: SeatRecord) => number][] = [
+    ['island.bonus', (seat) => seat.islandBonuses],
+    ['paid build.ship', (seat) => seat.paidShips],
+    ...SCENARIO_EVENTS.map((key): [string, (seat: SeatRecord) => number] => [key, (seat) => seat.scenarioEvents?.[key] ?? 0]),
+  ];
+  const lines: string[] = [`## Scenario mechanics (spec §7.2; all ${games.length} games, finished or not)`, ''];
+  lines.push(
+    ...table(
+      ['mechanic', 'total', 'per game', 'games with ≥ 1', ...roles.map((role) => `games with ≥ 1 by ${role} seats`)],
+      mechanics.map(([name, pick]) => {
+        const total = games.reduce((sum, game) => sum + game.seats.reduce((inner, seat) => inner + pick(seat), 0), 0);
+        const gamesWith = (match: (seat: SeatRecord) => boolean): number =>
+          games.filter((game) => game.seats.some((seat) => match(seat) && pick(seat) > 0)).length;
+        return [name, total, fmt(total / games.length), gamesWith(() => true), ...roles.map((role) => gamesWith((seat) => seat.role === role))];
+      }),
+    ),
+    '',
+  );
+  const causes = groupBy(games, (game) => game.cause ?? 'no result');
+  lines.push(`End causes: ${[...causes.entries()].map(([cause, list]) => `${cause} ${list.length}`).join(', ')}.`, '');
+
+  // 舊分片沒有耗時與保底欄位：只統計有記錄的局。
+  const timed = games.filter((game) => game.decideCount !== undefined);
+  if (timed.length > 0) {
+    const calls = timed.reduce((sum, game) => sum + game.decideCount!, 0);
+    const totalMs = timed.reduce((sum, game) => sum + (game.decideTotalMs ?? 0), 0);
+    const idle = timed.reduce((sum, game) => sum + (game.idleFallbacks ?? 0), 0);
+    lines.push(
+      `Decide time over ${timed.length} games, all seats: avg ${fmt(totalMs / Math.max(1, calls), 3)} ms, ` +
+        `max ${fmt(Math.max(...timed.map((game) => game.decideMaxMs ?? 0)))} ms (${calls} calls). ` +
+        `Idle fallbacks (policy idle, fallback acted): ${idle}, ${fmt(idle / timed.length)} per game.`,
+      '',
+    );
+  }
+
+  const seats = games.flatMap((game) => game.seats);
+  const commands = [...new Set(seats.flatMap((seat) => [...SCENARIO_COMMANDS, ...Object.keys(seat.policyAnswers ?? {})]))].sort();
+  const rows = commands.flatMap((command) =>
+    roles.flatMap((role) => {
+      const mine = seats.filter((seat) => seat.role === role);
+      const total = mine.reduce((sum, seat) => sum + (seat.commandTotals?.[command] ?? 0), 0);
+      const answered = mine.reduce((sum, seat) => sum + (seat.policyAnswers?.[command] ?? 0), 0);
+      return total === 0 ? [] : [[command, role, answered, total]];
+    }),
+  );
+  if (rows.length > 0) {
+    lines.push('Commands answered by a module strategy hook (`setup`, `answerFrame`; duty and base answers excluded):', '');
+    lines.push(...table(['command', 'role', 'strategy', 'total'], rows), '');
+  }
+  return lines;
 }
 
 // ---------------------------------------------------------------------------
@@ -626,6 +766,7 @@ interface Args {
   shift: number | undefined;
   scriptRoles: string | undefined;
   setupFrom: string | undefined;
+  setupMode: SetupMode | undefined;
   trajectory: boolean;
   jsonl: string | undefined;
   markdown: string | undefined;
@@ -635,7 +776,7 @@ interface Args {
 }
 
 function parseArgs(argv: readonly string[]): Args {
-  const out: Args = { games: 100, profile: undefined, players: undefined, roles: undefined, from: 0, openings: undefined, shift: undefined, scriptRoles: undefined, setupFrom: undefined, trajectory: false, jsonl: undefined, markdown: undefined, merge: false, latin: false, files: [] };
+  const out: Args = { games: 100, profile: undefined, players: undefined, roles: undefined, from: 0, openings: undefined, shift: undefined, scriptRoles: undefined, setupFrom: undefined, setupMode: undefined, trajectory: false, jsonl: undefined, markdown: undefined, merge: false, latin: false, files: [] };
   const positional: string[] = [];
   const seen = new Set<string>();
   const value = (option: string, index: number): string => {
@@ -682,6 +823,12 @@ function parseArgs(argv: readonly string[]): Args {
         const raw = value(arg, ++index);
         if (raw !== 'naive') fail(`--setup-from only supports "naive", got "${raw}"`);
         out.setupFrom = raw;
+        break;
+      }
+      case '--setup-mode': {
+        const raw = value(arg, ++index);
+        if (!(SETUP_MODES as readonly string[]).includes(raw)) fail(`--setup-mode must be one of ${SETUP_MODES.join('|')}, got "${raw}"`);
+        out.setupMode = raw as SetupMode;
         break;
       }
       case '--trajectory':
@@ -868,6 +1015,9 @@ if (args.merge) {
   const profile = getProfile(args.profile) ?? fail(`unknown ruleset profile: ${args.profile}`);
   if (!botsCanPlay(profile)) fail(`bots cannot play ${profile.id}`);
   if (!profile.playerCounts.includes(args.players)) fail(`profile ${profile.id} does not support ${args.players} players`);
+  if (args.setupMode !== undefined && !profile.setupModes.includes(args.setupMode)) {
+    fail(`profile ${profile.id} does not support --setup-mode ${args.setupMode} (${profile.setupModes.join('|')})`);
+  }
   let spec: RoleSpec;
   try {
     spec = parseRoles(args.roles);
@@ -907,12 +1057,13 @@ if (args.merge) {
     from: args.from,
     games: args.games,
     ...(args.setupFrom ? { setupFrom: args.setupFrom } : {}),
+    ...(args.setupMode ? { setupMode: args.setupMode } : {}),
     ...(script ? { openings: args.openings!, shift: script.shift } : {}),
     ...(script?.onlyRole ? { scriptRoles: script.onlyRole } : {}),
   };
   const trajectory = args.trajectory || [spec.focus, spec.rest].some((role) => role === 'hard' || role === 'hard0');
   games = [];
-  for (let game = args.from; game < args.from + args.games; game++) games.push(playGame(spec, profile, kits, args.players, game, script, args.setupFrom === 'naive', trajectory));
+  for (let game = args.from; game < args.from + args.games; game++) games.push(playGame(spec, profile, kits, args.players, game, script, args.setupFrom === 'naive', trajectory, args.setupMode));
   if (args.jsonl) {
     writeFileSync(args.jsonl, [JSON.stringify({ meta }), ...games.map((game) => JSON.stringify(game))].join('\n') + '\n');
   }
