@@ -4,16 +4,16 @@
  * - B-GAME 與 B-POLICY-SEA：見 `sf-scenario-game.ts`；結束原因只有達到目標分。
  * - Q2（profile 合計，只在 `BOTS_SEEDS=10`、即 5 個劇本種子時斷言；其他時候只印計數）：≥ 80% 的局有人拿到
  *   `island.bonus`；easy 與 standard 座位各自至少付費造過一艘船。
- * - I9：被沙漠隔開的外地產生 `seafarers.bonusRoadSettlement`，照計畫修路、蓋聚落都被規則接受並拿到加分；
- *   免費道路也照著走；New Shores 不產生這個計畫。
+ * - I9：被沙漠隔開的外地產生 `seafarers.bonusRoadSettlement`，成本與 eta 照 base 聚落計畫，照計畫修路、蓋聚落都被
+ *   規則接受並拿到加分；聚落或道路不夠、距離規則擋住時沒有計畫；免費道路也照著走；換成其他劇本不產生這個計畫。
  */
 
 import { describe, expect, it } from 'vitest';
-import { applyCommand, requireProfile, seededRng, type GameState } from '@katan/rules';
+import { applyCommand, COSTS, requireProfile, seededRng, type GameState } from '@katan/rules';
 import { act, setHand } from '../../rules/test/helpers.ts';
-import { emptySeafarersGame, settle } from '../../rules/test/seafarers-helpers.ts';
+import { emptySeafarersGame, road, settle } from '../../rules/test/seafarers-helpers.ts';
 import { playerYield, roadPath, searchRoads } from '../src/board.ts';
-import { PIP_VALUE, settlementSpotValue, type Plan } from '../src/economy.ts';
+import { etaRounds, PIP_VALUE, settlementSpotValue, type Plan } from '../src/economy.ts';
 import { turnContext } from '../src/heuristic.ts';
 import { seafarersFreeRouteCandidates } from '../src/modules/seafarers/actions.ts';
 import { seafarersPlanStep } from '../src/modules/seafarers/plan.ts';
@@ -82,6 +82,12 @@ function stripBoard(players: 3 | 4): GameState {
   throw new Error('no main island vertex leads to a strip plan');
 }
 
+/** base 聚落計畫的 eta 公式（`economy.ts`）：湊齊成本的輪數，加上每條道路 0.35 輪。 */
+const baseEta = (turn: TurnContext, plan: Plan): number => {
+  const { hand, yield: mine, rates, kinds } = turn.economy;
+  return etaRounds(hand, plan.cost, mine, rates, turn.view.players.length, kinds) + plan.roads.length * 0.35;
+};
+
 describe('Through the Desert: settling the strip behind the desert by road', () => {
   for (const players of [3, 4] as const) {
     it(`plans a road to the strip, values it with the bonus and builds it (${players} players)`, () => {
@@ -91,6 +97,11 @@ describe('Through the Desert: settling the strip behind the desert by road', () 
       expect(islandsAt(turn.model, plan.vertex!)).toContain(STRIP);
       expect(plan.roads).toEqual(roadPath(searchRoads(turn.model, SELF, 3), plan.vertex!));
       expect(plan).toMatchObject({ ships: [], immediate: false });
+      // 成本＝聚落加路徑上的兩條道路，下一步是造路；手牌已經付得起，eta 只剩兩條路的 0.35。
+      expect(plan.cost).toEqual({ lumber: 3, brick: 3, wool: 1, grain: 1 });
+      expect(plan.nextCost).toEqual(COSTS.road);
+      expect(plan.eta).toBeCloseTo(0.7, 10);
+      expect(plan.score).toBeCloseTo(plan.value / 1.7, 10);
       // base 的聚落值（兩條路打兩次九折）加上外地的 +2。
       const mine = playerYield(turn.model, SELF, true);
       const spot = settlementSpotValue(turn.model, plan.vertex!, turn.economy.weights, mine);
@@ -123,6 +134,81 @@ describe('Through the Desert: settling the strip behind the desert by road', () 
       expect(bonus).toMatchObject({ playerId: SELF, island: STRIP, points: 2 });
     });
   }
+
+  it('estimates the eta like a base settlement plan when the hand is short', () => {
+    const state = stripBoard(3);
+    setHand(state, SELF, {});
+    const turn = turnFor(state);
+    const plans = bonusPlans(turn);
+    expect(plans.length).toBeGreaterThan(0);
+    for (const plan of plans) {
+      // 缺牌時 eta 除了道路的部分，還要加上湊牌的輪數。
+      expect(plan.eta).toBeGreaterThan(plan.roads.length * 0.35);
+      expect(plan.eta).toBeCloseTo(baseEta(turn, plan), 10);
+      expect(plan.score).toBeCloseTo(plan.value / (1 + plan.eta), 10);
+    }
+  });
+
+  it('becomes an immediate settlement once the roads are built', () => {
+    const state = stripBoard(3);
+    const planned = bonusPlans(turnFor(state))[0]!;
+    for (const edge of planned.roads) road(state, SELF, edge);
+    const plan = bonusPlans(turnFor(state)).find((candidate) => candidate.vertex === planned.vertex);
+    expect(plan).toMatchObject({ roads: [], immediate: true });
+    expect(plan!.cost).toEqual(COSTS.settlement);
+    expect(plan!.nextCost).toEqual(COSTS.settlement);
+  });
+
+  it('has no plan without a settlement left in stock', () => {
+    const state = stripBoard(3);
+    const planned = bonusPlans(turnFor(state))[0]!;
+    const { model } = turnFor(state);
+    // 多出的聚落都放在主島，避開目標路口與它的鄰點。
+    const spare = model.topo.vertices
+      .map((_, vertex) => vertex)
+      .filter(
+        (vertex) =>
+          islandsAt(model, vertex).join() === '1' &&
+          !state.board.buildings[vertex] &&
+          vertex !== planned.vertex &&
+          !model.neighbors[planned.vertex!]!.includes(vertex),
+      );
+    // 開局盤面上已有一座聚落；補到只剩一座時仍有計畫。
+    const extra = model.profile.pieces.settlements - 2;
+    for (const vertex of spare.slice(0, extra)) settle(state, SELF, vertex);
+    expect(turnFor(state).economy.left.settlements).toBe(1);
+    expect(bonusPlans(turnFor(state)).length).toBeGreaterThan(0);
+    settle(state, SELF, spare[extra]!);
+    expect(turnFor(state).economy.left.settlements).toBe(0);
+    expect(bonusPlans(turnFor(state))).toEqual([]);
+  });
+
+  it('skips targets that need more roads than are left', () => {
+    const { model, economy } = turnFor(stripBoard(3));
+    const input = { model, level: 'standard' as const, base: economy };
+    const planned = bonusRoadSettlementPlans(input)[0]!;
+    // 正常流程的道路 BFS 深度已經不超過存量，所以保留原本的搜尋結果、只改存量，單獨檢查這道防護。
+    const withRoads = (roads: number): Plan[] =>
+      bonusRoadSettlementPlans({ ...input, base: { ...economy, left: { ...economy.left, roads } } });
+    expect(withRoads(planned.roads.length).map((plan) => plan.vertex)).toContain(planned.vertex);
+    const short = withRoads(planned.roads.length - 1);
+    expect(short.map((plan) => plan.vertex)).not.toContain(planned.vertex);
+    expect(short.every((plan) => plan.roads.length < planned.roads.length)).toBe(true);
+  });
+
+  it('skips a strip vertex blocked by the distance rule', () => {
+    const state = stripBoard(3);
+    const turn = turnFor(state);
+    const planned = bonusPlans(turn)[0]!;
+    const onPath = new Set(planned.roads.flatMap((edge) => turn.model.topo.edges[edge]!.vertices));
+    // 對手聚落放在目標旁邊、路徑以外的路口：道路仍然到得了，只有距離規則擋住。
+    const neighbor = turn.model.neighbors[planned.vertex!]!.find((vertex) => !onPath.has(vertex))!;
+    expect(neighbor).toBeDefined();
+    settle(state, 'p2', neighbor);
+    const blocked = turnFor(state);
+    expect(blocked.economy.search.distance[planned.vertex!]).toBe(planned.roads.length);
+    expect(bonusPlans(blocked).map((plan) => plan.vertex)).not.toContain(planned.vertex);
+  });
 
   it('stops planning once the strip bonus is claimed', () => {
     const state = stripBoard(3);
@@ -157,18 +243,5 @@ describe('Through the Desert: settling the strip behind the desert by road', () 
       const other = { ...model, profile: { ...model.profile, scenario } };
       expect(bonusRoadSettlementPlans({ ...input, model: other }), scenario).toEqual([]);
     }
-    // 真正的 New Shores 盤面：聚落放在主島的任何路口都沒有這個計畫。
-    const newShores = emptySeafarersGame(3, 0, 'action', 'sf-new-shores-2025');
-    setHand(newShores, SELF, { lumber: 3, brick: 3, wool: 1, grain: 1 });
-    const mainland = turnFor(newShores).model;
-    let checked = 0;
-    for (let vertex = 0; vertex < mainland.topo.vertices.length; vertex++) {
-      if (islandsAt(mainland, vertex).join() !== '1') continue;
-      const board = JSON.parse(JSON.stringify(newShores)) as GameState;
-      settle(board, SELF, vertex);
-      expect(bonusPlans(turnFor(board)), `vertex ${vertex}`).toEqual([]);
-      checked += 1;
-    }
-    expect(checked).toBeGreaterThan(0);
   });
 });
