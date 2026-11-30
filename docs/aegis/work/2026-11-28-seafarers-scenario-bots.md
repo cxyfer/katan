@@ -141,3 +141,32 @@ B-POLICY-SEA+K：3 種子 1352 次比對、其中 10 次騎士阻擋改變答案
 ### 驗證
 
 - 開 PR 前的雙審與最新 head 的 `pnpm verify` 結果寫在 PR 內文。
+
+## SB0c：島嶼獎勵泛化（New Shores 逐指令不變）
+
+分支 `feat/sf-island-bonus`。只改 `packages/bots`。
+
+### 內容
+
+| 位置 | 內容 |
+|---|---|
+| `seafarers/plan.ts` | `bonusIslandsAt`（讀 `profile.islandBonus` 與投影的 `home[self]`，以 rules 的 `bonusIslands` 判定）、`unclaimedIslandsAt`、`islandBonusVp`；船計畫與出海價值只在有島嶼獎勵時依獎勵島過濾 |
+| `seafarers/actions.ts` | 立即聚落的加分改讀 `islandBonus.points` |
+| `seafarers/setup.ts` | 地理候選與獎勵分分開；`IslandSite.islands`；`ISLAND_VP_VALUE` 換成 `islandVpValue(rule) = 3 × points`；New Shores 以外的 `islandSetupBonus` 排除自身、鄰點與（只排除 home 或沒有獎勵時）同島的點 |
+| 測試 | `sf-islands-parity.test.ts`（新）；`sf-frames.test.ts` 的 VP 案例改依 `profile.islandBonus`，以路口比對 |
+
+`ISLAND_BONUS_VP` 保留匯出（`sf-decisions.test.ts` 對照用），估值不再讀它。`bandit.ts` 與 SF+CK 的 `chase`、`rescore`、`setup` 沒有修改。
+
+### 實測
+
+- `sf-golden`、`golden-base` 0 差異；`sf-decisions`、`sfck-strategy` 的期望值未改。
+- Q2：`sf-game.test.ts`、`sfck-game.test.ts` 以 3 種子與 `BOTS_SEEDS=10` 各跑一次（各 23/23 通過），輸出的計數與上面 SB0a 的各表逐欄相同。
+- 新測試以 mutation 確認會失敗：船計畫改回依島編號過濾、拿掉設置加權的排除條件、立即聚落固定乘 2、home 未投影時用空 home。
+
+### 偏離
+
+- `setupShipScore`（設置時的路或船）也套用「New Shores 與 `skip: 'main'` 以外，排除與聚落同島的點」。計畫只列了 `islandSetupBonus`；地理候選放寬後，不排除的話朝自己島上海岸放船也會得到分數。New Shores 的值不變（golden）。
+
+### 驗證
+
+- 最新 head 的 `pnpm verify` 結果寫在 PR 內文。
