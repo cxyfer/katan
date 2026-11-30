@@ -2,8 +2,8 @@
  * 島嶼獎勵泛化（劇本 bot spec §4.2、切片計畫 SB0c）：
  *
  * - parity：八個劇本盤面上，bot 的 `islandsAt` 與獎勵島判定都和規則端相同。
- * - 固定盤面（I9）：未知海域翻開的陸地有島嶼計畫；只排除 home 的劇本在設置階段仍有登島目標（不含獎勵分）；
- *   喀坦奇觀的立即聚落按 1 分估值。
+ * - 固定盤面（I9）：未知海域翻開的陸地有島嶼計畫；只排除 home 的劇本在設置階段仍有登島目標（不含獎勵分）、
+ *   開局船不算同島的點；穿越荒漠的開局加權不算鄰點；喀坦奇觀的立即聚落按 1 分估值。
  *
  * 涵蓋 profile：'sf-four-islands-2025'、'sf-through-the-desert-2025'、'sf-fog-islands-2025'、
  * 'sf-forgotten-tribe-2025'、'sf-cloth-for-catan-2025'、'sf-pirate-islands-2025'、'sf-wonders-of-catan-2025'、
@@ -11,7 +11,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { applyCommand, bonusIslands, requireProfile, type GameState, type SetupMode } from '@katan/rules';
+import { applyCommand, bonusIslands, requireProfile, seededRng, type GameState, type SetupMode } from '@katan/rules';
 // 規則端吃 `GameState` 的版本沒有匯出，parity 直接讀原始碼。
 import { islandsAt as rulesIslandsAt } from '../../rules/src/modules/seafarers/islands.ts';
 import { isSeaEdge, playerYield } from '../src/board.ts';
@@ -20,8 +20,9 @@ import { turnContext } from '../src/heuristic.ts';
 import { PIP_VALUE, settlementSpotValue } from '../src/economy.ts';
 import { seafarersActions } from '../src/modules/seafarers/actions.ts';
 import { bonusIslandsAt, islandSettlementPlans } from '../src/modules/seafarers/plan.ts';
-import { islandSetupBonus, islandSites } from '../src/modules/seafarers/setup.ts';
+import { islandSetupBonus, islandSites, reachFrom, SETUP_REACH, setupShipScore } from '../src/modules/seafarers/setup.ts';
 import type { TurnContext } from '../src/modules/types.ts';
+import { moduleHints } from '../src/modules/view.ts';
 import { islandsAt } from '../src/sea.ts';
 import { cloneState, GAME_TIMEOUT, newBotGame, viewFor } from './harness.ts';
 import { contextOf } from './sf-scenario-states.ts';
@@ -168,6 +169,66 @@ describe('home-island scenarios during the second setup round', () => {
       GAME_TIMEOUT,
     );
   }
+});
+
+describe('the setup ship score ignores the island the settlement is on', () => {
+  for (const profileId of ['sf-four-islands-2025', 'sf-new-world-2025']) {
+    it(
+      `scores 0 when only same-island sites remain (${profileId})`,
+      () => {
+        // 起始玩家的第一座聚落：取第一個「放下之後有某艘開局船朝得到別座島」的合法路口。
+        const start = playSetup(profileId, 3, (state) => state.turn.setup?.stage === 'building', 'variable');
+        const actor = start.players[start.turn.setup!.order[start.turn.setup!.index]!]!.id;
+        let checked = 0;
+        for (const vertex of viewFor(start, actor).hints!.legalSettlements) {
+          const outcome = applyCommand(start, actor, { type: 'setup.placeBuilding', vertex }, seededRng(1));
+          if (!outcome.ok) continue;
+          const turn = turnFor(outcome.state, actor);
+          const ships = moduleHints(turn.view.hints, 'seafarers')?.setupShips ?? [];
+          if (!ships.some((edge) => setupShipScore(turn, edge) > 0)) continue;
+          // 只留與聚落同島的點：船到得了它們，但同島的點不是登島目標。
+          const { model } = turn;
+          const own = islandsAt(model, vertex);
+          const ownOnly = {
+            ...model,
+            siteBlocked: (_model: unknown, at: number) => !islandsAt(model, at).some((island) => own.includes(island)),
+          };
+          const sameIsland = islandSites(ownOnly, new Set<number>());
+          const reach = reachFrom(ownOnly, [vertex], SETUP_REACH).distance;
+          if (!sameIsland.some((site) => reach[site.vertex]! >= 1 && reach[site.vertex]! <= SETUP_REACH)) continue;
+          const restricted = Object.create(turn, { model: { value: ownOnly } }) as TurnContext;
+          for (const edge of ships) expect(setupShipScore(restricted, edge), `vertex ${vertex} edge ${edge}`).toBe(0);
+          checked += 1;
+        }
+        expect(checked).toBeGreaterThan(0);
+      },
+      GAME_TIMEOUT,
+    );
+  }
+});
+
+describe('Through the Desert: setup never counts a neighbour as an overseas target', () => {
+  it('gives no setup bonus when only the neighbours of the settlement are bonus sites', () => {
+    let checked = 0;
+    for (const players of [3, 4]) {
+      const { state } = newBotGame({ profileId: 'sf-through-the-desert-2025', players, seed: 1, setupMode: 'fixed' });
+      const turn = turnFor(state, state.players[state.turn.setup!.order[0]!]!.id);
+      const { model } = turn;
+      for (const vertex of turn.view.hints!.legalSettlements) {
+        const neighbors = model.neighbors[vertex]!;
+        const nearOnly = { ...model, siteBlocked: (_model: unknown, at: number) => !neighbors.includes(at) };
+        // 鄰點中有獎勵島上、而且一艘船就到得了的點；距離規則讓它永遠蓋不成。
+        const reach = reachFrom(model, [vertex], SETUP_REACH).distance;
+        const near = islandSites(nearOnly, new Set<number>()).filter(
+          (site) => reach[site.vertex]! >= 1 && reach[site.vertex]! <= SETUP_REACH,
+        );
+        if (near.length === 0) continue;
+        expect(islandSetupBonus({ ...turn, model: nearOnly }, vertex), `${players}p vertex ${vertex}`).toBe(0);
+        checked += 1;
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
 });
 
 describe('Wonders of Catan: an immediate settlement is worth one bonus point', () => {

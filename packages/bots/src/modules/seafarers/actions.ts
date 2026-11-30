@@ -14,9 +14,10 @@
  *     留給 rules，日後改判時只有 hints 會變）。移船不花船，所以計畫以「存量 + 1」的容量評估：15 艘船都在
  *     盤面上時，付費造船沒有計畫，但一次合法的移船仍能推進登島。
  * - `freeRouteCandidates`：免費路線（Road Building）。計畫路徑的下一步在 `legalShips` 就造船，下一步
- *   是路（道路存量 > 0 而且在 `legalRoads` 中；base 的聚落、最長道路與沿海聚落計畫）就造路，否則挑最能
- *   延伸計畫的一步。候選非空時會取代 base 的選路，所以道路候選也由這裡提供。行動階段（還沒打出 Road Building）只回傳船的候選：骨架以
- *   「任一模組的候選非空」決定要不要打出，道路由 base 判斷。easy 的「取前 3 名」由骨架的 topK 完成。
+ *   是路（道路存量 > 0 而且在 `legalRoads` 中；base 的聚落、最長道路、沿海聚落與修路拿加分的計畫）就造路，
+ *   否則挑最能延伸計畫的一步。候選非空時會取代 base 的選路，所以道路候選也由這裡提供。行動階段（還沒打出
+ *   Road Building）只回傳船的候選：骨架以「任一模組的候選非空」決定要不要打出，道路由 base 判斷。easy 的
+ *   「取前 3 名」由骨架的 topK 完成。
  *
  * 決定性（P4）：候選依 edge／vertex index 遞增產生，分數相同時保留這個順序；不消耗亂數。
  */
@@ -37,6 +38,7 @@ import {
   MAX_PLAN_SHIPS,
   unclaimedIslandsAt,
 } from './plan.ts';
+import { BONUS_ROAD_SETTLEMENT } from './scenarios/islands.ts';
 
 /** 移船是免費的，分數低於 base 的立即建造（城市、聚落 ≥ 1），所以建造先做、移船隨後；兩者都在同一個視窗內完成。 */
 const SHIP_MOVE_SCORE = 0.9;
@@ -49,6 +51,9 @@ const LONGER_ROUTE_SCORE = 50;
 const SHIP_APPROACH_SCORE = 8;
 const SHIP_APPROACH_STEP = 1.5;
 const SHIP_APPROACH_REACH = 5;
+
+/** 免費道路要照著走的計畫種類：下一步是 `roads[0]`。 */
+const ROAD_PLANS: readonly string[] = ['settlement', 'longestRoad', COAST_SETTLEMENT, BONUS_ROAD_SETTLEMENT];
 
 export const seafarersActions: NonNullable<BotModule['actions']> = (turn) => [
   ...islandSettlements(turn),
@@ -141,7 +146,7 @@ export const seafarersFreeRouteCandidates: NonNullable<BotModule['freeRouteCandi
     if (plan.kind === ISLAND_SETTLEMENT) {
       const edge = plan.ships?.[0];
       if (edge !== undefined && ships.includes(edge) && !shipSteps.has(edge)) shipSteps.set(edge, tier);
-    } else if (plan.kind === 'settlement' || plan.kind === 'longestRoad' || plan.kind === COAST_SETTLEMENT) {
+    } else if (ROAD_PLANS.includes(plan.kind)) {
       const edge = plan.roads[0];
       if (edge !== undefined && roads.includes(edge) && !roadSteps.has(edge)) roadSteps.set(edge, tier);
     }

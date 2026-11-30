@@ -1,6 +1,6 @@
 /**
  * The Four Islands（S2）經由服務：大廳選擇鏈、房間建立、3/4 人開局、設置後的
- * home islands、中途重啟的還原、一局到結束，以及 bot 座位仍被拒絕。
+ * home islands、中途重啟的還原、一局到結束，以及可以加入 easy／standard bot 座位。
  */
 
 import { rmSync } from 'node:fs';
@@ -49,13 +49,15 @@ const snapshot = async (client: TestClient, gameId: string): Promise<FiSnapshot>
   client.expectOk<FiSnapshot>(await client.get(`/api/games/${gameId}`));
 
 describe('The Four Islands over the API', () => {
-  it('is listed as enabled and selectable, without bot seats', async () => {
+  it('is listed as enabled and selectable, with easy and standard bot seats', async () => {
     const host = await harness.client('FiLister');
     const data = host.expectOk<{
-      profiles: { id: string; enabled: boolean; botSeats: boolean; playerCounts: number[] }[];
+      profiles: { id: string; enabled: boolean; botSeats: boolean; botLevels: string[]; playerCounts: number[] }[];
       selectable: string[];
     }>(await host.get('/api/profiles'));
-    expect(data.profiles.find((profile) => profile.id === PROFILE)).toMatchObject({ enabled: true, botSeats: false, playerCounts: [3, 4] });
+    expect(data.profiles.find((profile) => profile.id === PROFILE)).toMatchObject({
+      enabled: true, botSeats: true, botLevels: ['easy', 'standard'], playerCounts: [3, 4],
+    });
     expect(data.selectable).toContain(PROFILE);
   });
 
@@ -78,14 +80,15 @@ describe('The Four Islands over the API', () => {
     }
   });
 
-  it('refuses a bot seat with reason profile', async () => {
+  it('accepts easy and standard bot seats', async () => {
     const host = await harness.client('FiBotHost');
     const room = host.expectOk<{ id: string }>(await host.post('/api/rooms', {
       visibility: 'private', capacity: 4, setupMode: 'fixed', profileId: PROFILE,
     }));
-    const refused = await host.post(`/api/rooms/${room.id}/bots`, { level: 'standard' });
-    host.expectError(refused, 'E_INVALID_BOT');
-    expect(refused.body.ok ? null : refused.body.error.params).toMatchObject({ reason: 'profile' });
+    for (const level of ['easy', 'standard'] as const) {
+      const seated = host.expectOk<{ members: { bot: boolean }[] }>(await host.post(`/api/rooms/${room.id}/bots`, { level }));
+      expect(seated.members.filter((member) => member.bot).length).toBe(level === 'easy' ? 1 : 2);
+    }
   });
 
   it('starts the 3- and 4-player maps with 13 VP, sf-2025.3 and the pirate on the frame', async () => {

@@ -170,3 +170,47 @@ B-POLICY-SEA+K：3 種子 1352 次比對、其中 10 次騎士阻擋改變答案
 ### 驗證
 
 - 最新 head 的 `pnpm verify` 結果寫在 PR 內文。
+
+## SB1：開放四島群島（S2）與穿越荒漠（S4）
+
+分支 `feat/sf-bots-islands`，基準 `a37cb74`（含 SB0a #247、SB0b #248、SB0c #249）。
+
+### 內容
+
+| 位置 | 內容 |
+|---|---|
+| `seafarers/scenarios/islands.ts`（新） | `seafarers.bonusRoadSettlement`（只在 `through-the-desert`）：沿 base 道路 BFS 到還有加分可領的空點；價值＝base 聚落值（依道路數打折）＋`rule.points` × 未領的獎勵島數（不打折） |
+| `seafarers/plan.ts`、`actions.ts` | 新計畫接在島嶼、沿海計畫之後；`planStep` 與沿海聚落共用 `roadSettlementStep`；免費道路的計畫種類清單加上它 |
+| `seafarers/index.ts` | `SUPPORTED_SCENARIOS` 加 `four-islands`、`through-the-desert` |
+| `seafarers/bandit.ts` | 註解的 `ISLAND_VP_VALUE` 改成 `islandVpValue`（#249 審查項） |
+| 測試 | `sf-four-islands.test.ts`、`sf-through-the-desert.test.ts`（新）與共用走法 `sf-scenario-game.ts`；`sf-islands-parity.test.ts` 補 `setupShipScore` 的同島排除（S2、S9）與 S4 開局加權的鄰點排除（#249 審查項）；`families.ts`、`support.test.ts`、`sf-duty.test.ts` 同步 |
+| server 測試 | `seafarers-scenario-bots.test.ts` 的 S2、S4 改成可加入；`bots.test.ts`、`seafarers-scenarios-registry.test.ts`、`seafarers-four-islands.test.ts`、`seafarers-through-the-desert.test.ts` 同步 |
+| 文件 | `docs/SPEC.md` §4.9、§5.7（含矩陣兩列）、`docs/API.md`、`docs/FIDELITY.md`（S2、S4）、劇本 spec §1 非目標與 §7.4 |
+
+S2 沒有新策略：設置沿用 `seafarersSetupScore`，非 home 島走 SB0c 泛化的船計畫。第一版不加「第 2 輪與第 1 輪同島」的加權。
+
+### 實測
+
+- `sf-golden`、`golden-base` 0 差異，fixture 未重錄。
+- CI 種子數（每組 1 個，各 4 局）的 Q1 全過。`paid` 是策略付費造船次數：
+
+| profile／人數／setup | 步數 | 最長無創新高 | `island.bonus` | std paid | easy paid |
+|---|---|---|---|---|---|
+| S2 3p fixed | 306 | 13 | 1 | 4 | 1 |
+| S2 3p variable | 322 | 14 | 2 | 2 | 11 |
+| S2 4p fixed | 309 | 11 | 1 | 1 | 3 |
+| S2 4p variable | 274 | 13 | 2 | 7 | 3 |
+| S4 3p fixed | 475 | 18 | 5 | 3 | 4 |
+| S4 3p variable | 155 | 11 | 4 | 7 | 0 |
+| S4 4p fixed | 336 | 12 | 5 | 5 | 0 |
+| S4 4p variable | 285 | 15 | 6 | 7 | 2 |
+
+- 合計：S2 有加分的局 4／4、付費造船 std 14、easy 18；S4 4／4、std 22、easy 6。
+- 新測試以 mutation 確認會失敗：拿掉 `setupShipScore` 的同島排除、拿掉 `islandSetupBonus` 的鄰點排除、拿掉新計畫的劇本條件／加分值／已領過濾、從 `scoreExtras`、`planStep`、免費道路清單各拿掉新計畫。
+
+### 偏離與待辦
+
+- `PROFILE_LIMITS` 的 S2、S4 仍是暫訂值（5,000 步、N=60）；定稿與 `BOTS_SEEDS=10` 的 Q2／Q3 量測由後續校準者補在本節，本次沒有跑。
+- 兩個劇本測試檔共用的 B-GAME 與 B-POLICY-SEA 放在 `sf-scenario-game.ts`，之後的開放切片可以沿用。
+- `scenarios/islands.ts` 與 `plan.ts` 互相 import：只在函式內使用對方的匯出，模組載入時不取值。
+- 計畫 §3 清單之外，一併改了 `docs/SPEC.md` 矩陣的 S2、S4 兩列與劇本 spec §1 的非目標敘述，避免文件互相矛盾。`docs/FIDELITY.md` 的「fixed setup」照切片計畫留給 SB8。

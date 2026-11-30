@@ -91,7 +91,7 @@ const FULL_HAND: Hand = { lumber: 9, brick: 9, wool: 9, grain: 9, ore: 9 };
 /**
  * 「我的航線」的價值：SF-2a 的島嶼聚落計畫（`islandSettlementPlans`，船路徑上限、目標排序與 bot 實際
  * 在走的計畫相同）在 `model` 上最好的一個的 score，以 economy 的匯率（1 VP = 1 / PIP_VALUE 點，
- * 約 14.3 點／VP，是強盜評分用的尺度；開局選位的 `ISLAND_VP_VALUE` 是另一種決策的尺度）換算成
+ * 約 14.3 點／VP，是強盜評分用的尺度；開局選位的 `islandVpValue` 是另一種決策的尺度）換算成
  * 與強盜評分相同的加權點數。船已用完或路徑被擋死時沒有計畫，價值為 0。計畫用 `turn.economy` 當 base：
  * 它只讀手牌、產能、匯率、道路搜尋與剩餘棋子，與海盜的位置無關；`hand` 給定時改用它當手牌（見檔頭的兩種尺度）。
  *
