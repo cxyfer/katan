@@ -8,10 +8,10 @@ Advisory work record for phase P1 of
 
 | Id | Edition | Publication | File | SHA-256 | Pages used |
 |---|---|---|---|---|---|
-| SF25 | CATAN – Seafarers, 2025 (`v6.250401`) | CN3083 | `CN3083 CATAN–Seafarers Rulebook 2025 secured reduced.pdf` (20 pp.) | `a499abe2b613afd618dd3c806790400c7e84adebcc9b9ab19a24fb80dd04b099` | 1 (components), 2–3 (rules, setup), 4–5 (Heading for New Shores 3/4 maps, tables, variable setup) |
-| SF56-25 | CATAN – Seafarers 5–6, 2025 (`v6.250401`) | CN3084 | `CN3084 CATAN – Seafarers_ 5-6 Player_ Rulebook.pdf` (12 pp.) | `746ac86ef5262c666ac204ede77bbd2886960590a9e82c2bcdbe2533e78bb0fe` | 1 (components: extra 2:1 wool port), 2–3 (paired turn, turn summary), 4 (Heading for New Shores 5–6) |
-| B25 | CATAN – The Game, 2025 | CN3081 | `CN3081 CATAN–The Game Rulebook secure (1).pdf` | `0d81a40c1d4eb5eb438a62f80d71cdaab5f00404722c3cfa0b106d79b635ebc6` | 6 (resolve a 7: "move the robber to a new hex"), 11 (variable setup) |
-| B56-25 | CATAN – 5–6, 2025 | CN3082 | `CN3082 CATAN – 5-6 Rulebook 2025 reduced.pdf` | `7b7285e178689585ca39c2c72f78ce20a78c02608c40dd3be2cd9f97c8d95ea1` | 3 (paired turns), 4 (variable setup) |
+| SF25 | Seafarers, 2025 (`v6.250401`) | CN3083 | 20 pp. | `a499abe2b613afd618dd3c806790400c7e84adebcc9b9ab19a24fb80dd04b099` | 1 (components), 2–3 (rules, setup), 4–5 (Heading for New Shores 3/4 maps, tables, variable setup) |
+| SF56-25 | Seafarers 5–6, 2025 (`v6.250401`) | CN3084 | 12 pp. | `746ac86ef5262c666ac204ede77bbd2886960590a9e82c2bcdbe2533e78bb0fe` | 1 (components: extra 2:1 wool port), 2–3 (paired turn, turn summary), 4 (Heading for New Shores 5–6) |
+| B25 | The Game, 2025 | CN3081 | — | `0d81a40c1d4eb5eb438a62f80d71cdaab5f00404722c3cfa0b106d79b635ebc6` | 6 (resolve a 7: "move the robber to a new hex"), 11 (variable setup) |
+| B56-25 | 5–6, 2025 | CN3082 | — | `7b7285e178689585ca39c2c72f78ce20a78c02608c40dd3be2cd9f97c8d95ea1` | 3 (paired turns), 4 (variable setup) |
 | SF-FAQ | catan.com/faq/seafarers (HTML) | — | `faq-seafarers.html` | `91d8ad897e2d94b0191f42320d368fe0a0817e13fbc9375b88ba956dcfc60d75` | entries 1–18; image `CATAN_ship_circle_closed.jpg` (`7de2dd7e…5be3`) |
 
 Downloads went to a fresh directory outside the repository; pages were
@@ -34,10 +34,10 @@ read as images. No code from the downloads was executed.
 | Longest Route: 5+ continuous roads and/or ships; roads and ships join only at an own building | SF25 p. 2, SF-FAQ 16 | trade-route length |
 | Moving a ship does not lose the award if the route is not shorter afterwards | SF-FAQ 12 | awards recomputed only after the move |
 | Road Building: 2 roads, 2 ships or 1 + 1, one after another | SF25 p. 3, SF-FAQ 1 | free road/ship frame |
-| Starting pieces as in the CATAN variable setup; a coastal starting settlement may take an adjacent ship instead of its road | SF25 p. 3 | setup ship |
+| Starting pieces as in the Katan variable setup; a coastal starting settlement may take an adjacent ship instead of its road | SF25 p. 3 | setup ship |
 | New Shores: start on the main island; +2 VP for a player's first settlement on each small island regardless of other players; 14 VP to win | SF25 p. 4 | island bonus, target 14 |
 | Robber starts on the 12 (3 players) / the desert (4 players); pirate "as shown" | SF25 pp. 4–5 | layouts |
-| 5–6: small islands as shown, main island by the CATAN 5–6 variable setup with random ports on the marked positions; pirate as shown; starting settlements as in Seafarers | SF56-25 p. 4 | `sf-new-shores-56` layout |
+| 5–6: small islands as shown, main island by the Katan 5–6 variable setup with random ports on the marked positions; pirate as shown; starting settlements as in Seafarers | SF56-25 p. 4 | `sf-new-shores-56` layout |
 | 5–6: Player 2 builds, trades with the supply, moves 1 ship and plays 1 development card, no domestic trade | SF56-25 pp. 2–3 | paired actor ship move |
 | Distance rule also across a narrow strait | SF-FAQ 11 | vertices joined by any edge are neighbours |
 

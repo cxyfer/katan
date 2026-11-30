@@ -13,7 +13,7 @@ setup mode `variable`), enabled by this slice.
 
 | Id | Edition | Publication | File | SHA-256 | Pages used |
 |---|---|---|---|---|---|
-| SF25 | CATAN – Seafarers, 2025 (`v6.250401`) | CN3083 | `CN3083 CATAN–Seafarers Rulebook 2025 secured reduced.pdf` (20 pp.) | `a499abe2b613afd618dd3c806790400c7e84adebcc9b9ab19a24fb80dd04b099` (same file as `2026-11-01-seafarers.md`) | 2–3 (rules), 20 (New World: setup, additional rules, victory, further setup options, component table) |
+| SF25 | Seafarers, 2025 (`v6.250401`) | CN3083 | 20 pp. | `a499abe2b613afd618dd3c806790400c7e84adebcc9b9ab19a24fb80dd04b099` (same file as `2026-11-01-seafarers.md`) | 2–3 (rules), 20 (New World: setup, additional rules, victory, further setup options, component table) |
 
 The PDF is not in the repository. Page 20 was rendered to an image (`p20.png`,
 200 dpi, sha256 `c9ee7e8e57b6ff24f568fd140fbae74dc93e6fc56a4ce0cd755b78d13ba22c6b`)
@@ -160,7 +160,7 @@ one needs every human seat; no choice of cells.
 | I13 | Robber and pirate on the frame | Kept as is (maintainer decision): the robber (`-1`) and the pirate (`null`) are not drawn on the frame before they first move; drawing them there would need a change in both renderers and is out of scope. |
 | I14 | Who may propose a redraw | Kept as is (maintainer decision): only the host proposes, as the spec words it; every other human seat can only agree or decline. |
 | I15 | Redraw edge cases | Consent is idempotent (a retry or double click counts once). It is refused with `E_GAME_SUSPENDED` while the table is suspended, and a suspension cancels an open redraw proposal. A redraw empties the client's port selection so a port cannot be placed on an old edge. |
-| I16 | Phone evidence | Same standard as The Forgotten Tribe and Cloth for Catan: both renderers are exercised on the desktop (SVG and 3D port placement), the phone run operates one renderer (SVG, through the target list). The renderers share one board intent (`hints.board` through `boardIntent`), so a phone 3D run adds no separate rule path. |
+| I16 | Phone evidence | Same standard as The Forgotten Tribe and Cloth for Katan: both renderers are exercised on the desktop (SVG and 3D port placement), the phone run operates one renderer (SVG, through the target list). The renderers share one board intent (`hints.board` through `boardIntent`), so a phone 3D run adds no separate rule path. |
 
 ## Evidence
 

@@ -130,7 +130,7 @@ export const seafarers: ModuleCatalog = {
     'sf.help.tribe.gifts': 'Build or move a ship onto a path with a gift to take it. VP tokens count 1 point each. A development card counts as bought this turn: play it on a later turn, or reveal a victory point card at once.',
     'sf.help.tribe.ports': 'A port you take goes beside one of your coastal settlements, with one path between ports. With no legal spot it waits in front of you and is placed as soon as there is one; a placed port works at once.',
     'sf.help.tribe.win': 'There is no island bonus. The first player to reach {target} points on their turn wins.',
-    // --- Cloth for Catan ---------------------------------------------------------
+    // --- Cloth for Katan ---------------------------------------------------------
     'event.cloth.trade': '{player} opened trade with the tribe {number}{gainedSuffix}.',
     'event.cloth.produced': 'Tribe {number} paid out cloth: {gains}{shortSuffix}.',
     'event.cloth.stolen': '{player}’s pirate took a cloth token from {victim}.',
@@ -168,7 +168,7 @@ export const seafarers: ModuleCatalog = {
     'sf.score.shipLine': 'Ship line to the western islands: {count} ship(s), {next}',
     'sf.steal.card': 'Steal a card',
     'sf.steal.cloth': 'Steal cloth',
-    'sf.help.cloth.title': 'Seafarers: Cloth for Catan special rules',
+    'sf.help.cloth.title': 'Seafarers: Cloth for Katan special rules',
     'sf.help.cloth.setup': 'Place three starting settlements on the two large islands (all on one or split). The first two give no cards; after them, in turn order, each player places a third settlement with a road or ship, and the starting cards come from that one. Nobody may settle the four small islands.',
     'sf.help.cloth.trade': 'Each village disc holds 5 cloth (50 tokens in all: 40 on the tribes and 10 in the supply pile). A route of your ships from your settlement or city to a tribe opens trade at once and takes 1 cloth; each player opens each tribe once.',
     'sf.help.cloth.produce': 'When a tribe’s number is rolled, every player trading with it takes 1 cloth. If the tribe has too few, the supply pile makes up the difference; an emptied tribe pays nothing more and the supply pile does not cover it.',
@@ -204,7 +204,7 @@ export const seafarers: ModuleCatalog = {
     'sf.help.world.islands': 'Place both starting settlements (each with a road or a ship) on one island or two: those are your home islands. Your first settlement on every other island earns +1 victory point, even if others got there first; home islands earn nothing.',
     'sf.help.world.regenerate': 'Only the host can propose redrawing the board, every player must agree and one refusal cancels it. It can be repeated until the first port is placed.',
     'sf.help.world.win': 'The first player to reach {target} points on their turn wins.',
-    // --- The Wonders of Catan ----------------------------------------------------
+    // --- The Wonders of Katan ----------------------------------------------------
     'event.wonder.chosen': '{player} claimed the {wonder}.',
     'event.wonder.built': '{player} built level {level} of the {wonder}.',
     'error.E_WONDER_HELD': 'You may only claim one wonder.',
@@ -212,7 +212,7 @@ export const seafarers: ModuleCatalog = {
     'error.E_WONDER_REQUIREMENT': 'You do not meet the requirement shown on that wonder tile.',
     'error.E_WONDER_NOT_CHOSEN': 'Claim a wonder first.',
     'error.E_WONDER_COMPLETE': 'Your wonder is already complete.',
-    'sf.wonder.title': 'Wonders of Catan',
+    'sf.wonder.title': 'Wonders of Katan',
     'sf.wonder.cost': 'Cost of each level',
     'sf.wonder.free': 'Not claimed yet',
     'sf.wonder.held': '{player} · level {level} of {max}',
@@ -234,7 +234,7 @@ export const seafarers: ModuleCatalog = {
     'sf.wonder.grandTheater.condition': 'Requires 2 cities.',
     'sf.wonder.grandCastle.condition': 'Requires 1 city and 6 or more VP.',
     'sf.wonder.grandMonument.condition': 'Requires 1 city at a port and a trade route of 5 or more roads/ships.',
-    'sf.help.wonders.title': 'Seafarers: The Wonders of Catan special rules',
+    'sf.help.wonders.title': 'Seafarers: The Wonders of Katan special rules',
     'sf.help.wonders.setup': 'Starting settlements go on the large island, never on a Great Wall, Great Bridge or X marker (later you may build on the Great Wall and Great Bridge markers — that is what two of the wonders need). There is no pirate; a 7 or a knight moves the robber only.',
     'sf.help.wonders.bonus': 'Your first settlement on each small island earns 1 VP, whether or not others are already there.',
     'sf.help.wonders.claim': 'When you meet a wonder tile’s requirement you may claim it (only one wonder each; nobody else can then claim or build it). The requirement is checked only when you claim.',
@@ -478,7 +478,7 @@ export const seafarers: ModuleCatalog = {
     'sf.help.world.islands': '兩個起始村落（各接一條路或船）放在同一座島或兩座島，那些島是你的出發島。你在其他每座島上蓋的第一個村落得 +1 勝利分，即使別人已先到；在出發島上沒有額外分數。',
     'sf.help.world.regenerate': '只有房主可以提議重新產生版圖，需要全體玩家同意，任何一人拒絕即取消；第一個港口放下之前可重複提出。',
     'sf.help.world.win': '第一位在自己回合達到 {target} 分的玩家獲勝。',
-    // --- 卡坦奇觀 ----------------------------------------------------------------
+    // --- 喀坦奇觀 ----------------------------------------------------------------
     'event.wonder.chosen': '{player} 認領了{wonder}。',
     'event.wonder.built': '{player} 蓋好了{wonder}的第 {level} 層。',
     'error.E_WONDER_HELD': '每位玩家只能認領一座奇觀。',
@@ -486,7 +486,7 @@ export const seafarers: ModuleCatalog = {
     'error.E_WONDER_REQUIREMENT': '尚未符合奇觀牌上的條件。',
     'error.E_WONDER_NOT_CHOSEN': '請先認領一座奇觀。',
     'error.E_WONDER_COMPLETE': '你的奇觀已經完成。',
-    'sf.wonder.title': '卡坦奇觀',
+    'sf.wonder.title': '喀坦奇觀',
     'sf.wonder.cost': '每一層的費用',
     'sf.wonder.free': '尚未被認領',
     'sf.wonder.held': '{player} · 第 {level} 層（共 {max} 層）',
@@ -508,7 +508,7 @@ export const seafarers: ModuleCatalog = {
     'sf.wonder.grandTheater.condition': '需要有 2 座城市。',
     'sf.wonder.grandCastle.condition': '需要有 1 座城市，且 6 分以上。',
     'sf.wonder.grandMonument.condition': '需要有 1 座位於港口的城市，且有 5 條以上連續的道路／船。',
-    'sf.help.wonders.title': '航海家：卡坦奇觀特殊規則',
+    'sf.help.wonders.title': '航海家：喀坦奇觀特殊規則',
     'sf.help.wonders.setup': '起始村莊只放在大島，不可放在長城、大橋或 X 標記的交叉點（之後可以在長城與大橋標記處蓋村莊——那正是兩座奇觀的施工條件）。本劇本沒有海盜，7 與騎士只移動強盜。',
     'sf.help.wonders.bonus': '你在每座小島蓋的第一個村莊得 1 分，不論別人是否已在那座島上。',
     'sf.help.wonders.claim': '符合奇觀牌上的條件時可以認領（每人只能一座；之後別人不能再認領或建造這座）。條件只在認領時檢查。',

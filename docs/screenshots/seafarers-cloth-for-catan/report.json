@@ -6,7 +6,7 @@
     {
       "name": "lobby-cloth-for-catan",
       "status": "PASS",
-      "note": "lobby: Seafarers / Cloth for Catan, 3-4 players only",
+      "note": "lobby: Seafarers / Cloth for Katan, 3-4 players only",
       "sha256": "85427e5cdb54ffd125373551d1eafc5164ac4b6ce15eeffb4da18ae91e6b0ba4",
       "viewport": {
         "width": 1366,
@@ -72,7 +72,7 @@
     {
       "name": "help-cloth-svg-desktop",
       "status": "PASS",
-      "note": "setup done with three settlements each; help panel shows the Cloth for Catan rules",
+      "note": "setup done with three settlements each; help panel shows the Cloth for Katan rules",
       "sha256": "d2003dccc163ffbf0eaa196d2e9ab542c0a97962c7154a41ea6cfb9173364442",
       "viewport": {
         "width": 1366,

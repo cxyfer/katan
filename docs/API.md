@@ -53,6 +53,7 @@ Conventions:
 | POST | `/api/games/:gameId/withdraw` | `{ withdrawn }` | `WithdrawResult` (`{ withdrawn, abandoned }`) |
 | POST | `/api/rooms/:roomId/withdraw` | `{ withdrawn }` | `RoomView` (compatibility alias of the game route) |
 | POST | `/api/games/:gameId/suspend` | `{}` or `{ proposalId, approve? }` | `SuspendProposeResult` (`{ proposalId, suspended }`) or `SuspendConsentResult` (`{ suspended }`) |
+| POST | `/api/games/:gameId/regenerate` | `{}` or `{ proposalId, approve? }` | `RegenerateProposeResult` (`{ proposalId, regenerated }`) or `RegenerateConsentResult` (`{ regenerated }`) |
 | POST | `/api/games/:gameId/resume` | `{ ready }` | `ResumeReadyResult` (`{ resumed, waitingFor }`) |
 | GET | `/api/rooms/:roomId/chat` | query `after?`, `limit?` | `ChatPage` |
 | POST | `/api/rooms/:roomId/chat` | `{ clientMessageId, text }` | `ChatMessageView` |
@@ -281,6 +282,43 @@ is `playing`, as `{ id, proposedBy, consents, createdAt }`, and `null`
 otherwise. `RoomView.resumeReady` lists the people who said they are ready to
 resume while the room is `suspended`, and is `null` in any other status. Both
 are optional in the types; the server always fills them.
+
+### Regenerating the New World board (`sf-new-world-2025`)
+
+Until the first harbour is placed (with the `world.harbor { edge }` command),
+the table may agree to redraw the board.
+`POST /api/games/:gameId/regenerate` with `{}` proposes it and answers
+`RegenerateProposeResult { proposalId, regenerated }`. Only the host may
+propose (`E_NOT_HOST`, 403). The proposal counts as the host's consent, and
+proposing while a proposal is already open answers that `proposalId` without
+recording a consent. Every person must agree, including one who is offline or
+withdrawn; bots count as agreeing, so a host who is the only person
+regenerates at once (`regenerated: true`). Further votes use
+`{ proposalId, approve }` (`approve` defaults to `true`) and answer
+`RegenerateConsentResult { regenerated }`. Repeating an approval is a no-op,
+and any person's rejection, including the host's, cancels the proposal. There
+is no limit on how often the board is redrawn, but each redraw needs a new
+proposal.
+
+An agreed redraw is a new revision, pushed to every connected seat as a
+`snapshot`: terrain, number tokens and island ids are drawn again and the
+harbour tokens are reshuffled, while the starting player, the robber and the
+pirate stay as they were. It emits `world.regenerated` (`count`).
+`GameView.modules.seafarers.world` is `{ drawn, placed, total, rerolls,
+canRegenerate }`.
+
+An open proposal is cancelled by any accepted game command (such as placing the
+first harbour), by the table being suspended and by the game ending. Errors:
+`E_REGENERATE_UNAVAILABLE` (409) when proposing in another ruleset or after the
+first harbour; `E_NO_PROPOSAL` (404) for an unknown or closed `proposalId`;
+`E_GAME_SUSPENDED` (409) on a suspended table; `E_GAME_OVER` (409) after the
+game has ended; `E_NOT_SEATED` (403) for someone without a seat.
+
+`RoomView.pendingRegenerate` is the open proposal while the room is `playing`,
+as `{ id, proposedBy, consents, createdAt }`, and `null` otherwise. It is
+optional in the types; the server always fills it. Creating a proposal,
+consenting, rejecting and every cancellation push a fresh `room` message to
+everyone connected. Neither answer is a `RoomView`.
 
 ### Command handling
 

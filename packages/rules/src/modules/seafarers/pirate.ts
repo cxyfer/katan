@@ -15,7 +15,7 @@ import { isFogHex } from './fog.ts';
 /** Sea hexes the pirate may move to, plus `null` for the frame; unrevealed fog spaces are no tiles. */
 export function pirateTargets(state: GameState): (number | null)[] {
   const out: (number | null)[] = [];
-  // 卡坦奇觀不使用海盜（SF25 p. 18：海盜放回盒中）。
+  // 喀坦奇觀不使用海盜（SF25 p. 18：海盜放回盒中）。
   if (seafarersView(state).wonders) return out;
   const hexes = topologyOf(state).hexes.length;
   for (let hex = 0; hex < hexes; hex++) {
@@ -49,7 +49,7 @@ export function moveBandit(
   ctx: ModuleContext,
 ): BanditMove | undefined {
   const { kit } = ctx;
-  // 卡坦奇觀：7 與騎士只能動強盜；海格與框都不是合法目標。
+  // 喀坦奇觀：7 與騎士只能動強盜；海格與框都不是合法目標。
   if (seafarersView(state).wonders && (target === null || !isLandHex(state, target))) {
     return { ok: false, error: kit.fail('E_ILLEGAL_TARGET', { hex: target }) };
   }

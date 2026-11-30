@@ -58,7 +58,7 @@ export interface RulesKit {
   checkVictory(state: GameState): void;
   /**
    * Ends the game now with the given winners (seat order, non-empty) and cause.
-   * Used by scenarios with a second end condition (Cloth for Catan).
+   * Used by scenarios with a second end condition (Cloth for Katan).
    */
   endGame(state: GameState, winners: readonly string[], cause: GameEndCause): void;
   enqueuePending(state: GameState, ...frames: PendingFrame[]): void;
@@ -377,7 +377,7 @@ export interface RulesModule {
   victoryTarget?(state: GameState, playerId: string, base: number, ctx: ModuleViewContext): number;
   /**
    * Replaces the plain "reached the target" victory check for the current
-   * actor (The Wonders of Catan). Return the end cause when the actor wins, or
+   * actor (The Wonders of Katan). Return the end cause when the actor wins, or
    * `null` when they do not (the target alone then does not win); `undefined`
    * keeps the base check. `score` includes the actor's hidden points.
    */

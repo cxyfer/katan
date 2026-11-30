@@ -52,7 +52,7 @@ Changed:
    saves are untouched.
 6. **"Required boxes" is display metadata only** (lobby hint), not part of
    validation.
-7. **Scope cuts made explicit** (deferred, not dropped): Catan for Two and any
+7. **Scope cuts made explicit** (deferred, not dropped): Katan for Two and any
    2-player mode (needs a neutral-player subsystem and capacity 2 across room,
    lobby and paired logic); all T&B and E&P combinations with SF/CK; T&B/E&P
    5–6 player profiles; other Seafarers scenarios (fog/exploration etc.);
@@ -240,14 +240,14 @@ Sources: the current English T&B rulebook (and 5–6 only to the extent cited).
 Each scenario/variant is its own profile on the base board (3/4 players):
 Fishermen, Rivers, Caravans, Barbarian Attack, Traders & Barbarians; event
 cards and harbourmaster as `variants` on base profiles where the rules allow.
-Catan for Two and SF/CK combinations deferred.
+Katan for Two and SF/CK combinations deferred.
 
 As built (2026-11-02, `feat/traders-barbarians`; details in
 `docs/aegis/work/2026-11-01-traders-barbarians.md`):
 
 - Source TB25 = CN3089 (2025, `v6.250701`). Its variants are the Friendly
-  Robber, Harbors of Catan (Strongest Ports, the old "harbourmaster"), Event
-  Cards and Catan for Two. Registered: Friendly Robber, Harbors and both
+  Robber, Harbors of Katan (Strongest Ports, the old "harbourmaster"), Event
+  Cards and Katan for Two. Registered: Friendly Robber, Harbors and both
   together on the base board (enabled); Event Cards alone and with the other
   variants (registered, `implemented: false`: TB25 omits the deck's card list);
   the five scenarios (enabled, variable setup).
@@ -263,14 +263,14 @@ As built (2026-11-02, `feat/traders-barbarians`; details in
 - Deferred (each needs its own sources and decisions): Event Cards (deck
   transcription), variant × scenario pairings (TB25 permits them; the
   Friendly Robber desert rule and Harbors port VP need decisions in four
-  scenarios), Catan for Two, the T&B 5–6 rulebook (CN3090), and the official
+  scenarios), Katan for Two, the T&B 5–6 rulebook (CN3090), and the official
   T&B combination guides with Seafarers / Cities & Knights.
 
 ### P6 Explorers & Pirates
 
 Standalone 3/4 players. Land Ho! first (free ship movement, cargo of
 settlers/crew, fog revealed by server randomness and never projected early,
-harbour settlements), then Pirate Lairs, Fish for Catan, Spices for Catan and
+harbour settlements), then Pirate Lairs, Fish for Katan, Spices for Katan and
 the full Explorers & Pirates campaign. Never combinable with Seafarers;
 C&K/T&B combinations deferred.
 

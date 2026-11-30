@@ -180,7 +180,7 @@ describe('simulated Forgotten Tribe games (SFX-S5)', () => {
   }, 240_000);
 });
 
-describe('simulated Cloth for Catan games (SFX-S6)', () => {
+describe('simulated Cloth for Katan games (SFX-S6)', () => {
   /** 50 枚布匹守恆：部落 + 供應堆 + 玩家手上。 */
   const clothTotal = (state: GameState): number => {
     const cloth = seafarersState(state).cloth!;
@@ -253,7 +253,7 @@ describe('simulated New World games (SFX-S9)', () => {
   }, 240_000);
 });
 
-describe('simulated Wonders of Catan games (SFX-S8)', () => {
+describe('simulated Wonders of Katan games (SFX-S8)', () => {
   for (const players of [3, 4] as const) {
     it(`${players} players finish with a wonder winner, a conserved supply and legal pieces`, () => {
       const run = simulateSeafarers(players, 81 + players, 80000, 'sf-wonders-of-catan-2025');

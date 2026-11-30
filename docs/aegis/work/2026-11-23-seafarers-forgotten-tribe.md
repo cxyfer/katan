@@ -12,7 +12,7 @@ rule version `sf-2025.3`), enabled by this slice.
 
 | Id | Edition | Publication | File | SHA-256 | Pages used |
 |---|---|---|---|---|---|
-| SF25 | CATAN – Seafarers, 2025 (`v6.250401`) | CN3083 | `CN3083 CATAN–Seafarers Rulebook 2025 secured reduced.pdf` (20 pp.) | `a499abe2b613afd618dd3c806790400c7e84adebcc9b9ab19a24fb80dd04b099` (same file as `2026-11-01-seafarers.md`) | 2–3 (rules), 12–13 (The Forgotten Tribe: component table, setup, additional rules, VP tokens, development cards, ports, victory, variable setup; the map is a two-page spread) |
+| SF25 | Seafarers, 2025 (`v6.250401`) | CN3083 | 20 pp. | `a499abe2b613afd618dd3c806790400c7e84adebcc9b9ab19a24fb80dd04b099` (same file as `2026-11-01-seafarers.md`) | 2–3 (rules), 12–13 (The Forgotten Tribe: component table, setup, additional rules, VP tokens, development cards, ports, victory, variable setup; the map is a two-page spread) |
 
 The PDF is not in the repository. The pages were rendered to images
 (`p12.png`, `p13.png`, joined at the seam at original size) outside the

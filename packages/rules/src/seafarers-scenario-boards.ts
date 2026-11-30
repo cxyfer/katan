@@ -3,7 +3,7 @@
  *
  * 目前有 The Four Islands（四島群島）、Through the Desert（穿越荒漠，SF25 pp. 10–11，
  * 外框依人數不同，見該節）、The Forgotten Tribe（世外部落，SF25 pp. 12–13，49 格寬版外框）
- * Cloth for Catan（布匹產地，SF25 pp. 14–15，42 格）與 The Wonders of Catan（卡坦奇觀，SF25 pp. 18–19，
+ * Cloth for Katan（布匹產地，SF25 pp. 14–15，42 格）與 The Wonders of Katan（喀坦奇觀，SF25 pp. 18–19，
  * 與世外部落同一個 49 格外框）。四島群島：
  *   - 3 人：SF25 p. 6 的版圖與配件表；
  *   - 4 人：SF25 p. 7 的版圖與配件表。
@@ -303,7 +303,7 @@ export const FORGOTTEN_TRIBE_SOURCE = {
 } as const;
 
 // ---------------------------------------------------------------------------
-// Cloth for Catan（布匹產地）— SF25 pp. 14–15
+// Cloth for Katan（布匹產地）— SF25 pp. 14–15
 // ---------------------------------------------------------------------------
 //
 // 3 人與 4 人共用同一張圖（SF25 只有一張，跨 pp. 14–15）。外框 42 格，rows 5-6-7-6-7-6-5，
@@ -379,7 +379,7 @@ export function tribeVertices(topology: BoardTopology): number[] {
     const hexes = spec.hexes.map((cell) => topology.hexes.findIndex((hex) => hex.q === cell.q && hex.r === cell.r));
     const vertex = topology.vertices.findIndex((info) =>
       info.hexes.length === hexes.length && hexes.every((hex) => info.hexes.includes(hex)));
-    if (vertex < 0 || hexes.some((hex) => hex < 0)) throw new Error(`cloth for catan: tribe ${spec.number} has no vertex`);
+    if (vertex < 0 || hexes.some((hex) => hex < 0)) throw new Error(`cloth for katan: tribe ${spec.number} has no vertex`);
     return vertex;
   });
 }
@@ -407,7 +407,7 @@ export const CLOTH_FOR_CATAN_SOURCE = {
 } as const;
 
 // ---------------------------------------------------------------------------
-// The Wonders of Catan（卡坦奇觀）— SF25 pp. 18–19
+// The Wonders of Katan（喀坦奇觀）— SF25 pp. 18–19
 // ---------------------------------------------------------------------------
 //
 // 3 人與 4 人共用同一張圖（SF25 只有一張，跨 pp. 18–19）。外框 49 格，rows 6-7-8-7-8-7-6，
@@ -487,7 +487,7 @@ export function wonderMarkerVertices(topology: BoardTopology): Record<WonderMark
   for (const spec of WC_MARKERS) {
     const hexes = spec.hexes.map(([q, r]) => topology.hexes.findIndex((hex) => hex.q === q + WC_SHIFT.dq && hex.r === r + WC_SHIFT.dr));
     const vertex = topology.vertices.findIndex((info) => info.hexes.length === hexes.length && hexes.every((hex) => info.hexes.includes(hex)));
-    if (vertex < 0 || hexes.some((hex) => hex < 0)) throw new Error(`wonders of catan: ${spec.kind} marker ${JSON.stringify(spec.hexes)} has no vertex`);
+    if (vertex < 0 || hexes.some((hex) => hex < 0)) throw new Error(`wonders of katan: ${spec.kind} marker ${JSON.stringify(spec.hexes)} has no vertex`);
     out[spec.kind].push(vertex);
   }
   return out;

@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""The Wonders of Catan (SF25 pp. 18-19) browser evidence against the built service.
+"""The Wonders of Katan (SF25 pp. 18-19) browser evidence against the built service.
 
 Usage (``pnpm build`` first; the output directory must be new and empty):
 
   SF_PORT=3023 SF_TIMEOUT=180000 python3 scripts/seafarers/capture_wonders_of_catan.py <new-empty-output-dir>
 
 Reuses the New Shores harness (``capture.py``: private-SQLite service, Playwright
-helpers, report format) and only adds the Wonders of Catan flow. Real games through
+helpers, report format) and only adds the Wonders of Katan flow. Real games through
 the real UI and API (no mocked snapshots); the service state is checked after every
 command the UI sends (a rejected command would leave the wonder state unchanged):
 
-1. Lobby: Seafarers -> The Wonders of Catan, 3-4 players only.
+1. Lobby: Seafarers -> The Wonders of Katan, 3-4 players only.
 2. Maps: the shared 49-hex map for 3 and 4 players in SVG and 3D during setup
    (9 harbours; 5 Great Wall, 2 Great Bridge and 4 X markers in both renderers: DOM
    markers in SVG, ``data-wonder-markers`` on the 3D canvas; no pirate); phone for 4.
@@ -95,7 +95,7 @@ def start_wonders(browser, count, lobby_shot=None):
     options = host.locator('#room-capacity option').evaluate_all('(items) => items.map((item) => item.value)')
     assert options == ['3', '4'], options
     if lobby_shot:
-        shot(host, lobby_shot, 'lobby: Seafarers / The Wonders of Catan, 3-4 players only')
+        shot(host, lobby_shot, 'lobby: Seafarers / The Wonders of Katan, 3-4 players only')
     host.get_by_test_id('create-room').click()
     code = host.get_by_test_id('room-code').inner_text()
     for page in pages[1:]:
@@ -308,7 +308,7 @@ def run():
                 host.locator('#tool-help').click()
                 for key in ('setup', 'bonus', 'claim', 'build', 'win'):
                     expect(host.get_by_test_id(f'help-wonders-{key}')).to_be_visible()
-                shot(host, 'help-wonders-svg-desktop', 'setup done; help panel shows the Wonders of Catan rules')
+                shot(host, 'help-wonders-svg-desktop', 'setup done; help panel shows the Wonders of Katan rules')
                 finish_live(contexts, pages, identity, game_id)
             for context in contexts:
                 context.close()

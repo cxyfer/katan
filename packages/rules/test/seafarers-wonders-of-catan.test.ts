@@ -1,5 +1,5 @@
 /**
- * R-SFX-S8：The Wonders of Catan（卡坦奇觀）。版圖與配件表對照 SF25 pp. 18–19（3 人與 4 人共用同一張
+ * R-SFX-S8：The Wonders of Katan（喀坦奇觀）。版圖與配件表對照 SF25 pp. 18–19（3 人與 4 人共用同一張
  * 49 格圖）、五張奇觀牌對照 SF25 p. 1；規則 fixture 為禁設點、小島第一個村落 1 分、五張牌的施工條件
  * （各正反例）、每人一座與別人不可選、每層費用、marker 進度、兩種結束條件、海盜關閉與 D7 隔離。
  */
@@ -85,7 +85,7 @@ function coastChain(state: GameState, from: number, length: number): { edges: nu
   return found;
 }
 
-describe('Wonders of Catan topology (SF25 pp. 18–19, spec §7.3)', () => {
+describe('Wonders of Katan topology (SF25 pp. 18–19, spec §7.3)', () => {
   it('49 格外框 6-7-8-7-8-7-6，與 sf-forgotten-tribe 同形（hex／邊／頂點數），9 個港口位置', () => {
     const topology = getTopology('sf-wonders-of-catan');
     const reference = getTopology('sf-forgotten-tribe');
@@ -142,7 +142,7 @@ describe('Wonders of Catan topology (SF25 pp. 18–19, spec §7.3)', () => {
   });
 });
 
-describe('Wonders of Catan layout (SF25 p. 19 配件表)', () => {
+describe('Wonders of Katan layout (SF25 p. 19 配件表)', () => {
   it('地形 海 19、沙漠 3、金礦 2、田野／小丘／高山／草地／森林各 5 = 49；3 人與 4 人同一張圖', () => {
     for (const players of [3, 4] as const) {
       const { state } = game(players);
@@ -215,7 +215,7 @@ describe('Wonders of Catan layout (SF25 p. 19 配件表)', () => {
   });
 });
 
-describe('Wonders of Catan profile', () => {
+describe('Wonders of Katan profile', () => {
   it('3、4 人啟用，sf-2025.3，海盜與 VP 標記規則：每座小島 1 分、跳過主島', () => {
     expect(profile).toMatchObject({ ruleVersion: 'sf-2025.3', scenario: 'wonders-of-catan', playerCounts: [3, 4], enabled: true, implemented: true, victoryTarget: 10, islandBonus: { points: 1, skip: 'main' } });
     expect(profile.setupModes).toEqual(['fixed', 'variable']);
@@ -247,7 +247,7 @@ describe('Wonders of Catan profile', () => {
   });
 });
 
-describe('Wonders of Catan setup (SF25 p. 18)', () => {
+describe('Wonders of Katan setup (SF25 p. 18)', () => {
   it('起始村落只能放大島，不在 Great Bridge／Great Wall／X 標記的交叉點；小島與標記點都被排除', () => {
     for (const players of [3, 4] as const) {
       const { state } = game(players);
@@ -301,7 +301,7 @@ describe('Wonders of Catan setup (SF25 p. 18)', () => {
   });
 });
 
-describe('Wonders of Catan small island bonus (1 VP, SF25 p. 18)', () => {
+describe('Wonders of Katan small island bonus (1 VP, SF25 p. 18)', () => {
   /** 從大島的 `from` 沿空海邊走到小島 `island` 的某個頂點，回傳邊與終點。 */
   function sailTo(state: GameState, from: number, island: number): { edges: number[]; target: number } {
     const topo = topologyOf(state);
@@ -389,7 +389,7 @@ describe('Wonders of Catan small island bonus (1 VP, SF25 p. 18)', () => {
   });
 });
 
-describe('Wonders of Catan claiming (wonder.choose)', () => {
+describe('Wonders of Katan claiming (wonder.choose)', () => {
   it('Great Wall：需要自己的村落或城市在 Great Wall 標記上；沒有建築、在別的交叉點、在 Great Bridge 標記上都不行', () => {
     const state = ready();
     reject(state, 'p1', { type: 'wonder.choose', wonder: 'greatWall' }, 'E_WONDER_REQUIREMENT');
@@ -581,7 +581,7 @@ function state0Ports(state: GameState): Set<number> {
   return new Set(state.board.layout.harbors.flatMap((harbor) => topo.edges[harbor.edge]!.vertices));
 }
 
-describe('Wonders of Catan building (wonder.build)', () => {
+describe('Wonders of Katan building (wonder.build)', () => {
   /** 每張牌的認領前置：給 p1 一個符合條件的位置。回傳認領後的狀態。 */
   function claimed(id: (typeof WONDER_IDS)[number], players: 3 | 4 = 3): GameState {
     let state = ready(players);
@@ -686,7 +686,7 @@ describe('Wonders of Catan building (wonder.build)', () => {
   });
 });
 
-describe('Wonders of Catan victory (SF25 p. 18)', () => {
+describe('Wonders of Katan victory (SF25 p. 18)', () => {
   /** p1 持有 greatWall 在 `level`；p2 持有 greatBridge 在 `p2Level`；p1 有 `points` 分。 */
   function race(level: number, p2Level: number, points: number, p3Level = 0): GameState {
     const state = ready(3);
@@ -794,7 +794,7 @@ describe('Wonders of Catan victory (SF25 p. 18)', () => {
   });
 });
 
-describe('Wonders of Catan without a pirate (SF25 p. 18)', () => {
+describe('Wonders of Katan without a pirate (SF25 p. 18)', () => {
   it('海盜不使用：hints 沒有海盜目標；7／騎士只能移強盜，海格與框都被拒絕', () => {
     const state = ready();
     expect(sf(state, 'p1').pirateTargets).toEqual([]);
@@ -811,7 +811,7 @@ describe('Wonders of Catan without a pirate (SF25 p. 18)', () => {
   });
 });
 
-describe('Wonders of Catan D7 isolation', () => {
+describe('Wonders of Katan D7 isolation', () => {
   it('其他劇本的 module state 沒有 wonders 欄位；S8 的 module state 有', () => {
     for (const [profileId, players] of [['sf-new-shores-2025', 4], ['sf-four-islands-2025', 3], ['sf-forgotten-tribe-2025', 3], ['sf-cloth-for-catan-2025', 3]] as const) {
       const { state } = seafarersGame(players, 3, profileId);

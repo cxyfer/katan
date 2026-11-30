@@ -49,7 +49,7 @@ describe('roll hold in the table state', () => {
     expect(shownExplorersPirates(state)?.modules?.explorersPirates).toEqual({ players: { p1: { gold: 3 } } });
   });
 
-  it.each(['snapshot', 'events'] as const)('holds Cloth for Catan tribes, cloth and scores until the dice settle (%s first)', (delivery) => {
+  it.each(['snapshot', 'events'] as const)('holds Cloth for Katan tribes, cloth and scores until the dice settle (%s first)', (delivery) => {
     const cloth = (tribe: number, mine: number) => ({ seafarers: { cloth: { tribes: [{ vertex: 3, number: 6, cloth: tribe }], supply: 10, links: { p1: [0] }, cloth: { p1: mine } } } });
     const before = base();
     before.game!.view.modules = cloth(5, 2);

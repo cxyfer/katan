@@ -608,7 +608,7 @@ function checkVictory(state: GameState): void {
   const player = currentPlayer(state);
   const score = scoreOf(state, player.id, { includeHidden: true });
   const target = victoryTargetOf(state, player.id);
-  // 模組可以取代「達到目標分」的判定（卡坦奇觀）；沒有模組表態時走原本的 target 路徑，輸出不變。
+  // 模組可以取代「達到目標分」的判定（喀坦奇觀）；沒有模組表態時走原本的 target 路徑，輸出不變。
   const custom = moduleWinCause(state, player.id, score);
   if (custom !== undefined) {
     if (custom !== null) endGame(state, [player.id], custom);
