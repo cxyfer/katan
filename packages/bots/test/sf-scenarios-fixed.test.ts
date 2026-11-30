@@ -24,6 +24,7 @@ import type { BotModule } from '../src/modules/types.ts';
 import { createBotPolicy } from '../src/policy.ts';
 import type { BotCommand } from '../src/types.ts';
 import { cloneState, newBotGame, viewFor } from './harness.ts';
+import { createPolicyInstrument } from './policy-instrument.ts';
 import {
   actionStates,
   actorOf,
@@ -160,6 +161,86 @@ describe('scenario hooks', () => {
     const { state } = newBotGame({ profileId: 'sf-new-shores-2025', players: 3, seed: 1 });
     const view = { ...viewFor(state, 'bot1'), profileId: 'no-such-profile' };
     expect(module.robberTargets!(view, 'bot1', [0, null])).toEqual([0, null]);
+  });
+});
+
+describe('the answerPending hook', () => {
+  /** 兩位候選人都有手牌，第二位比較多：base 挑第二位，保底挑第一位，三種回傳值才分得開。 */
+  function stealState() {
+    const state = sample('sf-cloth-for-catan-2025');
+    stageClothSteal(state, seededRng(5), true);
+    const actor = actorOf(state).id;
+    const others = state.players.filter((player) => player.id !== actor);
+    others.forEach((player, index) => {
+      slotOf(state).cloth!.cloth[player.id] = 1;
+      state.bank.wool -= index + 1;
+      player.resources.wool += index + 1;
+    });
+    (state.pending as { candidates: string[] }).candidates = others.map((player) => player.id);
+    return { state, actor, first: others[0]!.id, second: others[1]!.id };
+  }
+
+  const decideWith = (answer: BotCommand | null | undefined) => {
+    const { state, actor, first, second } = stealState();
+    const hook: BotModule = { id: 'fake', answerPending: () => answer };
+    const instrument = createPolicyInstrument();
+    const modules = instrument.wrap([hook, ...botModulesOf(requireProfile(state.profileId))]);
+    const command = createBotPolicy('standard', { modules }).decide(viewFor(state, actor), contextOf(actor))!;
+    return { command, counted: instrument.observe({ actor, command }), first, second };
+  };
+
+  it('overrides the base decision with the command of a module', () => {
+    const victim = stealState().first;
+    const result = decideWith({ type: 'cloth.steal', victim });
+    expect(result.command).toEqual({ type: 'cloth.steal', victim });
+    expect(result.counted).toBe('answerPending');
+  });
+
+  it('leaves the decision to base when the hook returns undefined', () => {
+    const result = decideWith(undefined);
+    expect(result.command).toEqual({ type: 'pending.steal', victim: result.second });
+    expect(result.counted).toBeNull();
+  });
+
+  it('falls back to the duty, not to base, when the hook returns null', () => {
+    const result = decideWith(null);
+    expect(result.command).toEqual({ type: 'pending.steal', victim: result.first });
+    expect(result.counted).toBeNull();
+  });
+});
+
+describe('sea targets of the further Seafarers scenarios', () => {
+  const targetsOf = (state: GameState) => {
+    const seat = actorOf(state).id;
+    const view = viewFor(state, seat);
+    return {
+      folded: banditTargets(view, seat, botModulesOf(requireProfile(state.profileId))),
+      unfolded: banditTargets(view, seat, without(state, 'robberTargets')),
+    };
+  };
+  const isSea = (state: GameState, target: number | null): boolean => target === null || !isLandHex(state, target);
+
+  it('Fog Islands: never sends the pirate onto an unexplored hex', () => {
+    const state = sample('sf-fog-islands-2025');
+    stageMoveRobber(state);
+    const fog = new Set<number | null>(slotOf(state).fog!.hexes);
+    expect(fog.size).toBeGreaterThan(0);
+    const { folded, unfolded } = targetsOf(state);
+    expect(unfolded.some((target) => fog.has(target))).toBe(true);
+    expect(folded.some((target) => fog.has(target))).toBe(false);
+    expect(folded.some((target) => isSea(state, target))).toBe(true);
+  });
+
+  it('Cloth for Catan: offers no sea target without a route to a tribe', () => {
+    const state = sample('sf-cloth-for-catan-2025');
+    stageMoveRobber(state);
+    slotOf(state).cloth!.links = Object.fromEntries(state.players.map((player) => [player.id, []]));
+    state.board.roads = state.board.roads.map((road) => (road?.ship ? null : road));
+    state.board.pirate = state.board.layout.terrain.findIndex((_, hex) => !isLandHex(state, hex));
+    const { folded, unfolded } = targetsOf(state);
+    expect(unfolded).toContain(null);
+    expect(folded.length).toBeGreaterThan(0);
+    expect(folded.filter((target) => isSea(state, target))).toEqual([]);
   });
 });
 

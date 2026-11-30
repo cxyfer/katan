@@ -390,6 +390,7 @@ describe('naive seats', () => {
       duty: () => null,
       actions: () => [],
       planStep: () => null,
+      answerPending: () => undefined,
       pacing: { 'fake.act': 10 },
       maxCommandsPerWindow: 80,
       responseCommands: ['fake.act'],

@@ -39,7 +39,7 @@ export const SCENARIO_POLICIES: readonly (readonly [string, BotPolicy])[] = [
 export interface ScenarioSlot {
   fog?: { hexes: number[] };
   tribe?: { gifts: { kind: string; harbor?: HarborType }[]; held: Record<string, HarborType[]> };
-  cloth?: { supply: number; cloth: Record<string, number> };
+  cloth?: { supply: number; cloth: Record<string, number>; links: Record<string, number[]> };
   pirateIslands?: { warships: Record<string, number[]> };
 }
 

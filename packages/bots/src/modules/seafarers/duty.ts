@@ -78,8 +78,8 @@ function frameDuty(view: GameView, frame: PublicModulePendingView, selfId: strin
     return typeof hex === 'number' ? { type: 'fog.choose', hex } : null;
   }
   if (kind === SF_HARBOR_FRAME) {
-    const edge = hints?.harborChoices?.edges[0];
-    const harbor = hints?.harborChoices?.harbors[0];
+    const edge = hints?.harborChoices?.edges?.[0];
+    const harbor = hints?.harborChoices?.harbors?.[0];
     return edge === undefined || harbor === undefined ? null : { type: 'harbor.place', edge, harbor };
   }
   if (kind === PIRATE_GIFT_FRAME) {
