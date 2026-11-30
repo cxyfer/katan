@@ -28,13 +28,25 @@ const CELLS: readonly (readonly [string, number])[] = [
 ];
 
 describe('golden replay: Seafarers v0.4.6', () => {
-  it('has one fixture record for seeds 1 and 2 of every profile and player count', () => {
-    const expected = CELLS.flatMap(([profileId, players]) => [1, 2].map((seed) => `${profileId}/${players}p/seed${seed}`));
+  it('has fixture records for seeds 1–6 and one fallback-seat game of every profile and player count', () => {
+    const expected = CELLS.flatMap(([profileId, players]) =>
+      [...[1, 2, 3, 4, 5, 6].map((seed) => `seed${seed}`), 'seed1/fallback'].map((suffix) => `${profileId}/${players}p/${suffix}`),
+    );
     expect(SF_GOLDEN_GAMES.map((game) => game.id)).toEqual(expected);
     // fixture 的對局設定也要和定義逐欄相同。
     expect(
-      fixture.map(({ id, profileId, players, seed, setupMode, levels }) => ({ id, profileId, players, seed, setupMode, levels })),
+      fixture.map(({ id, profileId, players, seed, setupMode, levels, fallbackSeat }) => ({
+        id,
+        profileId,
+        players,
+        seed,
+        setupMode,
+        levels,
+        ...(fallbackSeat === undefined ? {} : { fallbackSeat }),
+      })),
     ).toEqual(SF_GOLDEN_GAMES);
+    // 保底席固定在 seat 1。
+    expect(SF_GOLDEN_GAMES.filter((game) => game.fallbackSeat !== undefined).map((game) => game.fallbackSeat)).toEqual(CELLS.map(() => 1));
   });
 
   // 依 profile 與人數拆成多個 it，每個都有自己的 timeout。

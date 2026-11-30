@@ -75,6 +75,7 @@ describe('mergeShards', () => {
     expect(() => mergeShards([shard(0, [0]), shard(0, [1], { openings: '1/2,3/4,5/6' })])).toThrow(ShardMergeError);
     expect(() => mergeShards([shard(0, [0]), shard(0, [1], { scriptRoles: 'standard' })])).toThrow(ShardMergeError);
     expect(() => mergeShards([shard(0, [0]), shard(0, [1], { setupFrom: 'naive' })])).toThrow(ShardMergeError);
+    expect(() => mergeShards([shard(0, [0]), shard(0, [1], { setupMode: 'fixed' })])).toThrow(ShardMergeError);
   });
 
   it('rejects scripted and unscripted shards together, and openings without a shift', () => {

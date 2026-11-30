@@ -28,8 +28,9 @@
  * 否則取第一個模式。
  *
  * 含 Seafarers 的 profile 另記劇本機制（劇本 bot spec §7.2）：機制事件的次數、終局原因，以及 standard／easy 座位
- * 由策略鉤子作答的指令數（`test/policy-instrument.ts`，保底代答不算），彙整成「Scenario mechanics」兩張表；
- * 這兩張表包含沒有正常終局的局。
+ * 由策略鉤子作答的指令數（`test/policy-instrument.ts`，保底代答不算），彙整成「Scenario mechanics」兩張表，
+ * 另列全部座位的 `decide` 平均與最長耗時、策略閒置由保底代打的次數；這些包含沒有正常終局的局。
+ * `--setup-from naive` 時 standard 座位的 `setup.*` 指令是 naive 的決定，不算策略作答。
  *
  * `--latin` 讀入同一組開局、不同 `--shift` 的分片（每個位移一個檔，座位 × 開局成拉丁方陣），輸出
  * 「座位 × 開局」勝率矩陣與兩個邊際：座位邊際（每個座位輪過每一份開局，開局的影響平均掉，剩下回合順序）、
@@ -295,7 +296,9 @@ function playGame(
       const counted = scenario[index];
       if (counted && (role === 'standard' || role === 'easy')) {
         bump(counted.commandTotals, decision.command.type);
-        if (answered) bump(counted.policyAnswers, decision.command.type);
+        // `setupFrom` 先問過包裝的策略才換成 naive 的決定；兩者 JSON 相同時鉤子也不算作答。
+        const replaced = setupFromNaive && role === 'standard' && decision.command.type.startsWith('setup.');
+        if (answered && !replaced) bump(counted.policyAnswers, decision.command.type);
       }
       const vertex = (decision.command as { vertex?: unknown }).vertex;
       if (decision.command.type === 'setup.placeBuilding' && typeof vertex === 'number') {
@@ -388,6 +391,14 @@ function playGame(
     ...(coWinners ? { coWinners } : {}),
     rounds: (state.stats?.turns ?? 0) / players,
     ...(seafarers && state.result ? { cause: state.result.cause ?? 'target' } : {}),
+    ...(seafarers
+      ? {
+          decideCount: run.decide.count,
+          decideTotalMs: run.decide.totalMs,
+          decideMaxMs: run.decide.maxMs,
+          idleFallbacks: run.idleFallbacks.length,
+        }
+      : {}),
     seats: records,
   };
 }
@@ -704,6 +715,20 @@ function scenarioSection(all: readonly GameRecord[]): string[] {
   );
   const causes = groupBy(games, (game) => game.cause ?? 'no result');
   lines.push(`End causes: ${[...causes.entries()].map(([cause, list]) => `${cause} ${list.length}`).join(', ')}.`, '');
+
+  // 舊分片沒有耗時與保底欄位：只統計有記錄的局。
+  const timed = games.filter((game) => game.decideCount !== undefined);
+  if (timed.length > 0) {
+    const calls = timed.reduce((sum, game) => sum + game.decideCount!, 0);
+    const totalMs = timed.reduce((sum, game) => sum + (game.decideTotalMs ?? 0), 0);
+    const idle = timed.reduce((sum, game) => sum + (game.idleFallbacks ?? 0), 0);
+    lines.push(
+      `Decide time over ${timed.length} games, all seats: avg ${fmt(totalMs / Math.max(1, calls), 3)} ms, ` +
+        `max ${fmt(Math.max(...timed.map((game) => game.decideMaxMs ?? 0)))} ms (${calls} calls). ` +
+        `Idle fallbacks (policy idle, fallback acted): ${idle}, ${fmt(idle / timed.length)} per game.`,
+      '',
+    );
+  }
 
   const seats = games.flatMap((game) => game.seats);
   const commands = [...new Set(seats.flatMap((seat) => [...SCENARIO_COMMANDS, ...Object.keys(seat.policyAnswers ?? {})]))].sort();

@@ -110,6 +110,12 @@ export interface GameRecord {
   rounds: number;
   /** 含 Seafarers 的 profile 的終局原因（`result.cause`，缺省記為 `target`）；沒有終局時省略。 */
   cause?: string;
+  /** 以下四欄只有含 Seafarers 的 profile 記錄。這一局全部座位的 `decide` 呼叫次數、總耗時與最長耗時（ms）。 */
+  decideCount?: number;
+  decideTotalMs?: number;
+  decideMaxMs?: number;
+  /** 策略閒置、由保底代打的次數（模組鉤子在內部退回 `duty` 不算，見 `policyAnswers`）。 */
+  idleFallbacks?: number;
   seats: SeatRecord[];
 }
 
@@ -140,8 +146,16 @@ export function rolesFor(spec: RoleSpec, players: number, game: number): Role[] 
 
 type FieldKind = 'int' | 'num' | 'bool' | 'int[]' | 'num[]' | 'bool[]' | 'str|null' | 'int|null' | 'num|null' | 'role' | 'counts';
 
+/** 只有部分組態寫入的逐局數值欄位；出現時一併驗證（`coWinners` 與 `cause` 另外檢查）。 */
+const OPTIONAL_GAME_SCHEMA = {
+  decideCount: 'int',
+  decideTotalMs: 'num',
+  decideMaxMs: 'num',
+  idleFallbacks: 'int',
+} satisfies Partial<Record<keyof GameRecord, FieldKind>>;
+
 /** 逐局與逐座位記錄的欄位型別；`Record<keyof …>` 讓新增欄位時編譯器強迫這裡同步，不會有欄位被略過驗證。 */
-const GAME_SCHEMA: Record<Exclude<keyof GameRecord, 'seats' | 'coWinners' | 'cause'>, FieldKind> = {
+const GAME_SCHEMA: Record<Exclude<keyof GameRecord, 'seats' | 'coWinners' | 'cause' | keyof typeof OPTIONAL_GAME_SCHEMA>, FieldKind> = {
   game: 'int',
   seed: 'int',
   finished: 'bool',
@@ -238,6 +252,9 @@ function checkGameRecord(file: string, lineNumber: number, raw: unknown, meta: M
   }
   if ('coWinners' in record && !matchesKind('int[]', record.coWinners)) throw new ShardMergeError(`${where} needs coWinners (int[]), got ${JSON.stringify(record.coWinners)}`);
   if ('cause' in record && typeof record.cause !== 'string') throw new ShardMergeError(`${where} needs cause (string), got ${JSON.stringify(record.cause)}`);
+  for (const [key, kind] of Object.entries(OPTIONAL_GAME_SCHEMA)) {
+    if (key in record && !matchesKind(kind, record[key])) throw new ShardMergeError(`${where} needs ${key} (${kind}), got ${JSON.stringify(record[key])}`);
+  }
   const seats = record.seats;
   if (!Array.isArray(seats) || seats.length !== meta.players) {
     throw new ShardMergeError(`${where} needs ${meta.players} seat records, got ${Array.isArray(seats) ? seats.length : JSON.stringify(seats)}`);

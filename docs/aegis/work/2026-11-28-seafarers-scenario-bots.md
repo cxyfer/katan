@@ -16,15 +16,19 @@
 | `packages/bots/test/modules/types.ts` | `ModuleTestKit.progress?`（目前沒有 kit 提供，看門狗行為不變） |
 | `packages/bots/test/policy-instrument.ts`（與 `.test.ts`） | 策略作答計數，包 `setup` 與 `answerFrame`；`answerPending` 隨 SB0b |
 | `packages/bots/test/matrix.test.ts` | 劇本種子數的兩條斷言 |
-| `packages/bots/bench/survey.ts`、`survey-records.ts`、`survey-merge.ts` | `--setup-mode`、§7.2 劇本事件與終局原因、策略作答表 |
+| `packages/bots/bench/survey.ts`、`survey-records.ts`、`survey-merge.ts`（與兩個 `.test.ts`） | `--setup-mode`、§7.2 劇本事件與終局原因、策略作答表、decide 耗時與保底次數 |
 | 文件 | `RELEASING.md` bot 閘門段落、劇本 spec §7.4 加註、本檔、`docs/aegis/INDEX.md` |
 
 ### golden 基準
 
 - fixture 在本分支（head `613a15a`，把 master merge 進 `release/v0.4.7` 的 commit）錄製。`packages/bots/src` 相對計畫指定的 `9a068ae` 沒有差異；`packages/rules/src` 的差異是更名造成的註解、`modules/README.md` 與兩處版圖建構拋錯訊息的字樣。
-- 另以 `9a068ae` 的 `packages/bots`、`packages/rules` 原始碼（套上本切片的 harness 與錄製腳本）在暫存目錄重錄一次，輸出與提交的 fixture 逐位元相同（sha256 `b1c7c9cff707357135a25e2831fb8851ac981222bf46054d105150daa48cc79c`）。
-- 範圍：4 個 profile × 各 2 個人數 × 種子 1–2，共 16 局，`mixedLevels`，完整對局；全部有勝者，0 拒絕、0 次保底代打。開局模式取 harness 預設：兩個 3–4 人 profile 是 `fixed`，兩個 5–6 人 paired profile 是 `variable`。
-- 耗時：錄製 13.6 s（16 局合計），單局最長 2.0 s（`sf-ck-new-shores-paired-2025` 6 人種子 2，975 步）。沒有改用 checkpoint 雜湊。
+- 範圍：4 個 profile × 各 2 個人數，每格是種子 1–6 加一局保底席（seat 1、種子 1，id 帶 `/fallback`），共 56 局，其餘座位 `mixedLevels`，完整對局；全部有勝者，0 拒絕、0 次「策略閒置、由保底代打」。開局模式取 harness 預設：兩個 3–4 人 profile 是 `fixed`，兩個 5–6 人 paired profile 是 `variable`。
+- 耗時：錄製 36.8 s（56 局合計），單局最長約 1.6 s。沒有改用 checkpoint 雜湊。
+- 擴充理由（2026-11-30 的審查，mutation 實測）：
+  - 原本的 16 局（種子 1–2）抓不到拿掉 `plan.ts` 裡 `seaAccessValue` 的島嶼過濾（SB0c 要改的地方）；`sf-coast`、`sf-decisions` 的測試也抓不到。種子 5、6 人的種子 4、5 有 3 局會變，擴到 1–6 後 golden 失敗。
+  - 保底的 `pending.moveRobber` 改取最後一格時，48 局策略局全部不變，只有 8 局保底席失敗。
+  - 保底席沒有涵蓋的 duty：base 的偷牌由 `fallback.test.ts` 與 `golden-base` 守住，SF 的金礦順序由 `sf-duty.test.ts` 守住；SF 設置時「沒有合法道路才放船」改取最後一艘沒有測試抓到（推測 New Shores 走不到這條路，未證實）。
+- 原本 16 局在擴充後逐欄不變；56 局同樣以 `9a068ae` 原始碼重錄過一次，逐位元相同（sha256 `a0f760e847fa7008bdafdfb200db93ee7975c651e37c1c8bb0e8b1c1026dfbb3`）。
 
 ### Q2 基準：SF（`sf-game.test.ts`）
 
@@ -92,11 +96,16 @@ B-POLICY-SEA+K：3 種子 1352 次比對、其中 10 次騎士阻擋改變答案
 
 ### 偏離
 
-- 劇本種子函式的判定在 spec 的「`scenario` 不是 null 也不是 `new-shores`」之上，加上 `ruleModules` 含 `seafarers`。T&B 與 E&P 的 profile 也有 `scenario`，照字面判定會把它們的種子數從 3 降到 1。`matrix.test.ts` 一併斷言這些 profile 與 SF+CK 不受影響。
+- 劇本種子函式的判定在原本 spec 的「`scenario` 不是 null 也不是 `new-shores`」之上，加上 `ruleModules` 含 `seafarers`。T&B 與 E&P 的 profile 也有 `scenario`，照字面判定會把它們的種子數從 3 降到 1。`matrix.test.ts` 一併斷言這些 profile 與 SF+CK 不受影響；審查列舉 registry 全部 profile，`BOTS_SEEDS` 未設、1、3、10 時只有 8 個劇本 profile 改變。接受此偏離（2026-11-30），spec §7.1 與計畫 SB0a 已改。
+- golden 範圍超出原本 spec §4.2 的種子 1–2（見「golden 基準」），spec 與計畫已改。
 - golden 另分出 `golden/sf-games.ts`（錄製與比對共用的對局定義），錄製腳本是 `golden/record-sf.ts`。
-- `survey.ts` 的分片多了可選欄位（逐局 `cause`；逐座位 `scenarioEvents`、`commandTotals`、`policyAnswers`；meta `setupMode`），只在 Seafarers profile 或指定 `--setup-mode` 時寫入；`--merge` 拒絕合併不同 `setupMode` 的分片。
+- `survey.ts` 的分片多了可選欄位（逐局 `cause`、`decideCount`、`decideTotalMs`、`decideMaxMs`、`idleFallbacks`；逐座位 `scenarioEvents`、`commandTotals`、`policyAnswers`；meta `setupMode`），只在 Seafarers profile 或指定 `--setup-mode` 時寫入；`--merge` 拒絕合併不同 `setupMode` 的分片。
 
 ### 驗證
 
 - `survey.ts` 改用 `createBotPolicy(level, { modules })` 後，與 `613a15a` 的舊版以相同參數各跑一次（`sf-new-shores-2025` 3 人 6 局與 4 人 4 局、`sf-ck-new-shores-paired-2025` 6 人 3 局、`base-2025` 4 人 4 局），去掉新增欄位後逐局記錄相同。
 - `--setup-mode fixed` 對 `sf-new-shores-2025` 跑一局：meta 與標題帶 `fixed`。該 profile 只支援 `fixed`，指定 `variable` 會被拒絕。選項改變開局另以 `base-2025` 確認（預設 `variable` 與 `fixed` 的起始頂點不同）。
+- 開 PR 前的兩路唯讀審查（2026-11-30：對照計畫的合規審查、golden 與計數決定性的對抗審查）沒有發現改變 bot 決策的缺陷。修正了：golden 覆蓋不足、Q3 缺 decide 耗時與保底次數、`--setup-from naive` 時 naive 的 setup 決策被算成策略作答、`RELEASING.md` 過時註解。
+- 審查指出、留給後續切片的覆蓋空洞：SFCK 的 `knight.chasePirate`、`sfckRobberTargets` 的 `pirate`／`robber` 分支、開局前出騎士移海盜在原本 16 局沒有走到（擴充後未重新量測）；海盜評分的覆蓋薄；`policy-instrument.test.ts` 只測 SF；`createWatchdog` 的 `progress` 沒有單元測試（第一個提供 `progress` 的切片補）。
+- 最新 head 的 `pnpm verify` 結果寫在 PR 內文。
+
