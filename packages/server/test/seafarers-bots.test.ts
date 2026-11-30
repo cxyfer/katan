@@ -622,13 +622,14 @@ describe('New World redraw window when a bot places the first harbour', () => {
       // 座序是 Bot、真人、Bot：真人放完後，第二個 Bot 照一般的延遲放。
       const passedAt = Date.now();
       expect((await humanStep(host, gameId))?.type).toBe('world.harbor');
+      // 等到輪回真人（第二、第一個 Bot 各放一個）：停在 placed 3 時下一個 Bot 的計時器還在跑，滿載時輪詢可能跳過它。
       await waitFor(
-        async () => (await worldOf(gameId, service)).placed === 3,
-        'the second bot to place a harbour',
+        async () => (await worldOf(gameId, service)).placed === 4,
+        'both bots to place their next harbours',
         WINDOW_MS + 20_000,
       );
       const [stale, first, second] = harbors.attempts as [HarborAttempt, HarborAttempt, HarborAttempt];
-      expect(harbors.attempts).toHaveLength(3);
+      expect(harbors.attempts).toHaveLength(4);
       expect(redrawn).toBe(true);
       expect(stale.at - connectedAt).toBeGreaterThanOrEqual(0.9 * WINDOW_MS);
       // 重抽那一刻起重新等一整段，而不是依原本的計時立刻送出。
