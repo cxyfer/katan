@@ -199,8 +199,11 @@ describe('parseShard', () => {
     for (const [key, value] of Object.entries({ cause: 1, decideCount: 1.5, decideTotalMs: '1', decideMaxMs: null, idleFallbacks: [] })) {
       expect(() => parse({ ...gameFields, [key]: value }), key).toThrow(`needs ${key}`);
     }
+    for (const key of ['decideCount', 'decideTotalMs', 'decideMaxMs', 'idleFallbacks']) {
+      expect(() => parse({ ...gameFields, [key]: -1 }), key).toThrow(`needs ${key}`);
+    }
     for (const key of ['scenarioEvents', 'commandTotals', 'policyAnswers']) {
-      for (const value of [[], null, { a: 1.5 }, { a: '1' }]) expect(() => parse({}, { [key]: value }), key).toThrow(`needs ${key}`);
+      for (const value of [[], null, { a: 1.5 }, { a: '1' }, { a: -1 }]) expect(() => parse({}, { [key]: value }), key).toThrow(`needs ${key}`);
     }
     expect(() => parse({}, {}, { setupMode: 1 })).toThrow('meta.setupMode must be a string');
     // New Shores 只支援 fixed。

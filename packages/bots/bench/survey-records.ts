@@ -144,14 +144,14 @@ export function rolesFor(spec: RoleSpec, players: number, game: number): Role[] 
   );
 }
 
-type FieldKind = 'int' | 'num' | 'bool' | 'int[]' | 'num[]' | 'bool[]' | 'str|null' | 'int|null' | 'num|null' | 'role' | 'counts';
+type FieldKind = 'int' | 'num' | 'bool' | 'int[]' | 'num[]' | 'bool[]' | 'str|null' | 'int|null' | 'num|null' | 'role' | 'count' | 'duration' | 'counts';
 
 /** 只有部分組態寫入的逐局數值欄位；出現時一併驗證（`coWinners` 與 `cause` 另外檢查）。 */
 const OPTIONAL_GAME_SCHEMA = {
-  decideCount: 'int',
-  decideTotalMs: 'num',
-  decideMaxMs: 'num',
-  idleFallbacks: 'int',
+  decideCount: 'count',
+  decideTotalMs: 'duration',
+  decideMaxMs: 'duration',
+  idleFallbacks: 'count',
 } satisfies Partial<Record<keyof GameRecord, FieldKind>>;
 
 /** 逐局與逐座位記錄的欄位型別；`Record<keyof …>` 讓新增欄位時編譯器強迫這裡同步，不會有欄位被略過驗證。 */
@@ -214,6 +214,8 @@ const OPTIONAL_SEAT_SCHEMA = {
 
 const isInteger = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value);
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+/** 次數：非負整數（負值會在合併時從合計裡扣掉）。 */
+const isCount = (value: unknown): value is number => isInteger(value) && value >= 0;
 
 function matchesKind(kind: FieldKind, value: unknown): boolean {
   switch (kind) {
@@ -237,8 +239,12 @@ function matchesKind(kind: FieldKind, value: unknown): boolean {
       return value === null || isNumber(value);
     case 'role':
       return typeof value === 'string' && ROLES.includes(value as Role);
+    case 'count':
+      return isCount(value);
+    case 'duration':
+      return isNumber(value) && value >= 0;
     case 'counts':
-      return typeof value === 'object' && value !== null && !Array.isArray(value) && Object.values(value).every(isInteger);
+      return typeof value === 'object' && value !== null && !Array.isArray(value) && Object.values(value).every(isCount);
   }
 }
 
