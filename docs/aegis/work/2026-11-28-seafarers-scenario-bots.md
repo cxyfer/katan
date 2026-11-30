@@ -363,7 +363,7 @@ Q3（只報告）：`bench/survey.mjs 30 --profile sf-new-world-2025 --players <
 | server 測試 | `seafarers-scenario-bots.test.ts` 的 S6 改成可加入，variable 另外斷言起始座位的 bot 提交 `cloth.robber`；`bots.test.ts`、`seafarers-scenarios-registry.test.ts`、`seafarers-cloth-for-catan.test.ts` 同步 |
 | 文件 | `docs/SPEC.md` §4.9、§5.7（含矩陣 S6 列）、`docs/API.md`、`docs/FIDELITY.md`（S6） |
 
-定稿前的參數（都未經對局調校）：
+參數（沿用實作值；發版閘門一次通過，校準時沒有依對局調整）：
 
 - 剩餘回合數 =（目標分 − 領先者公開分數）× `ROUNDS_PER_VP`（2），下限 `MIN_ROUNDS_LEFT`（2）。spec §5.5 沒有給估法。
 - 部落計畫的 `immediate`：只差 1 艘船、而且自己的布匹是單數（這 1 枚立即湊成 1 分）。
@@ -385,7 +385,59 @@ Q3（只報告）：`bench/survey.mjs 30 --profile sf-new-world-2025 --players <
 - 移船保護的量測（暫存腳本，3、4 人 × fixed／variable × 種子 1–5 共 20 局）：沒有保護時 18 次移船有 12 次讓該座位最好的部落航線變長（原本的移船只保護島嶼計畫的路徑）；加上 `onTribeRoute` 後移船 4 次、變長 0 次，`cloth.trade` 135 → 140，20 局都有 `cloth.trade`、全部終局（1 局 `clothExhausted`）。
 - 新測試以 mutation 確認會失敗（逐一破壞後 `sf-cloth-for-catan.test.ts` 失敗，再還原）：拿掉 `siteBlocked`、部落計畫、`planStep`、免費路線的兩處、移船保護；部落計畫的劇本條件、已連上／沒布匹的過濾、分母人數、產量上限、建立時的 1 枚、easy 船數、`immediate`、通路網路；`answerPending` 的掛載、湊對、拆對、領先者條件、沒有手牌、交還 base、人選排序、劇本條件；選強盜的分派、忽略 `blockedHex`、分數反向、同分順序；第三個村落的判斷（改看 `round`、其他劇本也看 `third`）；布匹的 raid 計分（拿掉、固定 0.5、少湊對、少拆對、要求手牌、劇本條件）；easy 移海盜的限制（恢復、全部解除）。
 
-`PROFILE_LIMITS`（仍是暫訂值）、Q2 的發版量測與 Q3 由校準步驟補上。
+### 發版閘門與校準（2026-11-30）
+
+以下在實作 commit `6823a73` 上量測。沒有調整任何策略、參數或門檻。
+
+指令：
+
+```bash
+BOTS_SEEDS=10 pnpm --filter @katan/bots exec vitest run test/sf-cloth-for-catan.test.ts --maxWorkers 2 --testTimeout 120000 --silent=false --disableConsoleIntercept
+```
+
+1 檔 43 passed、0 skipped。profile 是 3、4 人 × fixed／variable × 種子 1–5 共 20 局，Q1 全過（含 B-POLICY-SEA）：19 局達到目標分、1 局 `clothExhausted`（4p fixed 種子 4）。
+
+Q2（profile 合計）：
+
+| 指標 | 實測 | 門檻 | 基線（spec §7.2） |
+|---|---|---|---|
+| 有 `cloth.trade`（`gained > 0`）的局 | 20／20 = 100% | ≥ 90% | 80% |
+| 平均每局 `cloth.trade`（`gained > 0`） | 140／20 = 7.0 | ≥ 2.0 | 1.7 |
+| 建立關係的造船／移船次數 standard／easy | 64／76 | 共同門檻：各 ≥ 1 | — |
+
+| 人數／setup（各 5 局） | `cloth.trade` | 單局最少 | 建立關係的造船／移船 std／easy |
+|---|---|---|---|
+| 3p fixed | 31 | 4 | 9／22 |
+| 3p variable | 27 | 3 | 10／17 |
+| 4p fixed | 45 | 7 | 22／23 |
+| 4p variable | 37 | 4 | 23／14 |
+
+最多步數 447、最長無創新高 21 次擲骰。
+
+`PROFILE_LIMITS` 定稿：5,000 步、N=60（與暫訂值、預設值相同）。另用不提交的暫存腳本跑 3、4 人 × fixed／variable × 種子 1–30 共 120 局（`mixedLevels`）：全部終局，0 拒絕、0 卡死、看門狗未觸發、0 次保底代打、資源守恆通過、終局時布匹總數（供應堆＋部落＋玩家）都是 50、沒有殘留 pending、非行動者指令與配件數檢查 0 違規。腳本不含 B-POLICY-SEA。
+
+| 範圍 | 終局：目標分／`clothExhausted` | 步數（中位數／p95／最多） | 最長無創新高（中位數／p95／最多） | 單視窗最多指令 | 有 `cloth.trade` 的局／總次數 | 建立關係的造船／移船 std／easy |
+|---|---|---|---|---|---|---|
+| 120 局 | 105／15（87.5%／12.5%） | 290／413／455 | 9／18／25 | 12 | 120／838 | 448／390 |
+| 3p fixed 30 局 | 28／2 | 276.5／370／371 | 9.5／17／20 | 10 | 30／196 | 96／100 |
+| 3p variable 30 局 | 28／2 | 275.5／358／363 | 11／21／21 | 11 | 30／186 | 106／80 |
+| 4p fixed 30 局 | 24／6 | 302／413／423 | 8／22／25 | 12 | 30／233 | 118／115 |
+| 4p variable 30 局 | 25／5 | 305.5／447／455 | 9／16／18 | 12 | 30／223 | 128／95 |
+
+- 120 局都沒有共同勝利。
+- 策略作答：variable 的 `cloth.robber` 60／60、`cloth.steal` 165／165。
+
+Q3（只報告）：`bench/survey.mjs 30 --profile sf-cloth-for-catan-2025 --players <n> --roles standard:easy --setup-mode fixed --trajectory`，game 0–29（種子自 10000 起）。60 局全部終局，0 problems；兩個人數都是 28 局達到目標分、2 局 `clothExhausted`。
+
+| 人數 | standard 勝率（95% CI） | 公平份額 | 平均回合 | decide 平均／最大（ms） | 保底次數 | `cloth.trade` 總次數（有的局；std／easy 有的局） | 付費造船總次數（std／easy 有造船的局） | 策略 `cloth.steal`（std；easy） |
+|---|---|---|---|---|---|---|---|---|
+| 3p | 66.7%（48.8–80.8） | 33.3% | 22.2 | 0.112／76.3 | 0 | 174（30；24／23） | 401（27／25） | 11／11；24／24 |
+| 4p | 33.3%（19.2–51.2） | 25.0% | 18.3 | 0.070／67.3 | 0 | 221（30；18／26） | 512（21／28） | 4／4；37／37 |
+
+- soft target（公平份額 + 10 pp）：3p 達到（+33.3 pp）；4p 未達（+8.3 pp，目標 35.0%）。Q3 不擋發布，沒有據此調整。
+- 座位順序的勝率偏差大：4p 座位 1–4 是 16.7%、6.7%、20.0%、56.7%（均勻分布卡方 p = 0.0006）；3p 是 40.0%、13.3%、46.7%（p = 0.061）。standard 依所坐座位的勝率：3p 90.0%、30.0%、80.0%（同質性卡方 p = 0.0096），4p 37.5%、12.5%、14.3%、71.4%（p = 0.062）；每格 7–10 局。fixed 盤面每局相同，成因沒有分析，只記錄。
+
+定稿註解之後的 tree（只改 `harness.ts` 的註解與條目位置）重跑上面的發版指令，計數表逐欄相同；另跑 `sf-golden`、`golden-base`、`matrix`：3 檔 39 passed（golden 0 差異，fixture 未重錄），`@katan/bots` 的 `tsc --noEmit` 通過。`pnpm verify` 在本步驟沒有執行。
 
 ### 偏離與待辦
 
