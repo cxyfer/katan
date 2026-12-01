@@ -207,6 +207,14 @@ export interface BotModule {
    * 不得以 −∞ 表達排除（R-SC9）。（SFCK-2 起，D2）C&K 的 `recruitSite` 也以它為各招募點排序（同分保留既有順序）。
    */
   rescore?(turn: TurnContext, command: BotCommand): number;
+  /**
+   * 策略上的資源保留（劇本 bot spec §6 的 N7）：回 false 的指令這次不送。任一模組回 false 就擋掉。骨架套用在
+   * `buildDecision` 與 `handRelief` 會送出的指令：立即建造的候選（`rescore` 之後、挑選之前）、主要計畫（目標指令
+   * city／settlement 或 `planStep` 的結果被擋時略過整個計畫，不換牌，由下一個遞補；主動開價與 `handRelief` 也讀
+   * 遞補後的主要計畫）、其他計畫的步驟、銀行交易、發展卡與道路。不是合法性（合法性只看 hints，P2）；沒有模組
+   * 提供時完全不呼叫。必須是純函式、不得消耗亂數；不認識的指令回 true。
+   */
+  keepCandidate?(turn: TurnContext, command: BotCommand): boolean;
 
   // ---- 0.4.5 實作（E&P；E0 接上骨架）----
   /**
