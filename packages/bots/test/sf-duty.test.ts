@@ -578,6 +578,7 @@ describe('module registration (SF-1)', () => {
       'cloth-for-catan',
       'fog-islands',
       'forgotten-tribe',
+      'wonders-of-catan',
     ]);
     for (const profile of profiles) {
       expect(profile.scenario).toBe('new-shores');
@@ -628,6 +629,8 @@ describe('module registration (SF-1)', () => {
     expect(typeof module.answerPending).toBe('function');
     // 世外部落（SB4）起提供：必勝的拿禮物步（移船或造船）接管行動階段。
     expect(typeof module.phase).toBe('function');
+    // 喀坦奇觀（SB6）起提供：保留蓋層費用（N7）。
+    expect(typeof module.keepCandidate).toBe('function');
   });
 
   it('keeps the gold frame resolvable in every resource order', () => {

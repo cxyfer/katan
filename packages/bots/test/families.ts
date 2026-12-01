@@ -76,6 +76,7 @@ export const BOT_FAMILIES: readonly BotTestFamily[] = [
       'sf-cloth-for-catan.test.ts',
       'sf-fog-islands.test.ts',
       'sf-forgotten-tribe.test.ts',
+      'sf-wonders-of-catan.test.ts',
     ],
   },
   {

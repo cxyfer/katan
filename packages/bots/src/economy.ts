@@ -229,6 +229,14 @@ export function settlementSpotValue(model: BoardModel, vertex: number, weights: 
   return value;
 }
 
+/** 付完 `spend` 後，主要計畫（`primary`）已持有的牌是否減少（張數類，含 commodity）。 */
+export function hurts(economy: Economy, primary: Cost, spend: Cost): boolean {
+  return CARD_KINDS.some((kind) => {
+    const held = economy.hand[kind] ?? 0;
+    return held - (spend[kind] ?? 0) < Math.min(held, primary[kind] ?? 0);
+  });
+}
+
 /**
  * 依缺口與產能估計湊齊成本需要的輪數；過剩的牌可先以銀行匯率換成缺口。`kinds` 是估值的卡種清單
  * （`Economy.kinds`），省略時只有資源；沒有匯率的卡種不能換匯。成本含 `kinds` 以外的卡種且有缺口時回傳
