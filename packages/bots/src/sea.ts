@@ -51,6 +51,8 @@ export interface ShipOptions {
    * （布匹產地的貿易通路）。只影響 `searchShips`。
    */
   readonly detached?: ReadonlySet<number>;
+  /** 回 false 的空邊不走（未知海域：探索路徑停在第一條碰到空格的邊）。只影響 `searchShips`。 */
+  readonly passable?: (edge: number) => boolean;
 }
 
 /** 道路只有 `blocker` 會影響：移船不改變道路。 */
@@ -106,7 +108,8 @@ export function shipsLeft(model: BoardModel, playerId: string = model.selfId): n
 // 船位模擬
 // ---------------------------------------------------------------------------
 
-function touchesPirate(model: BoardModel, edge: number): boolean {
+/** 邊是否貼著海盜所在的格（不能放船）。 */
+export function touchesPirate(model: BoardModel, edge: number): boolean {
   const pirate = model.view.board.pirate;
   return pirate !== null && model.topo.edges[edge]!.hexes.includes(pirate);
 }
@@ -237,7 +240,7 @@ export function searchShips(
 ): RoadSearch {
   const { topo } = model;
   const { buildings, roads } = model.view.board;
-  const { moving, detached } = options;
+  const { moving, detached, passable } = options;
   const blocker = options.blocker ?? defaultBlocker(model);
   const distance = topo.vertices.map(() => Infinity);
   const viaEdge = topo.vertices.map(() => -1);
@@ -279,6 +282,7 @@ export function searchShips(
     for (const vertex of frontier) {
       for (const edge of topo.vertices[vertex]!.edges) {
         if (edge === moving || roads[edge] || !isSeaEdge(model, edge) || touchesPirate(model, edge)) continue;
+        if (passable && !passable(edge)) continue;
         const [a, b] = topo.edges[edge]!.vertices;
         const next = a === vertex ? b : a;
         if (distance[next] !== Infinity || blockedFor(model, next, playerId, blocker)) continue;

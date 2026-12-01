@@ -12,8 +12,10 @@
  * - `scoreExtras` 的第二種計畫「沿海聚落」`seafarers.coastSettlement`（海路通達，#171）：見下方「海路通達」一節。
  * - `scoreExtras` 的第三種計畫「修路拿島嶼加分」`seafarers.bonusRoadSettlement`（只在穿越荒漠）：見
  *   `scenarios/islands.ts`。第四種「連到部落」`seafarers.tribe`（只在布匹產地）：見 `scenarios/cloth.ts`。
+ *   第五種「探索迷霧」`seafarers.explore`（只在未知海域）：見 `scenarios/fog.ts`。
  * - `planStep`：島嶼聚落的下一步，造船或登島後蓋聚落；沿海聚落與修路拿加分的下一步，造路或抵達後蓋聚落；
- *   連到部落的下一步是造船。一律取自 hints，不合法時回 null，骨架會繼續處理銀行交易與其他計畫。
+ *   連到部落的下一步是造船；探索迷霧的下一步是造路或造船。一律取自 hints，不合法時回 null，骨架會繼續處理
+ *   銀行交易與其他計畫。
  *
  * 決定性（P4）：不讀事件、不消耗亂數；候選依分數由高到低排序，同分取路口編號較小者，船路徑則由
  * `searchShips` 保證取 edge index 最小者。
@@ -34,6 +36,7 @@ import { islandsAt, searchShips, shipEdgesOf, shipsLeft } from '../../sea.ts';
 import type { BotCommand, BotEconomyHooks, BotModule, PlanInput, TurnContext } from '../types.ts';
 import { moduleHints, moduleView } from '../view.ts';
 import { CLOTH_TRIBE, clothPlanStep, clothSiteBlocked, clothTribePlans } from './scenarios/cloth.ts';
+import { FOG_EXPLORE, fogExplorePlans, fogPlanStep } from './scenarios/fog.ts';
 import { BONUS_ROAD_SETTLEMENT, bonusRoadSettlementPlans } from './scenarios/islands.ts';
 
 /** 島嶼聚落的計畫種類（`<module id>.<名稱>`）。 */
@@ -60,12 +63,13 @@ export const seafarersEconomy: BotEconomyHooks = {
   piecesLeft: (model) => ({ ships: shipsLeft(model) }),
   // 包一層函式：`scenarios/cloth.ts` 與本檔互相 import，模組載入時不取它的值。
   siteBlocked: (model, vertex) => clothSiteBlocked(model, vertex),
-  // 島嶼、沿海、修路拿加分、連到部落依序排列：同分時保留這個順序（模組計畫同分不依路口編號重排）。
+  // 島嶼、沿海、修路拿加分、連到部落、探索依序排列：同分時保留這個順序（模組計畫同分不依路口編號重排）。
   scoreExtras: (input) => [
     ...islandSettlementPlans(input),
     ...coastSettlementPlans(input),
     ...bonusRoadSettlementPlans(input),
     ...clothTribePlans(input),
+    ...fogExplorePlans(input),
   ],
 };
 
@@ -297,12 +301,13 @@ function roadSettlementStep(turn: TurnContext, plan: Plan): BotCommand | null {
 
 /**
  * 模組計畫的下一步。島嶼聚落：船路徑的第一艘，抵達後在目標路口蓋聚落；沿海聚落與修路拿加分：見
- * `roadSettlementStep`；連到部落：見 `clothPlanStep`。
+ * `roadSettlementStep`；連到部落：見 `clothPlanStep`；探索迷霧：見 `fogPlanStep`。
  * 模組對不屬於自己的計畫種類回 undefined。
  */
 export const seafarersPlanStep: NonNullable<BotModule['planStep']> = (turn, plan) => {
   if (plan.kind === COAST_SETTLEMENT || plan.kind === BONUS_ROAD_SETTLEMENT) return roadSettlementStep(turn, plan);
   if (plan.kind === CLOTH_TRIBE) return clothPlanStep(turn, plan);
+  if (plan.kind === FOG_EXPLORE) return fogPlanStep(turn, plan);
   if (plan.kind !== ISLAND_SETTLEMENT) return undefined;
   const { view, economy } = turn;
   const ships = plan.ships ?? [];

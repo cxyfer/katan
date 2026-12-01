@@ -59,7 +59,7 @@ describe('bot ruleset support', () => {
 
   // 劇本 bot 的開放切片逐一把自己的劇本從這份清單移除。
   it('refuses bot seats on the Seafarers scenario profiles that are not open yet', () => {
-    const closed = ['sf-fog-islands-2025', 'sf-forgotten-tribe-2025', 'sf-pirate-islands-2025', 'sf-wonders-of-catan-2025'];
+    const closed = ['sf-forgotten-tribe-2025', 'sf-pirate-islands-2025', 'sf-wonders-of-catan-2025'];
     for (const id of closed) {
       const profile = getProfile(id)!;
       expect(botsCanPlay(profile), id).toBe(false);
@@ -79,6 +79,7 @@ describe('bot ruleset support', () => {
       'sf-ck-new-shores-2025',
       'sf-ck-new-shores-paired-2025',
       'sf-four-islands-2025',
+      'sf-fog-islands-2025',
       'sf-through-the-desert-2025',
       'sf-cloth-for-catan-2025',
       'sf-new-world-2025',

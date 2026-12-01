@@ -1,7 +1,8 @@
 /**
- * Seafarers 的 frame 作答（SF 計畫 §4.2，`seafarers.gold`）。
+ * Seafarers 的 frame 作答（SF 計畫 §4.2，`seafarers.gold`；劇本 bot spec §4.3，`seafarers.fog`）。
  *
- * - 只處理 gold frame；其他 frame 回 undefined（不歸 SF 管，交給下一個模組與保底）。
+ * - 只處理 gold 與迷霧選格 frame；其他 frame 回 undefined（不歸 SF 管，交給下一個模組與保底）。
+ * - 迷霧選格（未知海域）：只讓 `responders[0]` 作答，選法見 `scenarios/fog.ts` 的 `fogChoice`。
  * - gold 是依序作答的 frame，骨架只以 `responders.includes(self)` 過濾，所以這裡自己檢查
  *   `responders[0] === self`：輪不到自己時回 null（歸我管、這次沒有動作），不是 undefined；
  *   兩者在骨架都會落到保底，而保底同樣只讓 `responders[0]` 作答，所以結果相同，null 只是更準確。
@@ -13,13 +14,15 @@
  * - easy 同 standard：挑選是決定性的，不消耗亂數。
  */
 
-import { GOLD_FRAME, RESOURCES, type Resource } from '@katan/rules';
+import { FOG_FRAME, GOLD_FRAME, RESOURCES, type Resource } from '@katan/rules';
 import { plentyPick } from '../../base/cards.ts';
 import type { Hand } from '../../economy.ts';
 import type { BotModule } from '../types.ts';
 import { moduleHints } from '../view.ts';
+import { fogChoice } from './scenarios/fog.ts';
 
 export const seafarersAnswerFrame: NonNullable<BotModule['answerFrame']> = (turn, frame) => {
+  if (frame.kind === FOG_FRAME) return frame.responders[0] === turn.ctx.selfId ? fogChoice(turn, frame) : null;
   if (frame.kind !== GOLD_FRAME) return undefined;
   if (frame.responders[0] !== turn.ctx.selfId) return null;
   const hints = moduleHints(turn.view.hints, 'seafarers');

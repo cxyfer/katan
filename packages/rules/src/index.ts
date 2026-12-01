@@ -48,6 +48,8 @@ export { CLOTH_ROBBER_COMMAND } from './modules/seafarers/robber-choice.ts';
 export { canRegenerate, WORLD_HARBOR_COMMAND } from './modules/seafarers/world.ts';
 export { WONDERS, WONDER_IDS, WONDER_LEVELS } from './modules/seafarers/wonders.ts';
 export { CFC_SMALL_ISLANDS, FT_VARIABLE_RESTRICTED, WC_VARIABLE_NO_RED } from './seafarers-scenario-boards.ts';
+// 未知海域的公開配件表（規則書的板塊與圓片組成；哪一格是什麼不在其中）。
+export { FOG_TILES, fogIslandsMap, type FogTile } from './seafarers-fog-islands-boards.ts';
 export type { WonderDef, WonderId, WonderCondition } from './modules/seafarers/wonders.ts';
 export type { CitiesKnightsView, CitiesKnightsHints } from './modules/citiesKnights/index.ts';
 export {

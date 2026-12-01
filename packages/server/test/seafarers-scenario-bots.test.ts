@@ -28,7 +28,7 @@ const FAST_BOTS: BotSettings = {
 const ROWS: readonly { readonly profileId: string; readonly open: boolean }[] = [
   { profileId: 'sf-four-islands-2025', open: true },
   { profileId: 'sf-through-the-desert-2025', open: true },
-  { profileId: 'sf-fog-islands-2025', open: false },
+  { profileId: 'sf-fog-islands-2025', open: true },
   { profileId: 'sf-forgotten-tribe-2025', open: false },
   { profileId: 'sf-cloth-for-catan-2025', open: true },
   { profileId: 'sf-pirate-islands-2025', open: false },
