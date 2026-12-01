@@ -577,6 +577,7 @@ describe('module registration (SF-1)', () => {
       'new-world',
       'cloth-for-catan',
       'fog-islands',
+      'forgotten-tribe',
     ]);
     for (const profile of profiles) {
       expect(profile.scenario).toBe('new-shores');
