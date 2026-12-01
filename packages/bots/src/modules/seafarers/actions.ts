@@ -16,6 +16,8 @@
  *     沒有計畫，但一次合法的移船仍能推進登島。
  *   - 移船拿禮物（只在世外部落，`scenarios/tribe.ts` 的 `tribeGiftMoves`）：可移動的船能直接移到禮物邊時回傳
  *     候選，分數是禮物價值；easy 也做（SB-D3），但 easy 仍不為島嶼計畫移船。
+ *   - 海盜巢穴的移船只服務西島船線（延伸、退回與解圍，easy 也做）：見 `scenarios/pirateIslands.ts` 的
+ *     `pirateLineMoves`。
  * - `phase`：世外部落做了就達到目標分的拿禮物步（移船或付費造船到禮物邊，`tribeWinningStep`），以及喀坦奇觀的
  *   致勝步與認領（`scenarios/wonders.ts` 的 `wondersPhase`）直接送出，不和其他候選比分數。
  * - 喀坦奇觀的蓋層與認領條件候選：`wonderActions`。
@@ -23,7 +25,8 @@
  *   探索、世外部落的拿禮物、走船的奇觀條件）路徑的下一步在 `legalShips` 就造船，下一步是路（道路存量 > 0 而且在
  *   `legalRoads` 中；base 的聚落、最長道路、沿海聚落、修路拿加分、走路的探索與奇觀條件計畫）就造路，否則挑最能延伸計畫的一步。候選非空時會取代 base 的選路，所以道路候選也由這裡提供。行動階段（還沒打出
  *   Road Building）只回傳船的候選：骨架以「任一模組的候選非空」決定要不要打出，道路由 base 判斷。easy 的
- *   「取前 3 名」由骨架的 topK 完成。
+ *   「取前 3 名」由骨架的 topK 完成。海盜巢穴的船候選改由船線決定（`admitShip`）：延伸船線的在前，自由沿岸船只在
+ *   有多餘的船時列出、分數為 0，不算接近分數。
  *
  * 決定性（P4）：候選依 edge／vertex index 遞增產生，分數相同時保留這個順序；不消耗亂數。
  */
@@ -47,6 +50,7 @@ import {
 import { CLOTH_TRIBE, onTribeRoute } from './scenarios/cloth.ts';
 import { FOG_EXPLORE } from './scenarios/fog.ts';
 import { BONUS_ROAD_SETTLEMENT } from './scenarios/islands.ts';
+import { admitShip, isPirateScenario, PIRATE_LINE, pirateLineMoves } from './scenarios/pirateIslands.ts';
 import {
   giftTarget,
   isTribeScenario,
@@ -69,6 +73,8 @@ const LONGER_ROUTE_SCORE = 50;
 const SHIP_APPROACH_SCORE = 8;
 const SHIP_APPROACH_STEP = 1.5;
 const SHIP_APPROACH_REACH = 5;
+/** 海盜巢穴：能延伸船線、但不是計畫下一步的免費船（同距離的另一條邊、重開）；排在計畫步驟之後。 */
+const LINE_SHIP_SCORE = 90;
 
 /** 免費道路要照著走的計畫種類：下一步是 `roads[0]`。 */
 const ROAD_PLANS: readonly string[] = [
@@ -152,6 +158,7 @@ function giftMovePlans(turn: TurnContext): Plan[] {
 
 /** easy 不移船（D-SF2）；世外部落例外，easy 也移船去拿禮物（SB-D3），但不為島嶼計畫移船。 */
 function shipMoves(turn: TurnContext): Scored<BotCommand>[] {
+  if (isPirateScenario(turn.model)) return pirateLineMoves(turn);
   const movable = moduleHints(turn.view.hints, 'seafarers')?.movableShips ?? [];
   if (movable.length === 0) return [];
   const gifts = giftMovePlans(turn);
@@ -205,6 +212,7 @@ export const seafarersFreeRouteCandidates: NonNullable<BotModule['freeRouteCandi
       plan.kind === ISLAND_SETTLEMENT ||
       plan.kind === CLOTH_TRIBE ||
       plan.kind === TRIBE_GIFT ||
+      plan.kind === PIRATE_LINE ||
       ((plan.kind === FOG_EXPLORE || plan.kind === WONDER_SITE) && first !== undefined);
     if (sails) {
       if (first !== undefined && ships.includes(first) && !shipSteps.has(first)) shipSteps.set(first, tier);
@@ -214,10 +222,18 @@ export const seafarersFreeRouteCandidates: NonNullable<BotModule['freeRouteCandi
     }
   }
   const longer = roads.length > 0 ? bestRouteEdge(model, roads, economy.myRoute) : null;
-  const seaDistance = ships.length > 0 ? approachDistances(turn) : [];
+  const pirate = isPirateScenario(model);
+  const seaDistance = ships.length > 0 && !pirate ? approachDistances(turn) : [];
 
   const out: Scored<BotCommand>[] = [];
   for (const edge of ships) {
+    if (pirate) {
+      const placed = admitShip(model, edge);
+      if (placed === null) continue;
+      const score = shipSteps.get(edge) ?? (placed.kind === 'line' ? LINE_SHIP_SCORE : 0);
+      out.push({ item: { type: 'build.ship', edge }, score });
+      continue;
+    }
     const near = Math.min(...model.topo.edges[edge]!.vertices.map((vertex) => seaDistance[vertex] ?? Infinity));
     const approach =
       near === Infinity ? 0 : SHIP_APPROACH_SCORE - SHIP_APPROACH_STEP * Math.min(near, SHIP_APPROACH_REACH);

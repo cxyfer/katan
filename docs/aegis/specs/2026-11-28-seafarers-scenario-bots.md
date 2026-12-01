@@ -372,6 +372,7 @@
     - `seafarersFreeRouteCandidates`（`actions.ts:126`）在 S7 不用 `approachDistances` 的接近分數。
   - **共用的分類與船存量**：付費（`seafarers.line` 的 `planStep`）、免費（`freeRouteCandidates`）、移船（延伸與 backtrack）三個入口都經同一個船線分類函式，再套同一個存量限制。船的存量是 15（`packages/rules/src/profiles.ts:313`）。自由沿岸邊只在船的存量 > 船線剩餘長度 + 2 時才列出。
   - `stuck && backtrack` 時送 `ship.move { from: 末端 }`，落點優先挑會成為嚴格延伸的邊。
+    - 例外（SB7a，依審查發現，未經使用者確認）：`next === 'fortress'` 而且 `end` 是自己的 beachhead 路口時不退回。退掉末端船之後目標變回 beachhead，bot 下一步就把它造回去，來回耗船，beachhead 的村落也可能因此拿不到。蓋村落前後都一樣；下面 `attached` 的解圍照舊。
   - `backtrackBlocked` 非 null 時依原因處理（`packages/rules/src/modules/seafarers/index.ts:196-203`）：
     - 時機限制（`phase`、`moved`、`builtThisTurn`）：等下一個行動視窗；`moved` 要等下一回合。
     - `pirate`：海盜每次擲骰後沿航道移動，等下一回合。

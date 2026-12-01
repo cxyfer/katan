@@ -1,8 +1,9 @@
 /**
  * Seafarers 的 frame 作答（SF 計畫 §4.2，`seafarers.gold`；劇本 bot spec §4.3，`seafarers.fog`、
- * `seafarers.harbor`）。
+ * `seafarers.harbor`、`seafarers.sevenSteal`、`seafarers.pirateGift`）。
  *
- * - 只處理 gold、迷霧選格與禮物港口 frame；其他 frame 回 undefined（不歸 SF 管，交給下一個模組與保底）。
+ * - 只處理這五種 frame；其他 frame 回 undefined（不歸 SF 管，交給下一個模組與保底）。
+ * - 擲 7 偷牌與打贏海盜的獎勵（海盜巢穴）：只讓 `responders[0]` 作答，選法見 `scenarios/pirateIslands.ts`。
  * - 禮物港口（世外部落）：只讓 `responders[0]` 作答，選法見 `scenarios/tribe.ts` 的 `tribeHarborPlacement`。
  *   依 frame 的 kind 分派，不看 hints 有哪些鍵（世外部落與新世界的 hints 共用鍵名）。
  * - 迷霧選格（未知海域）：只讓 `responders[0]` 作答，選法見 `scenarios/fog.ts` 的 `fogChoice`。
@@ -17,17 +18,28 @@
  * - easy 同 standard：挑選是決定性的，不消耗亂數。
  */
 
-import { FOG_FRAME, GOLD_FRAME, RESOURCES, SF_HARBOR_FRAME, type Resource } from '@katan/rules';
+import {
+  FOG_FRAME,
+  GOLD_FRAME,
+  PIRATE_GIFT_FRAME,
+  RESOURCES,
+  SEVEN_STEAL_FRAME,
+  SF_HARBOR_FRAME,
+  type Resource,
+} from '@katan/rules';
 import { plentyPick } from '../../base/cards.ts';
 import type { Hand } from '../../economy.ts';
 import type { BotModule } from '../types.ts';
 import { moduleHints } from '../view.ts';
 import { fogChoice } from './scenarios/fog.ts';
+import { pirateGiftChoice, pirateSevenSteal } from './scenarios/pirateIslands.ts';
 import { tribeHarborPlacement } from './scenarios/tribe.ts';
 
 export const seafarersAnswerFrame: NonNullable<BotModule['answerFrame']> = (turn, frame) => {
   if (frame.kind === FOG_FRAME) return frame.responders[0] === turn.ctx.selfId ? fogChoice(turn, frame) : null;
   if (frame.kind === SF_HARBOR_FRAME) return frame.responders[0] === turn.ctx.selfId ? tribeHarborPlacement(turn) : null;
+  if (frame.kind === SEVEN_STEAL_FRAME) return frame.responders[0] === turn.ctx.selfId ? pirateSevenSteal(turn) : null;
+  if (frame.kind === PIRATE_GIFT_FRAME) return frame.responders[0] === turn.ctx.selfId ? pirateGiftChoice(turn) : null;
   if (frame.kind !== GOLD_FRAME) return undefined;
   if (frame.responders[0] !== turn.ctx.selfId) return null;
   const hints = moduleHints(turn.view.hints, 'seafarers');

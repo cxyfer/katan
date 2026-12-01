@@ -1280,3 +1280,103 @@ v0.4.8 後續事項（本版不做；兩項由校準步驟提出，數字見「�
 
 - **拒絕與「只在第 3 層、公開分數未到 8」的威脅者交易。** 本版照舊不拒絕（spec §5.7），讓 standard 拒絕需要一個看得到對手的交易鉤子。種子 1–130 的 520 局：1,005 筆完成的交易中有 116 筆的一方是這種威脅者（97 局）；其中 61 局是它交易前付不起下一層、交易後付得起，並在同一回合以 `wonderComplete` 獲勝（`wonderComplete` 共 464 局），交易對手 standard 22 局、easy 39 局。這是上限（沒有檢查它不靠這筆交易能不能改用銀行湊齊）；防守限 standard，影響範圍最多是 22／520 局。
 - **接管要兩步以上的致勝。** 銀行交易後建造：520 局的 43,484 次 `turn.end` 中有 3 次可以獲勝而 bot 結束回合（種子 22、41、46），其中 1 局（種子 46）因此改變勝者。豐收之年，以及打出 Road Building 後要兩段才取得最長道路，同樣沒有接管（這兩種沒有量）；為了致勝主動打出 Road Building 的判斷也沒有。
+
+## SB7a：S7 船線與 frame（不開放）
+
+分支 `feat/sf-bots-pirate-line`，基準 `62e1722`（含 #247–#254；不含同時進行的 SB6，合併前要 rebase 到 SB6 之上）。平台 commit `bb453e0`（N8 的 `vertexLocked`），S7 commit `87fd73a`。`pirate-islands` 沒有加進 `SUPPORTED_SCENARIOS`，沒有改 rules、server 與 web，沒有重錄任何 fixture。開 PR 前 rebase 到 SB6 分支的 `8259276`（SB6 以 squash 併入 release 後，基準改由該 squash commit 取代），本節引用的 `bb453e0`、`87fd73a`、`1f28855` 對應 rebase 後的 `2791e6e`、`1b37afb`、`a1ef62f`；衝突處理與重跑結果見本節末「rebase 到 SB6 之後」。
+
+### 內容
+
+| 位置 | 內容 |
+|---|---|
+| `modules/types.ts`、`board.ts`、`economy.ts`（`bb453e0`） | N8：`BotEconomyHooks.vertexLocked`（OR 組合進 `BoardModel`）；`vertexYield` 回空產能、`goldPipsAt` 回 0、城市計畫在所有階段略過。沒有模組提供時 `BoardModel` 不帶這個欄位 |
+| `seafarers/scenarios/pirateIslands.ts`（新） | 船線模型 `lineContext`、`lineShip`（對應 rules 同名函式）；共用入口 `admitShip` 與 `lineRemaining`；`siteBlocked`、`vertexLocked`；計畫 `seafarers.line` 與下一步；移船 `pirateLineMoves`（延伸、退回、解圍）；`seven.steal`、`pirate.gift`。都以 `scenario === 'pirate-islands'` 為條件 |
+| `seafarers/plan.ts` | 掛上兩個 economy 鉤子、船線計畫與 `planStep`；海盜巢穴不產生 `seafarers.islandSettlement` |
+| `seafarers/actions.ts` | 海盜巢穴的移船改走 `pirateLineMoves`；免費路線的船候選經 `admitShip`，不用接近分數 |
+| `seafarers/frames.ts` | `seafarers.sevenSteal`、`seafarers.pirateGift` 由 `responders[0]` 以策略作答 |
+| bots 測試 | `sf-pirate-line-parity.test.ts`、`sf-pirate-line.test.ts`、`sf-pirate-line-states.ts`（新）；`sf-duty.test.ts` 加 `vertexLocked` 斷言（切片計畫 §3 第 13 列；`siteBlocked` 在 SB5 已移出清單） |
+
+策略與參數（實作值，沒有依對局調校）：
+
+- 船線的下一步：放下後離目前目標最近的邊；同距離時一般延伸先於重開，再取 edge 較小者。路徑沿距離表每步取 edge 最小者。
+- 計畫最多一個。船線到過 beachhead、那裡沒有建築且符合距離規則（自己的行動階段另看 `legalSettlements`）時是蓋村落：價值與 base 的聚落相同，立即得分。否則是造船到目前的目標：成本是這一段的船，eta 每艘 +0.35，價值 `LINE_VALUE = 2`，不算立即得分。自己的行動階段（沒有待決效果）只考慮 `legalShips` 裡的第一步，沒有就不產生計畫。
+- 免費路線：計畫的下一艘沿用 `100 + 計畫分數`；其他延伸船線的邊 90；自由沿岸船 0。道路候選與原本相同，所以分數更高的道路計畫仍排在船線前面。
+- 自由沿岸船（付費、免費）：只在「船的存量 > 完成船線還需要的船 + 2」時列出。
+- 移船：沒被圍死時，把可移動的自由船移成延伸（移後離目標近的在前），分數 0.9，easy 也做。被圍死而且 `backtrack` 時退回末端船（端點停在自己的 beachhead 時除外，見「審查後修正」），能成為延伸的落點優先，否則取 edge 最小者。`attached` 時把接在端點上、edge 最小而且有落點的自由船移到不碰端點的邊，優先不碰船線上任何路口的。其他原因不送船線步驟。
+- 移船保護：付得起村落時，不列出會讓某個合法村落位置失去唯一連接的移法（蓋完之後同一視窗仍可移）。
+- `seven.steal`：公開分數最高 → 手牌多 → 座位序在前。`pirate.gift`：在 `hints.pirateGift` 的種類裡用 `plentyPick`。兩者 easy 與 standard 相同，不消耗亂數。
+- `lineContext` 的結果依 `BoardModel` 快取（同一次決策逐邊判定會重複問）。
+
+### 實測（`87fd73a`）
+
+- 測試：`sf-golden`、`golden-base`、`sf-pirate-line`、`sf-pirate-line-parity`、劇本保底／固定盤面／fuzz、`sf-duty`、`support`、`matrix`、`sf-islands-parity`、`sf-frames`、`sf-decisions`、`sf-sea`、`sf-coast`、`sfck-strategy`、`sfck-duty`、`sfck-hooks`、`skeleton`、`guard`、`harness-guards`，21 檔 582 passed（`--maxWorkers 1 --testTimeout 120000`）；`sf-golden` 與 `golden-base` 0 差異。bots 與 server 的型別檢查通過。沒有跑整個套件與 `pnpm verify`。
+- 平台改動單獨確認：提交 `bb453e0` 前的工作樹跑 `sf-golden`、`golden-base`，17 passed。
+- 已開放劇本逐決策相同：golden 只涵蓋 New Shores 與 SF+CK，另以不提交的暫存測試讓 `62e1722` 的 bot 原始碼與 `87fd73a` 對同一個 view 各決定一次。四島群島、穿越荒漠、新世界、布匹產地、未知海域、世外部落 × 3、4 人 × 各 setup mode × 種子 1–3，66 局 80,660 個決策，0 差異。
+- parity：固定盤面涵蓋一般延伸、空線起步、重開、移船後延伸；真實對局取樣加擾動的 90 個狀態上每位玩家比對全部邊的放置與 `movableShips` 的每個目標，0 差異，四個分支與自由、拒絕都出現。另有固定種子盤面把計畫的整條路徑交給規則端逐艘建造，到達目標。
+- B-POLICY-SEA（600 步，種子 1）：3 人局核對 `build.ship` 1,869 次、`ship.move` 1 次，4 人局 1,683 次與 1 次，全部在 hints 裡。對局裡的移船候選很少，移船主要由固定盤面驗證。
+- 暫存腳本的對局（不提交；3、4 人 × 種子 1–5，`mixedLevels`，各 800 步，看門狗關閉）：10 局 0 拒絕、不卡死、0 次「策略閒置、但保底有動作」。35 個座位的船線全部接上過堡壘，33 個蓋過 beachhead 村落；擲 7 偷牌 297 次全部由策略作答。每局 `fortress.attacked` 42–62 次、`pirate.gift` 0 次（沒有戰船，SB7b 之前打不贏）；付費造船 108–142 艘、免費 0–4 艘；延伸移船 0–2 次，退回 0 次。單局 4.6–8.2 秒，decide 平均 0.17–0.55 ms、最大 76 ms。同機另有切片在跑，時間只供參考。
+- 被圍死的盤面：以暫存腳本在固定版圖上做合法的隨機造船、移船與建村落（規則端程式碼同 `62e1722`；887 個種子、每個最多 80 步），沒有任何玩家出現 `stuck`。固定盤面因此比照 `packages/rules/test/seafarers-pirate-islands.test.ts` 直接放置對手的船。
+- Mutation 確認（`87fd73a`，暫存腳本逐一破壞、跑對應測試、還原）：34 個全部被抓到。涵蓋船線模型（截短、重開的四個條件、起點、避開堡壘、不成環、路徑）、存量限制（1／3、只算第一段、套到移船）、`siteBlocked`、`vertexLocked` 與三個使用處、島嶼計畫停用、移船入口、免費路線、`legalShips` 過濾、beachhead 計畫、解圍（不做、移回端點）、退回的落點優先、移船保護、兩個 frame 策略、`planStep`。實作期間的第一輪有存活項，補了固定盤面（移船不重開、外海唯一船不重開、資源格堡壘、解圍唯一落點碰端點、移船盤面同時有自由目標）；「退回時避開新端點」找不到能區分它的盤面，連同程式一起拿掉。
+
+### 偏離與待辦
+
+spec 沒給公式或前後不一致、由實作決定的部分（未經使用者確認）：
+
+- **端點停在 beachhead 時不退回**（`1f28855`，依審查發現加入）：spec §5.6 寫 `stuck && backtrack` 就退回末端船；§5.6 已加註這個例外。
+- **存量限制不套用到移船。** spec §5.6 寫三個入口套同一個限制。移船不花存量；解圍的落點一定是自由邊、退回常常也是，套用限制會讓存量不足的玩家永遠卡住。三個入口仍經同一個 `admitShip`。
+- 「船線剩餘長度」取到目前目標的距離，目標是 beachhead 時再加 beachhead 到堡壘那一段（以現在的空海邊估計）；走不通時視為無限大，不列自由船。
+- `seafarers.line` 的價值、成本與 eta（見上），以及「能蓋 beachhead 時只給村落計畫」。
+- easy 也做船線的延伸、退回與解圍。SB-D3 只點名 S5、S6 的 easy 例外；S7 的堡壘是必達目標（spec §1）。
+- 移船保護不在切片計畫內。只看村落（城市升級不需要船）。
+- 解圍與退回的落點排序、`seven.steal` 的最後一個同分鍵、`pirate.gift` 沿用 `plentyPick`。
+- 海盜巢穴的設置行為跟著 `siteBlocked` 改變：`islandSetupBonus` 在本劇本變成 0（其他島都不能蓋），第 2 輪選點與開局的船不再看西邊的島。劇本未開放，沒有對照量測。
+
+沒有涵蓋與待辦：
+
+- `backtrackBlocked` 的 `noTarget` 與 `phase` 沒有固定盤面（走同一個「不送船線步驟」分支；`moved`、`builtThisTurn`、`pirate`、`attached` 有）。
+- 新測試檔沒有登記進 `families.ts`（切片計畫 §3 本切片只做第 13 列）；SB7b 開放時一起登記。
+- SB7b：沒有戰船時 bot 會直接接上堡壘，每個回合結束都打輸丟 2 艘再重造。`W_eff` 掛在 `admitShip`（回 null 就是不列出，付費、免費、移船都經它）；`pirateLinePlans` 的 `ships` 目前規劃到堡壘，要改成停在接上前一格。保底（`legalShips[0]`）照舊不受限制。
+- `LINE_VALUE`、免費路線的 90 都沒有依對局調校，Q3 在 SB7b。
+
+### 審查後修正（`1f28855`）
+
+PR 前的審查加反駁驗證確認了下列問題（都不擋合併），全部修掉。
+
+- **停在 beachhead 的船線退回後原地重造。** 端點停在 beachhead、往堡壘走不通時，退掉末端船之後目標變回 beachhead，到那裡的一步只有原來那條邊，所以 bot 把它造回去，下一個視窗再退：standard、easy 都一直移船、耗船，也可能拿不到 beachhead 村落。現在 `next === 'fortress'` 而且 `end` 是自己的 beachhead 路口時，`pirateLineMoves` 不送退回；蓋村落前後都一樣。`attached` 的解圍與越過 beachhead 之後的退回照舊。**這是 spec §5.6 的例外，依審查發現加入，未經使用者確認。**
+- **I9 缺空線起步與重開（spec §7.1）。** 補 standard、easy 經 `decide`、`applyCommand` 接受的案例，斷言 `plan.ships[0]` 是規則端判定的那一類邊、長度是最短的，並沿 `plan.ships` 逐艘建造到 `plan.vertex`。重開三個盤面：比一般延伸近（p1 在 17 號路口多一座村落）；有一條重開要穿過舊船線起點（`detourRestartBoard`，3 人局 p2）；兩者一樣近時維持一般延伸（村落在 20 號路口）。
+- **parity** 補 `restartBoard` 加 `wall`（端點不通）：先斷言 `dist[end] < 0` 且規則端的重開邊非空，再逐邊比對。
+- **斷言缺口。** 堡壘另用別人的模型看（鎖定時 `goldPipsAt`、`vertexYield` 為 0）；`stuckBoard` 上 `lineRemaining` 是 Infinity，行動階段與 Road Building 的 `freeRouteCandidates` 都不列自由沿岸邊。非 responder 的 `seven.steal` 是等價 mutant，沒有另做。
+
+驗證（`1f28855`）：
+
+- `sf-pirate-line`、`sf-pirate-line-parity`、`sf-golden`、`golden-base`、`sf-duty`、`sf-frames`，6 檔 191 passed（`--maxWorkers 1 --testTimeout 120000`）；`sf-golden` 與 `golden-base` 0 差異。bots 型別檢查通過。其他測試檔、`pnpm verify` 與上面的暫存對局沒有重跑。
+- Mutation 確認（暫存腳本逐一破壞、只跑新測試、還原）：16 個全部被抓到。退回例外 5 個（拿掉、不看端點、只在蓋村落前、連解圍也擋、只有 standard）；重開與起步 8 個（跳過重開、重開用目前船線的距離表（排序與路徑一起、只有排序）、同距離順序反轉、一般延伸恆先、重開恆先、整個排序反轉、空線不能起步）；端點不通不能重開 1 個；只鎖自己的堡壘、走不通時剩餘長度算 0 各 1 個。
+
+### rebase 到 SB6 之後（2026-12-01）
+
+`git rebase --onto 8259276 62e1722`，5 個 commit。上面各小節的量測是 rebase 前在 `62e1722` 之上做的，本小節只列 rebase 後重跑的部分。
+
+衝突與處理（兩邊行為都保留，各自只在自己的劇本生效）：
+
+- `seafarers/actions.ts`：免費路線的船計畫同時列 `seafarers.line` 與走船的 `seafarers.wonderSite`；檔頭說明合併。
+- `seafarers/plan.ts`：`scoreExtras` 依序是原有六種、奇觀兩種、船線；`planStep` 三個分支都在；`siteBlocked`（布匹、世外部落、海盜巢穴取 OR）與 `vertexLocked` 照 SB7a。
+- `sf-duty.test.ts`：`keepCandidate` 與 `vertexLocked` 的斷言都留。
+- 本紀錄：兩節都保留，SB7a 排在 SB6 之後。
+
+兩邊互動：
+
+- SF 模組的 `phase`、`banditCandidates`、`answerPending`、`keepCandidate` 只有 SB6 改過，SB7a 的 `answerFrame` 分支與 `vertexLocked` 只有 SB7a 改過，沒有互相覆蓋。奇觀的各鉤子在海盜巢穴回空值、`undefined` 或放行，船線的各入口在奇觀不生效。
+- SB6 讓 SF 模組提供 `keepCandidate`，所以海盜巢穴的骨架現在也走保留路徑（找主要計畫時會先呼叫 `planStep`）。`wonderKeepCandidate` 在其他劇本恆為 true，`pirateLineStep` 不消耗亂數；下面的比對決策相同。
+- `families.ts` 只有 SB6 加的一列；SB7a 的新測試檔仍留到 SB7b 登記（見「偏離與待辦」）。
+
+驗證（程式碼同 `a1ef62f`）：
+
+- bots（含 bench）與 server 型別檢查通過。
+- `sf-golden`、`golden-base`、`sf-pirate-line`、`sf-pirate-line-parity`、`sf-duty`、`sf-frames`、`keep-candidate`、`sf-wonders-of-catan`、`sf-forgotten-tribe`、`sf-cloth-for-catan`、`sf-fog-islands`（以上都是 CI 種子數）、`support`、`matrix`、`harness-guards`，14 檔 511 passed、4 skipped（`--maxWorkers 1 --testTimeout 120000`）；`sf-golden` 與 `golden-base` 0 差異，fixture 未重錄。
+- 其他劇本行為不變：以不提交的暫存腳本分別打包 `8259276` 與 rebase 後的 rules、bots 原始碼，跑 New Shores、四島群島、穿越荒漠、新世界、布匹產地、未知海域、世外部落、卡坦奇觀 × 3、4 人 × 各 setup mode × 種子 1–4（`mixedLevels`，步數上限取各 profile 的值，看門狗關閉）。112 局都終局、0 拒絕、不卡死，步數、seq、勝者、結束原因與決策雜湊逐局相同。
+- 海盜巢穴行為不變：同一腳本比對 rebase 前的 `1bcacda`，3、4 人 × fixed × 種子 1–4、各 800 步，8 局決策雜湊逐局相同；對照組 `8259276`（沒有船線）8 局都不同。
+- 沒有跑整個套件、`pnpm verify`、`BOTS_SEEDS=10`、server 測試、先前的暫存對局與 mutation。
+
+### 併入前的最終基準
+
+SB6 以 `cf9037c`（#257）併入後，本分支 rebase 到它上面：與驗證過的 `6281923`（疊在 SB6 的 `546a273`）tree 相同。上面的 `8259276` 到 `546a273` 之間只多 SB6 的保留規則修正（只影響卡坦奇觀），決策雜湊比對沒有重跑。本節引用的舊 commit 編號依序對應分支上的 `aa9587a`（平台）、`c793257`（船線）、`9404244`、`caa5a26`、`6addfbb`、`da08041`。開 PR 前的 `pnpm verify` 結果寫在 PR 內文。

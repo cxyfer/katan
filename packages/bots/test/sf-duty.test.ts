@@ -631,6 +631,8 @@ describe('module registration (SF-1)', () => {
     expect(typeof module.phase).toBe('function');
     // 喀坦奇觀（SB6）起提供：保留蓋層費用（N7）。
     expect(typeof module.keepCandidate).toBe('function');
+    // 海盜巢穴（SB7a）起提供：還沒收復的堡壘不產出、不能升級。
+    expect(typeof module.economy?.vertexLocked).toBe('function');
   });
 
   it('keeps the gold frame resolvable in every resource order', () => {
