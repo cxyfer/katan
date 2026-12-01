@@ -2,7 +2,8 @@
  * Seafarers 的經濟鉤子與計畫步驟（SF 計畫 §4.2）。
  *
  * - `costs`／`piecesLeft`：船的成本（`SHIP_COST`）與剩餘船數。
- * - `siteBlocked`：劇本裡不能蓋的路口（布匹產地的小島，`scenarios/cloth.ts`）。
+ * - `siteBlocked`：劇本裡不能蓋的路口（布匹產地的小島，`scenarios/cloth.ts`；世外部落沒有圓片的小島，
+ *   `scenarios/tribe.ts`）。
  * - `scoreExtras`：新增計畫種類「島嶼聚落」`seafarers.islandSettlement`：沿著船路徑到一個道路到不了（或比道路近）
  *   的空點。有島嶼獎勵的劇本（`profile.islandBonus`）只算獎勵島上的路口，沒有的劇本不依島編號過濾；不能蓋的
  *   路口由 `economy.siteBlocked` 擋掉。船路徑 ≤ 4 艘（easy ≤ 3）；成本是 `SHIP_COST × n + COSTS.settlement`，
@@ -12,10 +13,11 @@
  * - `scoreExtras` 的第二種計畫「沿海聚落」`seafarers.coastSettlement`（海路通達，#171）：見下方「海路通達」一節。
  * - `scoreExtras` 的第三種計畫「修路拿島嶼加分」`seafarers.bonusRoadSettlement`（只在穿越荒漠）：見
  *   `scenarios/islands.ts`。第四種「連到部落」`seafarers.tribe`（只在布匹產地）：見 `scenarios/cloth.ts`。
- *   第五種「探索迷霧」`seafarers.explore`（只在未知海域）：見 `scenarios/fog.ts`。
+ *   第五種「探索迷霧」`seafarers.explore`（只在未知海域）：見 `scenarios/fog.ts`。第六種「拿禮物」`seafarers.gift`
+ *   （只在世外部落）：見 `scenarios/tribe.ts`。
  * - `planStep`：島嶼聚落的下一步，造船或登島後蓋聚落；沿海聚落與修路拿加分的下一步，造路或抵達後蓋聚落；
- *   連到部落的下一步是造船；探索迷霧的下一步是造路或造船。一律取自 hints，不合法時回 null，骨架會繼續處理
- *   銀行交易與其他計畫。
+ *   連到部落與拿禮物的下一步是造船；探索迷霧的下一步是造路或造船。一律取自 hints，不合法時回 null，骨架會
+ *   繼續處理銀行交易與其他計畫。
  *
  * 決定性（P4）：不讀事件、不消耗亂數；候選依分數由高到低排序，同分取路口編號較小者，船路徑則由
  * `searchShips` 保證取 edge index 最小者。
@@ -38,6 +40,15 @@ import { moduleHints, moduleView } from '../view.ts';
 import { CLOTH_TRIBE, clothPlanStep, clothSiteBlocked, clothTribePlans } from './scenarios/cloth.ts';
 import { FOG_EXPLORE, fogExplorePlans, fogPlanStep } from './scenarios/fog.ts';
 import { BONUS_ROAD_SETTLEMENT, bonusRoadSettlementPlans } from './scenarios/islands.ts';
+import {
+  giftAccessValue,
+  giftPlanStep,
+  isTribeScenario,
+  noGiftRoute,
+  TRIBE_GIFT,
+  tribeGiftPlans,
+  tribeSiteBlocked,
+} from './scenarios/tribe.ts';
 
 /** 島嶼聚落的計畫種類（`<module id>.<名稱>`）。 */
 export const ISLAND_SETTLEMENT = 'seafarers.islandSettlement' as const;
@@ -61,15 +72,16 @@ export const seafarersEconomy: BotEconomyHooks = {
     model.profile.scenario === 'cloth-for-catan' || model.profile.scenario === 'pirate-islands' ? { longestRoad: false } : {},
   costs: () => ({ ship: SHIP_COST }),
   piecesLeft: (model) => ({ ships: shipsLeft(model) }),
-  // 包一層函式：`scenarios/cloth.ts` 與本檔互相 import，模組載入時不取它的值。
-  siteBlocked: (model, vertex) => clothSiteBlocked(model, vertex),
-  // 島嶼、沿海、修路拿加分、連到部落、探索依序排列：同分時保留這個順序（模組計畫同分不依路口編號重排）。
+  // 包一層函式：`scenarios/` 的檔案與本檔互相 import，模組載入時不取它們的值。
+  siteBlocked: (model, vertex) => clothSiteBlocked(model, vertex) || tribeSiteBlocked(model, vertex),
+  // 島嶼、沿海、修路拿加分、連到部落、探索、拿禮物依序排列：同分時保留這個順序（模組計畫同分不依路口編號重排）。
   scoreExtras: (input) => [
     ...islandSettlementPlans(input),
     ...coastSettlementPlans(input),
     ...bonusRoadSettlementPlans(input),
     ...clothTribePlans(input),
     ...fogExplorePlans(input),
+    ...tribeGiftPlans(input),
   ],
 };
 
@@ -175,6 +187,8 @@ export function islandSettlementPlans({ model, level, base }: PlanInput): Plan[]
 // 必須先在沿海、還有空海邊的路口蓋一座聚落才造得了船；base 的聚落計畫只看產能，不知道這一點，對手的路一旦
 // 占住海岸，這位玩家就再也出不了海（3 人 sf-ck 對 naive 的看門狗停滯）。所以沒有出發點時，沿海空點另外以
 // 「出海之後能登上的小島」估值，讓玩家修路到海邊，並在對手的路封住之前先蓋下去。已有出發點時不產生任何計畫。
+// 例外是世外部落：任一主島海岸路口到最近的禮物至少要 3 艘船，有出發點不代表到得了禮物。所以出海價值也看禮物
+// （`giftAccessValue`），而且現有的建築與船在船數上限內到不了任何禮物時仍規劃沿海聚落（出海價值只算禮物）。
 
 /** 沿海聚落的計畫種類：修路到沿海空點蓋聚落，取得船的出發點。 */
 export const COAST_SETTLEMENT = 'seafarers.coastSettlement' as const;
@@ -242,16 +256,22 @@ export function seaAccessValue(
 
 /**
  * 沿海聚落計畫：沒有船的出發點、而且還有船與聚落可用時，沿 base 的道路 BFS（≤ `MAX_PLAN_ROADS` 條，與 base 的
- * 聚落計畫相同）到一個沿海空點。蓋好之後那個路口必須還有一條空的海邊（路徑占用的不算），而且出海能登上小島
- * （`seaAccessValue > 0`）；否則它與內陸空點沒有差別，交給 base。價值＝聚落本身（與 base 相同）＋
- * `ACCESS_WEIGHT` × 出海價值，整體依道路數打折（越遠越可能被搶先，與 base 相同）；成本、`nextCost` 與 eta 也與
- * base 的聚落計畫相同。船路徑的容量與島嶼計畫相同（standard 4、easy 3 艘，且不超過船的存量）。
+ * 聚落計畫相同）到一個沿海空點。蓋好之後那個路口必須還有一條空的海邊（路徑占用的不算），而且出海價值大於 0：
+ * 能登上小島（`seaAccessValue`），世外部落另看拿得到的禮物（`giftAccessValue`，兩者取大）；否則它與內陸空點
+ * 沒有差別，交給 base。價值＝聚落本身（與 base 相同）＋ `ACCESS_WEIGHT` × 出海價值，整體依道路數打折（越遠越
+ * 可能被搶先，與 base 相同）；成本、`nextCost` 與 eta 也與 base 的聚落計畫相同。船路徑的容量與島嶼計畫相同
+ * （standard 4、easy 3 艘，且不超過船的存量）。
+ *
+ * 只有世外部落在已有出發點時也可能產生：上述船數內到不了任何禮物（`noGiftRoute`）時，出海價值只算禮物。
  */
 export function coastSettlementPlans({ model, level, base }: PlanInput): Plan[] {
   const { view, selfId } = model;
   if (base.left.settlements <= 0) return [];
   const cap = Math.min(level === 'easy' ? EASY_MAX_PLAN_SHIPS : MAX_PLAN_SHIPS, Math.max(0, base.left.ships));
-  if (cap === 0 || hasLaunchPoint(model, selfId)) return [];
+  if (cap === 0) return [];
+  const launched = hasLaunchPoint(model, selfId);
+  if (launched && !noGiftRoute(model, cap)) return [];
+  const tribe = isTribeScenario(model);
   const legalNow = new Set(view.hints?.legalSettlements ?? []);
   const claimed = claimedIslands(model);
   const longTerm = playerYield(model, selfId, true);
@@ -263,7 +283,8 @@ export function coastSettlementPlans({ model, level, base }: PlanInput): Plan[] 
     if (distance === 0 && !legalNow.has(vertex)) continue;
     const roads = distance === 0 ? [] : roadPath(base.search, vertex);
     if (roads.length > base.left.roads || openSeaEdges(model, vertex, roads) === 0) continue;
-    const access = seaAccessValue(model, vertex, roads, cap, base, longTerm, claimed);
+    const island = launched ? 0 : seaAccessValue(model, vertex, roads, cap, base, longTerm, claimed);
+    const access = tribe ? Math.max(island, giftAccessValue(model, vertex, roads, cap, base.rates, longTerm)) : island;
     if (access <= 0) continue;
     const settlement = 1 + PIP_VALUE * settlementSpotValue(model, vertex, base.weights, longTerm);
     const value = (settlement + ACCESS_WEIGHT * access) * 0.9 ** roads.length;
@@ -301,13 +322,14 @@ function roadSettlementStep(turn: TurnContext, plan: Plan): BotCommand | null {
 
 /**
  * 模組計畫的下一步。島嶼聚落：船路徑的第一艘，抵達後在目標路口蓋聚落；沿海聚落與修路拿加分：見
- * `roadSettlementStep`；連到部落：見 `clothPlanStep`；探索迷霧：見 `fogPlanStep`。
+ * `roadSettlementStep`；連到部落：見 `clothPlanStep`；探索迷霧：見 `fogPlanStep`；拿禮物：見 `giftPlanStep`。
  * 模組對不屬於自己的計畫種類回 undefined。
  */
 export const seafarersPlanStep: NonNullable<BotModule['planStep']> = (turn, plan) => {
   if (plan.kind === COAST_SETTLEMENT || plan.kind === BONUS_ROAD_SETTLEMENT) return roadSettlementStep(turn, plan);
   if (plan.kind === CLOTH_TRIBE) return clothPlanStep(turn, plan);
   if (plan.kind === FOG_EXPLORE) return fogPlanStep(turn, plan);
+  if (plan.kind === TRIBE_GIFT) return giftPlanStep(turn, plan);
   if (plan.kind !== ISLAND_SETTLEMENT) return undefined;
   const { view, economy } = turn;
   const ships = plan.ships ?? [];

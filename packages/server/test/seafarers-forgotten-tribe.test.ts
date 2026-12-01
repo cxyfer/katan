@@ -1,7 +1,7 @@
 /**
  * The Forgotten Tribe（S5）經由服務：房間建立、3/4 人開局（同一張 49 格圖與 18 個禮物）、
  * 設置只放大島、發展牌禮物的隱私、拿到港口後在 pending 港口放置 frame 中重啟並還原、
- * 放下港口，最後以 VP 標記拿到 13 分結束。
+ * 放下港口，最後以 VP 標記拿到 13 分結束；可以加入 easy／standard bot 座位。
  */
 
 import { rmSync } from 'node:fs';
@@ -65,13 +65,15 @@ const scoreOfActor = (state: FtSnapshot, id: string): number | undefined => stat
 const tribeOf = (state: GameState) => (state.moduleState as unknown as { seafarers: { tribe: { gifts: Gift[]; held: Record<string, string[]> } } }).seafarers.tribe;
 
 describe('The Forgotten Tribe over the API', () => {
-  it('is listed as enabled and selectable, without bot seats', async () => {
+  it('is listed as enabled and selectable, with easy and standard bot seats', async () => {
     const host = await harness.client('FtLister');
     const data = host.expectOk<{
-      profiles: { id: string; enabled: boolean; botSeats: boolean; playerCounts: number[] }[];
+      profiles: { id: string; enabled: boolean; botSeats: boolean; botLevels: string[]; playerCounts: number[] }[];
       selectable: string[];
     }>(await host.get('/api/profiles'));
-    expect(data.profiles.find((profile) => profile.id === PROFILE)).toMatchObject({ enabled: true, botSeats: false, playerCounts: [3, 4] });
+    expect(data.profiles.find((profile) => profile.id === PROFILE)).toMatchObject({
+      enabled: true, botSeats: true, botLevels: ['easy', 'standard'], playerCounts: [3, 4],
+    });
     expect(data.selectable).toContain(PROFILE);
   });
 
@@ -94,14 +96,15 @@ describe('The Forgotten Tribe over the API', () => {
     }
   });
 
-  it('refuses a bot seat with reason profile', async () => {
+  it('accepts easy and standard bot seats and refuses hard', async () => {
     const host = await harness.client('FtBotHost');
     const room = host.expectOk<{ id: string }>(await host.post('/api/rooms', {
       visibility: 'private', capacity: 4, setupMode: 'fixed', profileId: PROFILE,
     }));
-    const refused = await host.post(`/api/rooms/${room.id}/bots`, { level: 'standard' });
-    host.expectError(refused, 'E_INVALID_BOT');
-    expect(refused.body.ok ? null : refused.body.error.params).toMatchObject({ reason: 'profile' });
+    for (const level of ['easy', 'standard']) {
+      host.expectOk(await host.post(`/api/rooms/${room.id}/bots`, { level }));
+    }
+    host.expectError(await host.post(`/api/rooms/${room.id}/bots`, { level: 'hard' }), 'E_INVALID_BOT');
   });
 
   it('starts 3 and 4 players on the one 49-hex map with 18 gifts and no development card identity', async () => {
