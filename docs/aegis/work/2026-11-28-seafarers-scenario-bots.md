@@ -600,6 +600,14 @@ Q3（只報告）：`bench/survey.mjs 30 --profile sf-fog-islands-2025 --players
 
 定稿註解之後的 tree（只改 `harness.ts` 的註解與條目位置）重跑上面的發版指令，計數表逐欄相同；另跑 `sf-golden`、`golden-base`、`matrix`、`sf-fog-islands`（CI 種子數）：4 檔 86 passed、1 skipped（golden 0 差異，fixture 未重錄），`@katan/bots` 的 `typecheck`（含 bench）通過。最新 head 的 `pnpm verify` 結果寫在 PR 內文。
 
+### 開 PR 前的審查修正（2026-12-01）
+
+唯讀審查與反駁驗證確認的四項，都不擋合併：
+
+- `fog.choose` 的分數原本是「期望值 × 1000 ＋ 接觸點 × 10 ＋ 已知陸地」，牌庫快用完、以海為主時兩格的期望值差小於約 0.066，接觸點會蓋過期望值，和「先比期望值」不符。倍數改成 1,000,000（同一次選擇裡最小的非零差約 0.003）。上面的量測裡 `fog.choose` 只出現在強迫開局的探測（`f00a60e`，改倍數之前），該探測沒有重跑；發版閘門、120 局與 Q3 沒有任何 `fog.choose`。
+- `docs/FIDELITY.md` 的「造到最近的邊」改成實際行為。
+- 歷史不變性的固定盤面另外比對整份計畫；探索計畫「取碰到的空格中最高期望值」補固定盤面。三處以 mutation 確認會失敗（倍數改回 1000、`Math.max` 改 `Math.min`、讓期望值讀同回合的 `fog.revealed`）。
+
 ### 偏離與待辦
 
 spec 沒給公式或前後不一致、由實作決定的部分（未經使用者確認）：
