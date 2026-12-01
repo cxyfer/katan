@@ -26,6 +26,7 @@ const BOT_SCENARIOS: readonly string[] = [
   'sf-through-the-desert-2025',
   'sf-forgotten-tribe-2025',
   'sf-cloth-for-catan-2025',
+  'sf-pirate-islands-2025',
   'sf-wonders-of-catan-2025',
   'sf-new-world-2025',
 ];

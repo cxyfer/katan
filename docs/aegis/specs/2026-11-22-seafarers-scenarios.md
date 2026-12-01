@@ -436,7 +436,7 @@ SFCN-20 的分區表（檢查和）：
 
 ### 7.4 電腦對手
 
-尚未開放電腦對手的劇本沒有 bot 策略。`docs/SPEC.md` §4.9 已規定服務拒絕不在支援清單的 profile 的 bot 座位，所以只要**不**把它們加進 bot 支援清單就自然成立。測試要有一條：在尚未開放的劇本房間加 bot 座位被拒絕並顯示原因（`E_INVALID_BOT`，reason `profile`，見 `packages/server/src/rooms.ts`）。電腦對手另開切片，不在本 spec。
+本 spec 交付時八個劇本都沒有 bot 策略：`docs/SPEC.md` §4.9 規定服務拒絕不在支援清單的 profile 的 bot 座位（`E_INVALID_BOT`，reason `profile`，見 `packages/server/src/rooms.ts`），只要**不**加進支援清單就自然成立。電腦對手另開切片，不在本 spec。v0.4.7 起八個劇本都已開放 easy 與 standard 的 bot 座位。
 
 電腦對手見 `docs/aegis/specs/2026-11-28-seafarers-scenario-bots.md`；已開放的劇本以 `docs/SPEC.md` §4.9 的支援清單為準。
 

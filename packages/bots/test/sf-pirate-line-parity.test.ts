@@ -17,15 +17,24 @@ import {
   lineShip as rulesLineShip,
   type LineShip as RulesLineShip,
 } from '../../rules/src/modules/seafarers/pirateIslands.ts';
+import { lineWarships as rulesLineWarships } from '../../rules/src/modules/seafarers/pirateWarships.ts';
 import { movableShips } from '../../rules/src/modules/seafarers/ships.ts';
 import { PI_MAIN_ISLAND } from '../../rules/src/seafarers-pirate-islands-boards.ts';
 import { setHand } from '../../rules/test/helpers.ts';
 import { settle, ship } from '../../rules/test/seafarers-helpers.ts';
 import { turnContext } from '../src/heuristic.ts';
 import { isSeaEdge } from '../src/board.ts';
-import { isLineEdge, lineContext, lineShip, PIRATE_LINE, type LineShip } from '../src/modules/seafarers/scenarios/pirateIslands.ts';
+import {
+  isLineEdge,
+  lineContext,
+  lineShip,
+  PIRATE_LINE,
+  W_STD,
+  type LineShip,
+} from '../src/modules/seafarers/scenarios/pirateIslands.ts';
 import { cloneState, GAME_TIMEOUT, viewFor } from './harness.ts';
 import {
+  arm,
   attachedBoard,
   buildShip,
   dropLine,
@@ -36,6 +45,7 @@ import {
   PROFILE,
   placements,
   restartBoard,
+  rulesThreshold,
   started,
   stuckBoard,
   wall,
@@ -277,13 +287,15 @@ describe('ship line parity with the rules (R-SFX-S7 bots)', { timeout: GAME_TIME
     }
   });
 
-  // 計畫的整條路徑（不只第一步）照規則端一艘一艘造得出來，而且剛好到達目標。
-  it('plans paths the rules accept ship by ship up to the target', () => {
+  // 計畫的整條路徑（不只第一步）照規則端一艘一艘造得出來，而且剛好到達目標；往堡壘的路在戰船不到門檻時
+  // 停在接上的前一格。
+  it('plans paths the rules accept ship by ship up to the target or one short of the fortress', () => {
     const rng = seededRng(23);
     const samples = actionStates(PROFILE, 'fixed', 24);
     let walked = 0;
     let ships = 0;
     let arrived = 0;
+    let stopped = 0;
     for (let index = 0; index < 72; index++) {
       const base = cloneState(samples[index % samples.length]!);
       base.offers = [];
@@ -292,6 +304,8 @@ describe('ship line parity with the rules (R-SFX-S7 bots)', { timeout: GAME_TIME
       if (index >= samples.length) perturb(base, rng);
       for (const player of base.players) {
         let state = cloneState(base);
+        // 一半的盤面整條船線都是戰船。
+        if (index % 2 === 1) arm(state, player.id);
         newWindow(state, player.id);
         setHand(state, player.id, { lumber: 1, wool: 1 });
         // 擾動加的建築可能超過村落存量等限制，這裡只看船線。
@@ -299,6 +313,10 @@ describe('ship line parity with the rules (R-SFX-S7 bots)', { timeout: GAME_TIME
         const plan = turn.economy.plans.find((entry) => entry.kind === PIRATE_LINE && entry.ships!.length > 0);
         if (!plan) continue;
         walked += 1;
+        const start = rulesLineContext(state, player.id)!;
+        const held =
+          start.next === 'fortress' &&
+          rulesLineWarships(state, player.id) < rulesThreshold(state, player.id, W_STD);
         const label = `#${index} ${player.id} ${JSON.stringify(plan.ships)}`;
         // 船的存量不夠時只能造前面那幾艘。
         const affordable = Math.min(plan.ships!.length, turn.economy.left.ships);
@@ -312,13 +330,21 @@ describe('ship line parity with the rules (R-SFX-S7 bots)', { timeout: GAME_TIME
           ships += 1;
         }
         if (affordable === plan.ships!.length) {
-          expect(rulesLineContext(state, player.id)!.end, `${label}: arrives at the target`).toBe(plan.vertex);
-          arrived += 1;
+          const end = rulesLineContext(state, player.id)!;
+          if (held) {
+            expect(end.next, `${label}: still short of the fortress`).toBe('fortress');
+            expect(end.dist[end.end!], `${label}: stops one short`).toBe(1);
+            stopped += 1;
+          } else {
+            expect(end.end, `${label}: arrives at the target`).toBe(plan.vertex);
+            arrived += 1;
+          }
         }
       }
     }
     expect(walked).toBeGreaterThan(40);
     expect(ships).toBeGreaterThan(walked);
     expect(arrived).toBeGreaterThan(40);
+    expect(stopped).toBeGreaterThan(0);
   });
 });

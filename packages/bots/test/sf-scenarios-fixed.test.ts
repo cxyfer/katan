@@ -336,10 +336,13 @@ describe('robber targets of the further Seafarers scenarios', { timeout: GAME_TI
       .decide(viewFor(state, actor.id), contextOf(actor.id))!;
     expect(control.type).toBe('dev.playKnight');
     expect(applies(state, control)).toBe(false);
+    // 策略可以打騎士改裝戰船，但一律不帶目標格。
     for (const phase of ['preroll', 'action'] as const) {
       const board = cloneState(state);
       board.turn.phase = phase;
-      for (const command of answers(board, `pirate knight ${phase}`)) expect(command.type).not.toBe('dev.playKnight');
+      for (const command of answers(board, `pirate knight ${phase}`)) {
+        if (command.type === 'dev.playKnight') expect(command.hex).toBeNull();
+      }
     }
   });
 });

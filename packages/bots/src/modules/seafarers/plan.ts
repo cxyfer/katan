@@ -16,11 +16,13 @@
  *   `scenarios/islands.ts`。第四種「連到部落」`seafarers.tribe`（只在布匹產地）：見 `scenarios/cloth.ts`。
  *   第五種「探索迷霧」`seafarers.explore`（只在未知海域）：見 `scenarios/fog.ts`。第六種「拿禮物」`seafarers.gift`
  *   （只在世外部落）：見 `scenarios/tribe.ts`。第七、八種「蓋奇觀層」`seafarers.wonderLevel` 與「奇觀認領條件」
- *   `seafarers.wonderSite`（只在喀坦奇觀）：見 `scenarios/wonders.ts`。第九種「沿西島船線前進」`seafarers.line`
- *   （只在海盜巢穴，那裡不產生島嶼聚落計畫）：見 `scenarios/pirateIslands.ts`。
+ *   `seafarers.wonderSite`（只在喀坦奇觀）：見 `scenarios/wonders.ts`。第九、十種「沿西島船線前進」
+ *   `seafarers.line` 與「買發展卡補戰船」`seafarers.warship`（只在海盜巢穴，那裡不產生島嶼聚落計畫）：見
+ *   `scenarios/pirateIslands.ts`。
  * - `planStep`：島嶼聚落的下一步，造船或登島後蓋聚落；沿海聚落與修路拿加分的下一步，造路或抵達後蓋聚落；
  *   連到部落與拿禮物的下一步是造船；探索迷霧的下一步是造路或造船；奇觀的兩種見 `scenarios/wonders.ts`；船線的
- *   下一步是造船或在 beachhead 蓋聚落。一律取自 hints，不合法時回 null，骨架會繼續處理銀行交易與其他計畫。
+ *   下一步是造船或在 beachhead 蓋聚落；戰船的下一步是買發展卡。一律取自 hints 與投影的牌堆張數，不合法時回
+ *   null，骨架會繼續處理銀行交易與其他計畫。
  *
  * 決定性（P4）：不讀事件、不消耗亂數；候選依分數由高到低排序，同分取路口編號較小者，船路徑則由
  * `searchShips` 保證取 edge index 最小者。
@@ -46,10 +48,13 @@ import { BONUS_ROAD_SETTLEMENT, bonusRoadSettlementPlans } from './scenarios/isl
 import {
   isPirateScenario,
   PIRATE_LINE,
+  PIRATE_WARSHIP,
   pirateLinePlans,
   pirateLineStep,
   pirateSiteBlocked,
   pirateVertexLocked,
+  pirateWarshipPlans,
+  pirateWarshipStep,
 } from './scenarios/pirateIslands.ts';
 import {
   giftAccessValue,
@@ -95,7 +100,7 @@ export const seafarersEconomy: BotEconomyHooks = {
   siteBlocked: (model, vertex) =>
     clothSiteBlocked(model, vertex) || tribeSiteBlocked(model, vertex) || pirateSiteBlocked(model, vertex),
   vertexLocked: (model, vertex) => pirateVertexLocked(model, vertex),
-  // 島嶼、沿海、修路拿加分、連到部落、探索、拿禮物、奇觀、船線依序排列：同分時保留這個順序（模組計畫同分不依路口編號重排）。
+  // 島嶼、沿海、修路拿加分、連到部落、探索、拿禮物、奇觀、船線、戰船依序排列：同分時保留這個順序（模組計畫同分不依路口編號重排）。
   scoreExtras: (input) => [
     ...islandSettlementPlans(input),
     ...coastSettlementPlans(input),
@@ -106,6 +111,7 @@ export const seafarersEconomy: BotEconomyHooks = {
     ...wonderLevelPlans(input),
     ...wonderSitePlans(input),
     ...pirateLinePlans(input),
+    ...pirateWarshipPlans(input),
   ],
 };
 
@@ -347,7 +353,8 @@ function roadSettlementStep(turn: TurnContext, plan: Plan): BotCommand | null {
 /**
  * 模組計畫的下一步。島嶼聚落：船路徑的第一艘，抵達後在目標路口蓋聚落；沿海聚落與修路拿加分：見
  * `roadSettlementStep`；連到部落：見 `clothPlanStep`；探索迷霧：見 `fogPlanStep`；拿禮物：見 `giftPlanStep`；
- * 蓋奇觀層與認領條件：見 `wonderLevelStep`、`wonderSiteStep`；船線：見 `pirateLineStep`。
+ * 蓋奇觀層與認領條件：見 `wonderLevelStep`、`wonderSiteStep`；船線：見 `pirateLineStep`；戰船：見
+ * `pirateWarshipStep`。
  * 模組對不屬於自己的計畫種類回 undefined。
  */
 export const seafarersPlanStep: NonNullable<BotModule['planStep']> = (turn, plan) => {
@@ -358,6 +365,7 @@ export const seafarersPlanStep: NonNullable<BotModule['planStep']> = (turn, plan
   if (plan.kind === WONDER_LEVEL) return wonderLevelStep(turn);
   if (plan.kind === WONDER_SITE) return wonderSiteStep(turn, plan);
   if (plan.kind === PIRATE_LINE) return pirateLineStep(turn, plan);
+  if (plan.kind === PIRATE_WARSHIP) return pirateWarshipStep(turn);
   if (plan.kind !== ISLAND_SETTLEMENT) return undefined;
   const { view, economy } = turn;
   const ships = plan.ships ?? [];

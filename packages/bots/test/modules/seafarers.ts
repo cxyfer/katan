@@ -8,7 +8,8 @@
  * - perturb：隨機擾動船、海盜位置、gold frame、freeRoads、moveRobber；並約半數的擲骰前狀態會佈置成
  *   「騎士打海盜」情境（見 `stageKnightPirate`），讓 fuzz 確實走到移動海盜的指令；
  * - responseCommands：宣告 `gold.choose` 與 `pirate.gift`（海盜巢穴打贏的人依序作答）；
- * - mechanics：造船、移船、setup 放船、小島聚落與加分、gold 張數、強盜與海盜的移動、含船的最長路線。
+ * - mechanics：造船、移船、setup 放船、小島聚落與加分、gold 張數、強盜與海盜的移動、含船的最長路線；
+ * - progress：海盜巢穴不反映在分數上的進度（移除的 lair 數加上改裝戰船的次數）；其他劇本恆為 0。
  */
 
 import {
@@ -25,6 +26,7 @@ import {
   type MoveRobberPending,
   type Rng,
 } from '@katan/rules';
+import { PI_LAIRS_PER_FORTRESS } from '../../../rules/src/seafarers-pirate-islands-boards.ts';
 import type { MechanicsStep, MechanicsTally, ModuleTestKit } from './types.ts';
 
 class SeafarersMechanicsTally implements MechanicsTally {
@@ -283,6 +285,16 @@ function hideFogDeck(variant: GameState): boolean {
 export const seafarersKit: ModuleTestKit = {
   id: 'seafarers',
   responseCommands: ['gold.choose', 'pirate.gift'],
+
+  // 海盜巢穴：移除 lair 與改裝戰船都不加分（收復才加 1 分）。每一次騎士牌都改裝一艘（沒有可改的船會被拒絕），
+  // 所以 `warship.converted` 的次數就是所有人的 `playedKnights`。兩者都只增不減、有上限。
+  progress(state: GameState): number {
+    const pirate = (state.moduleState?.seafarers as { pirateIslands?: { fortresses: { lairs: number }[] } } | undefined)
+      ?.pirateIslands;
+    if (!pirate) return 0;
+    const removed = pirate.fortresses.reduce((sum, fortress) => sum + PI_LAIRS_PER_FORTRESS - fortress.lairs, 0);
+    return removed + state.players.reduce((sum, player) => sum + player.playedKnights, 0);
+  },
 
   conservation(state: GameState): readonly string[] {
     const problems: string[] = [];

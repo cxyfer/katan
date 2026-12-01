@@ -57,16 +57,6 @@ describe('bot ruleset support', () => {
     }
   });
 
-  // 劇本 bot 的開放切片逐一把自己的劇本從這份清單移除。
-  it('refuses bot seats on the Seafarers scenario profiles that are not open yet', () => {
-    const closed = ['sf-pirate-islands-2025'];
-    for (const id of closed) {
-      const profile = getProfile(id)!;
-      expect(botsCanPlay(profile), id).toBe(false);
-      expect(botLevelsFor(profile), id).toEqual([]);
-    }
-  });
-
   // 快照：哪個切片開放哪些 profile，就在同一個 PR 更新這份清單。
   it('lists the playable profiles', () => {
     expect(PROFILES.filter((profile) => botsCanPlay(profile)).map((profile) => profile.id)).toEqual([
@@ -83,6 +73,7 @@ describe('bot ruleset support', () => {
       'sf-through-the-desert-2025',
       'sf-forgotten-tribe-2025',
       'sf-cloth-for-catan-2025',
+      'sf-pirate-islands-2025',
       'sf-wonders-of-catan-2025',
       'sf-new-world-2025',
       'ep-land-ho-2025',

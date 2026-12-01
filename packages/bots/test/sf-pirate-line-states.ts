@@ -1,11 +1,13 @@
 /**
- * 海盜巢穴船線的固定盤面（`sf-pirate-line-parity.test.ts` 與 `sf-pirate-line.test.ts` 共用）。能用指令做出的步驟
- * 都經 `applyCommand`；直接改狀態的只有清掉船線（等同進攻失利拿掉最後一艘）、放建築，以及圍死船線的對手船
- * （比照 rules 的 `seafarers-pirate-islands.test.ts`：正常對局幾乎走不到被圍死，規則只把退回當保險）。
+ * 海盜巢穴的固定盤面（`sf-pirate-line-parity.test.ts`、`sf-pirate-line.test.ts` 與 `sf-pirate-islands.test.ts`
+ * 共用）。能用指令做出的步驟都經 `applyCommand`；直接改狀態的只有清掉船線（等同進攻失利拿掉最後一艘）、放建築、
+ * 改裝戰船（`arm`），以及圍死船線的對手船（比照 rules 的 `seafarers-pirate-islands.test.ts`：正常對局幾乎走不到
+ * 被圍死，規則只把退回當保險）。
  */
 
 import { projectGame, requireProfile, topologyOf, type GameState } from '@katan/rules';
 import { lineContext, lineShip, pirateIslandsView } from '../../rules/src/modules/seafarers/pirateIslands.ts';
+import { lineWarships } from '../../rules/src/modules/seafarers/pirateWarships.ts';
 import { legalShipEdges, movableShips } from '../../rules/src/modules/seafarers/ships.ts';
 import { seafarersState } from '../../rules/src/modules/seafarers/state.ts';
 import { act, forceTurn, setHand } from '../../rules/test/helpers.ts';
@@ -60,6 +62,24 @@ export function extend(state: GameState, id: string, count: number): GameState {
   return current;
 }
 
+/**
+ * 從 `from`（預設開局）沿 `id` 的船線造到距堡壘還差 `distance` 艘；1 是接上堡壘的前一格。beachhead 上放好村落
+ * （空著時船線計畫是蓋村落），回傳新的行動視窗。
+ */
+export function approachBoard(distance = 1, from: GameState = started(4), id = 'p1'): GameState {
+  let current = sailTo(from, id, 'fortress');
+  for (let guard = 0; guard < 20; guard++) {
+    const context = lineContext(current, id)!;
+    if (context.dist[context.end!] === distance) {
+      settle(current, id, pirateIslandsView(current)!.beachheads.find((entry) => entry.player === id)!.vertex);
+      newWindow(current, id);
+      return current;
+    }
+    current = extend(current, id, 1);
+  }
+  throw new Error(`the line is never ${distance} ships short of the fortress`);
+}
+
 /** 沿船線造到目前目標改變（到 beachhead 後是堡壘，到堡壘後完成）。 */
 export function sailTo(state: GameState, id: string, next: 'fortress' | 'done'): GameState {
   let current = state;
@@ -69,6 +89,25 @@ export function sailTo(state: GameState, id: string, next: 'fortress' | 'done'):
     current = extend(current, id, 1);
   }
   throw new Error('the line never arrived');
+}
+
+/** 把 `id` 船線上靠起點的 `count` 艘改成戰船（騎士牌改裝的順序）；省略 `count` 是整條。 */
+export function arm(state: GameState, id: string, count = lineOf(state, id).edges.length): GameState {
+  pirateIslandsView(state)!.warships[id] = lineOf(state, id).edges.slice(0, count);
+  return state;
+}
+
+/**
+ * 規則端狀態算出的進攻門檻（劇本 bot spec §5.6），給測試對照 bot 從投影算的值；`wanted` 是難度想要的戰船數。
+ * 配件表的騎士：3 人局 14 張，4 人局（分數牌換成騎士）19 張。
+ */
+export function rulesThreshold(state: GameState, id: string, wanted: number): number {
+  const player = state.players.find((candidate) => candidate.id === id)!;
+  const hand = [...player.devCards, ...player.newDevCards].filter((card) => card === 'knight').length;
+  const played = state.players.reduce((sum, candidate) => sum + candidate.playedKnights, 0);
+  const supply = state.players.length === 3 ? 14 : 19;
+  const deck = Math.min(state.devDeck.length, Math.max(0, supply - played - hand));
+  return Math.max(2, Math.min(wanted, lineWarships(state, id) + hand + deck));
 }
 
 /** 清掉 `id` 的船線（進攻失利拿掉全部的船之後就是這個狀態）。 */

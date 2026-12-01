@@ -1,6 +1,7 @@
 /**
  * Seafarers 的強盜與海盜（SF 計畫 §4.2；D-SF2、D-SF7）：`banditCandidates` 提供海盜候選（喀坦奇觀另加防守的
- * 強盜候選），與 base 的強盜候選一起評分；`preroll` 在海盜擋住我的航線時打騎士把海盜移走。
+ * 強盜候選），與 base 的強盜候選一起評分；`preroll` 在海盜擋住我的航線時打騎士把海盜移走。海盜巢穴沒有可搬的
+ * 強盜與海盜，`preroll` 改成打騎士改裝戰船（`scenarios/pirateIslands.ts` 的 `pirateWarshipPlay`）。
  *
  * 海盜候選（hex 或外框 null）的分數＝可偷的對手＋封鎖對手 open-end 船的前線－封鎖我自己的航線：
  * - 可偷的對手：該 hex 的邊上有對手的船、而且對手有牌；與 base 強盜的偷牌加成相同，只看公開的手牌張數。
@@ -38,6 +39,7 @@ import type { BanditTarget, BotModule, Scored, TurnContext } from '../types.ts';
 import { moduleHints, moduleView } from '../view.ts';
 import { islandSettlementPlans } from './plan.ts';
 import { CLOTH_PER_VP, isClothScenario, stealsCloth } from './scenarios/cloth.ts';
+import { isPirateScenario, pirateWarshipPlay } from './scenarios/pirateIslands.ts';
 import { wonderDefenseCandidates } from './scenarios/wonders.ts';
 
 /** 每條被封鎖的對手前線邊的價值，以及單一對手最多計幾條。 */
@@ -251,6 +253,8 @@ export const seafarersBanditCandidates: NonNullable<BotModule['banditCandidates'
  * （與手牌無關，見檔頭的兩種尺度）。
  */
 export const seafarersPreroll: NonNullable<BotModule['preroll']> = (turn) => {
+  // 海盜巢穴的騎士只改裝戰船（兩種難度都打）：沒有強盜與海盜目標可選，不經 `pirateOptions`。
+  if (isPirateScenario(turn.model)) return pirateWarshipPlay(turn);
   if (turn.level === 'easy' || !canPlay(turn, 'knight')) return [];
   let chosen: PirateOption | null = null;
   for (const option of pirateOptions(turn)) {
