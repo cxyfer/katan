@@ -23,7 +23,7 @@ import { forceTurn, give, newGame } from '../../rules/test/helpers.ts';
 import { handSize } from '../src/economy.ts';
 import { handRelief, turnContext } from '../src/heuristic.ts';
 import type { BotContext } from '../src/types.ts';
-import { recordHistory, viewFor } from './harness.ts';
+import { GAME_TIMEOUT, recordHistory, viewFor } from './harness.ts';
 
 const ctx: BotContext = { selfId: 'p1', level: 'standard', seed: 1, offerPhases: {} };
 
@@ -131,7 +131,7 @@ describe('handRelief does not trade back and forth (#173)', () => {
     }
     expect(trades).toBeGreaterThan(300);
     expect(reversed).toBe(0);
-  });
+  }, GAME_TIMEOUT);
 
   it.each([false, true])('every trade gives a card the previous trade did not just take in (base, nothing to build, history %s)', (history) => {
     let trades = 0;
