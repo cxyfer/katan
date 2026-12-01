@@ -939,7 +939,7 @@ describe('Wonders of Katan: keeping the wonder cost (N7)', { timeout: GAME_TIMEO
     expect(keep(far, road)).toBe(true);
   });
 
-  it('never holds back a winning build, nor the bank trade one point short of it', () => {
+  it('never holds back a winning build, nor a bank trade that leads to one', () => {
     const { state, village } = ownerBoard(2, 1);
     // 建築分 7（3 城市 + 1 村落），差 2 分的盤面才擺得出來。
     producing(state, ['hills', 'forest']);
@@ -949,7 +949,18 @@ describe('Wonders of Katan: keeping the wonder cost (N7)', { timeout: GAME_TIMEO
     expect(keep(close, { type: 'build.city', vertex: village })).toBe(true);
     setHand(close, SELF, { grain: 2, ore: 2, brick: 6, lumber: 1 });
     expect(keep(close, { type: 'trade.bank', give: 'brick', receive: 'ore' })).toBe(true);
+    // 換進獲勝建造用不到的牌：照擋。
+    expect(keep(close, { type: 'trade.bank', give: 'brick', receive: 'wool' })).toBe(false);
+    // 缺 2 張礦、只換得起一次：換了也蓋不了，照擋；磚夠換兩次時放行第一次。
+    setHand(close, SELF, { grain: 2, ore: 1, brick: 6, lumber: 1 });
+    expect(keep(close, { type: 'trade.bank', give: 'brick', receive: 'ore' })).toBe(false);
+    setHand(close, SELF, { grain: 2, ore: 1, brick: 10, lumber: 1 });
+    expect(keep(close, { type: 'trade.bank', give: 'brick', receive: 'ore' })).toBe(true);
+    // 缺口本來就能再換一次補滿時，換進獲勝建造用不到的牌仍照擋。
+    setHand(close, SELF, { grain: 2, ore: 2, brick: 6, lumber: 1, wool: 4 });
+    expect(keep(close, { type: 'trade.bank', give: 'brick', receive: 'grain' })).toBe(false);
     // 差 2 分、或沒有領先時照擋。
+    setHand(close, SELF, { grain: 2, ore: 2, brick: 6, lumber: 1 });
     const behind = atScore(close, TARGET - 2);
     expect(keep(behind, { type: 'trade.bank', give: 'brick', receive: 'ore' })).toBe(false);
     expect(keep(behind, { type: 'build.city', vertex: village })).toBe(false);

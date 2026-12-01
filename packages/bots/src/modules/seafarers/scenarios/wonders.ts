@@ -19,6 +19,7 @@ import {
   SHIP_COST,
   WONDER_LEVELS,
   WONDERS,
+  type CardKind,
   type ModuleViewMap,
   type WonderDef,
   type WonderId,
@@ -349,10 +350,48 @@ function spendOf(turn: TurnContext, command: BotCommand): Cost | null {
   }
 }
 
+/** 現在合法、有棋子、做了就獲勝的建造各自的費用（不看手牌付不付得起）。 */
+function winningCosts(turn: TurnContext): Cost[] {
+  const { view, model, economy } = turn;
+  const { hints } = view;
+  if (!hints) return [];
+  const { left } = economy;
+  const own = ownWonder(model);
+  const level = own && winsWithLevel(model) ? [own.def.cost] : [];
+  const options: readonly (readonly [BotCommand[], Cost])[] = [
+    [at('build.city', left.cities > 0 ? hints.legalCities : []), COSTS.city],
+    [at('build.settlement', left.settlements > 0 ? hints.legalSettlements : []), COSTS.settlement],
+    [on('build.road', left.roads > 0 ? hints.legalRoads : []), COSTS.road],
+    // `legalShips` 已扣船的存量。
+    [on('build.ship', moduleHints(hints, 'seafarers')?.legalShips ?? []), SHIP_COST],
+  ];
+  return [...level, ...options.flatMap(([commands, cost]) => (commands.some((command) => winsByCommand(model, command)) ? [cost] : []))];
+}
+
+/**
+ * 這筆銀行交易是不是通往某個獲勝建造的一步：換進那個建造還缺的牌，而且交易後剩下的缺口能再靠銀行交易補滿
+ * （只看手牌與匯率，不看銀行存量）。
+ */
+function tradesTowardWin(turn: TurnContext, give: CardKind, receive: CardKind): boolean {
+  const { hand, rates, kinds } = turn.economy;
+  const after = { ...hand, [give]: (hand[give] ?? 0) - (rates[give] ?? 0), [receive]: (hand[receive] ?? 0) + 1 };
+  return winningCosts(turn).some((cost) => {
+    const short = (held: typeof hand): number =>
+      kinds.reduce((sum, kind) => sum + Math.max(0, (cost[kind] ?? 0) - (held[kind] ?? 0)), 0);
+    const left = short(after);
+    if (left >= short(hand)) return false;
+    const more = kinds.reduce((sum, kind) => {
+      const spare = Math.max(0, (after[kind] ?? 0) - (cost[kind] ?? 0));
+      return sum + ((rates[kind] ?? 0) > 0 ? Math.floor(spare / rates[kind]!) : 0);
+    }, 0);
+    return left <= more;
+  });
+}
+
 /**
  * 保留奇觀費用（`keepCandidate`）：自己持有未完成的奇觀、下一層的 ETA 不超過 `WONDER_KEEP_ETA` 時，擋掉會讓
- * 已持有的下一層費用減少的建造與銀行交易。當場致勝的指令一律放行；層數已嚴格領先、只差 1 分時也放行銀行交易
- * （換到牌之後的那次建造就獲勝）。
+ * 已持有的下一層費用減少的建造與銀行交易。當場致勝的指令一律放行；銀行交易只在它通往一個獲勝的建造時放行
+ * （`tradesTowardWin`）。
  */
 export function wonderKeepCandidate(turn: TurnContext, command: BotCommand): boolean {
   const { model } = turn;
@@ -363,7 +402,8 @@ export function wonderKeepCandidate(turn: TurnContext, command: BotCommand): boo
   const { economy } = turn;
   if (wonderEta(model, economy, own.def, 1) > WONDER_KEEP_ETA || !hurts(economy, own.def.cost, spend)) return true;
   if (command.type !== 'trade.bank') return winsByCommand(model, command);
-  return leads(wondersOf(model)!, model.selfId, own.level) && scoreNow(model) + 1 >= targetOf(model.view, model.selfId);
+  const { give, receive } = command as unknown as { give: CardKind; receive: CardKind };
+  return tradesTowardWin(turn, give, receive);
 }
 
 // ---------------------------------------------------------------------------
