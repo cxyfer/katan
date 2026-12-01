@@ -139,6 +139,50 @@ describe('keepCandidate: other plans, development cards and roads', () => {
     expect(decide(state, [])).toEqual({ type: 'build.devCard' });
     expect(decide(state, rejecting('build.devCard'))?.type).not.toBe('build.devCard');
   });
+
+  it('reserves the cards of the promoted primary plan', () => {
+    // 聚落在路口 2，兩條路接到路口 0：那裡不必鋪路就能蓋聚落。城市缺 1 ore，排在它前面。
+    const state = board({ lumber: 1, brick: 1, grain: 2, ore: 2 });
+    state.board.buildings.fill(null);
+    placeBuilding(state, 'p1', 2);
+    placeRoad(state, 'p1', 1);
+    state.devDeck = [];
+    const [first, second] = plansOf(state);
+    expect(first!.kind).toBe('city');
+    expect(second).toMatchObject({ kind: 'settlement', roads: [] });
+    for (const level of ['standard', 'easy'] as const) {
+      // 沒有保留規則時主要計畫是城市：道路不動用它的牌。
+      expect(decide(state, [], level)?.type, level).toBe('build.road');
+      // 城市被略過、聚落（缺 wool）遞補：保留的牌跟著換，道路會吃掉它的木材與磚。
+      expect(decide(state, rejecting('build.city'), level), level).toEqual({ type: 'turn.end' });
+    }
+  });
+
+  it('does not come back to a skipped plan for its next step', () => {
+    const state = board({ lumber: 1, brick: 1, grain: 2, ore: 2 });
+    state.devDeck = [];
+    const [city, near, far] = plansOf(state);
+    expect(city!.kind).toBe('city');
+    expect([near!.kind, far!.kind]).toEqual(['settlement', 'settlement']);
+    const edge = far!.roads[0]!;
+    expect(edge).not.toBe(near!.roads[0]);
+    type Command = Parameters<Keep>[1];
+    const otherRoad = (command: Command): boolean =>
+      command.type === 'build.road' && (command as unknown as { edge: number }).edge !== edge;
+    const roadOnly = keeper((_turn, command) => command.type !== 'build.city' && !otherRoad(command));
+    const skipAll = keeper(
+      (_turn, command) => command.type !== 'build.city' && command.type !== 'build.settlement' && !otherRoad(command),
+    );
+    for (const level of ['standard', 'easy'] as const) {
+      // 沒有保留規則時，(c) 段送第一個鋪路計畫的下一步。
+      expect(decide(state, [], level), level).toEqual({ type: 'build.road', edge: near!.roads[0] });
+      // `far` 的目標聚落沒被擋時，它遞補為主要計畫並鋪 `edge`。
+      expect(decide(state, roadOnly, level), level).toEqual({ type: 'build.road', edge });
+      // 目標聚落也被擋時每個計畫都被略過：`edge` 本身沒被擋，仍不能由 (c) 段送出。道路備援只問第一個鋪路
+      // 計畫的邊，那條也被擋。
+      expect(decide(state, skipAll, level), level).toEqual({ type: 'turn.end' });
+    }
+  });
 });
 
 describe('keepCandidate: offers and hand relief', () => {

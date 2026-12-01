@@ -13,6 +13,7 @@ import {
   actionHints,
   applyCommand,
   BASE_AWARD_RULES,
+  COSTS,
   recomputeAwards,
   requireProfile,
   seededRng,
@@ -26,8 +27,8 @@ import { setHand } from '../../rules/test/helpers.ts';
 import { emptySeafarersGame, road as buildRoad, settle, ship as buildShip } from '../../rules/test/seafarers-helpers.ts';
 import { routeLength, targetOf } from '../src/board.ts';
 import { banditChoice } from '../src/base/robber.ts';
-import type { Plan } from '../src/economy.ts';
-import { turnContext } from '../src/heuristic.ts';
+import { canAfford, etaRounds, type Plan } from '../src/economy.ts';
+import { handRelief, turnContext } from '../src/heuristic.ts';
 import { botModulesOf } from '../src/modules/registry.ts';
 import type { BotModule, TurnContext } from '../src/modules/types.ts';
 import { seafarersFreeRouteCandidates } from '../src/modules/seafarers/actions.ts';
@@ -259,12 +260,13 @@ function mainSpots(state: GameState, count: number, want: (vertex: number) => bo
   return out;
 }
 
-/** p1 的分數補到 `score`（含村落與獎項，用加分補足）。 */
+/** p1 的分數補到 `score`（含村落與獎項，用加分補足）。`score` 不能低於盤面上已有的分數。 */
 function atScore(state: GameState, score: number, id = SELF): GameState {
   const next = cloneState(state);
   const target = player(next, id);
   target.bonusPoints = 0;
   target.bonusPoints = score - scoreOfView(next, id);
+  expect(target.bonusPoints, `bonus points of ${id} at ${score}`).toBeGreaterThanOrEqual(0);
   expect(scoreOfView(next, id)).toBe(score);
   return next;
 }
@@ -300,6 +302,25 @@ const sitePlans = (state: GameState): Plan[] => turnFor(state).economy.plans.fil
 
 const wondersHints = (state: GameState) =>
   (actionHints(state, SELF).modules!.seafarers as { wonders: { claimable: string[]; buildable: boolean } }).wonders;
+
+/**
+ * 離 `marker` 兩步的大島路口（不在標記與港口上），各選項附上從它鋪到 `marker` 的兩條路：先放建築、再放路，
+ * 標記就是合法的村落點。
+ */
+function homesBeside(state: GameState, marker: number): { home: number; roads: number[] }[] {
+  const topo = topologyOf(state);
+  const avoid = new Set([...markerSet(state), ...portVertices(state)]);
+  const land = (edge: number): boolean => topo.edges[edge]!.hexes.some((hex) => state.board.layout.terrain[hex] !== 'sea');
+  const other = (edge: number, vertex: number): number => topo.edges[edge]!.vertices.find((end) => end !== vertex)!;
+  return topo.vertices[marker]!.edges.filter(land).flatMap((first) => {
+    const middle = other(first, marker);
+    return topo.vertices[middle]!.edges.flatMap((second) => {
+      const home = other(second, middle);
+      const onMain = topo.vertices[home]!.hexes.some((hex) => state.board.layout.islands[hex] === 1);
+      return second !== first && land(second) && onMain && !avoid.has(home) ? [{ home, roads: [first, second] }] : [];
+    });
+  });
+}
 
 /** easy 在很多種子下的決策集合。 */
 const easyChoices = (state: GameState): BotCommand[] =>
@@ -351,28 +372,36 @@ describe('Wonders of Katan: claiming', { timeout: GAME_TIMEOUT }, () => {
 });
 
 /**
- * 只有大城堡可認領（1 城市、6 分），手上的牌讓長城快得多；長城的條件可以靠標記旁的一次村落達成（路已鋪到）。
- * `wool` 為 0 時村落付不起。
+ * 只有大城堡可認領（1 城市、6 分），手上的牌讓長城快得多；長城的條件可以靠標記上的一次村落達成（路已從城市
+ * 鋪到）。`wool` 為 0 時村落付不起。
  */
 function exceptionBoard(wool: number): { state: GameState; marker: number } {
   const state = emptyBoard();
-  const [city] = mainSpots(state, 1);
-  settle(state, SELF, city!, true);
   const marker = wondersSlot(state).markers.greatWall[0]!;
-  const edge = topologyOf(state).vertices[marker]!.edges[0]!;
-  buildRoad(state, SELF, edge);
+  const { home, roads } = homesBeside(state, marker)[0]!;
+  settle(state, SELF, home, true);
+  for (const edge of roads) buildRoad(state, SELF, edge);
   setHand(state, SELF, { brick: 12, lumber: 4, grain: 4, wool });
   return { state: atScore(state, 6), marker };
 }
 
 describe('Wonders of Katan: the claim exception', { timeout: GAME_TIMEOUT }, () => {
   it('claims at once when the better wonder cannot be reached in this window', () => {
-    const { state } = exceptionBoard(0);
+    const { state, marker } = exceptionBoard(0);
     expect(wondersHints(state).claimable).toEqual(['grandCastle']);
     const turn = turnFor(state);
     expect(wonderEta(turn.model, turn.economy, def('grandCastle'), 4)).toBeGreaterThan(
       2 * wonderEta(turn.model, turn.economy, def('greatWall'), 4),
     );
+    // 長城 1 輪內可達：標記是合法的村落點，村落的 ETA 不超過 1 輪；但現在付不起，本視窗沒有一次建造可達
+    // （先向銀行換羊毛再蓋是兩步，例外不處理）。
+    const { hand, rates, kinds } = turn.economy;
+    expect(actionHints(state, SELF).legalSettlements).toContain(marker);
+    expect(
+      etaRounds(hand, COSTS.settlement, turn.economy.yield, rates, state.players.length, kinds),
+    ).toBeLessThanOrEqual(1);
+    expect(canAfford(hand, COSTS.settlement)).toBe(false);
+    expect(claimException(turn, def('grandCastle'))).toBeNull();
     for (const level of LEVELS) {
       expect(decide(state, level), level).toEqual({ type: 'wonder.choose', wonder: 'grandCastle' });
     }
@@ -664,8 +693,8 @@ function contested(rng: ReturnType<typeof seededRng>): GameState {
 }
 
 /**
- * p2 持有最長道路（6 段），p1 有 5 段；p1 的路碰到 p2 路線中段的 `vertex`，在那裡蓋村落就把 p2 切成兩段 3。
- * p1 的層數領先。
+ * p2 持有最長道路（6 段，兩端各一座村落），p1 有 5 段；p1 的路碰到 p2 路線中段的 `vertex`，在那裡蓋村落就把
+ * p2 切成兩段 3。p1 的層數領先。
  */
 function cuttingBoard(): { state: GameState; vertex: number } {
   const base = emptyBoard();
@@ -693,6 +722,10 @@ function cuttingBoard(): { state: GameState; vertex: number } {
           // p1 的村落在路的另一端，讓分數與層數可以調整；不能碰到 `vertex`。
           if (neighbors(state, vertex).includes(end)) continue;
           settle(state, SELF, end);
+          // p2 的兩座村落在自己路線的兩端；不能與 p1 的村落相鄰。
+          const rivalEnds = [left, right].map((path) => [...path.seen].at(-1)!);
+          if (rivalEnds.some((at) => neighbors(state, at).includes(end))) continue;
+          for (const at of rivalEnds) settle(state, RIVAL, at);
           claim(state, 'greatWall', 2);
           claim(state, 'grandTheater', 1, RIVAL);
           setHand(state, SELF, { lumber: 1, brick: 1, wool: 1, grain: 1 });
@@ -789,8 +822,8 @@ function producing(state: GameState, terrains: readonly string[], city = true): 
 const TERRAINS = ['hills', 'forest', 'fields', 'mountains', 'pasture'] as const;
 
 /**
- * p1 持有 `id`、第 1 層、5 分。磚與木各一座城市（產能），另有 5 座村落：村落棋子用完，只剩城市可以升級，
- * 所以城市計畫是主要計畫。
+ * p1 持有 `id`、第 1 層、9 分（全是建築分）。磚與木各一座城市（產能），另有 5 座村落：村落棋子用完，只剩城市
+ * 可以升級，所以城市計畫是主要計畫。p2 的層數較高，達到目標分的建造不算致勝。
  */
 function savingBoard(id: WonderId, hand: Partial<Record<Resource, number>>): GameState {
   const state = emptyBoard();
@@ -800,7 +833,7 @@ function savingBoard(id: WonderId, hand: Partial<Record<Resource, number>>): Gam
   claim(state, 'grandTheater', 2, RIVAL);
   setHand(state, SELF, hand);
   state.devDeck = [];
-  return atScore(state, 5);
+  return atScore(state, 9);
 }
 
 /** 下一層的 ETA 在保留門檻內。 */
@@ -826,27 +859,39 @@ describe('Wonders of Katan: keeping the wonder cost (N7)', { timeout: GAME_TIMEO
     accept(state, decide(state, 'standard')!);
   });
 
-  it('skips the plan whose bank trade would feed that city', () => {
-    const state = savingBoard('greatWall', { grain: 2, ore: 2, wool: 4 });
-    expectWithinThreshold(state);
-    expect(turnFor(state).economy.plans[0]!.kind).toBe('city');
-    expect(decide(state, 'standard', { modules: unprotected() })).toMatchObject({ type: 'trade.bank', receive: 'ore' });
-    const command = decide(state, 'standard')!;
-    expect(command).not.toMatchObject({ type: 'trade.bank', receive: 'ore' });
-    accept(state, command);
-  });
+  for (const level of LEVELS) {
+    it(`skips the plan whose bank trade would feed that city (${level})`, () => {
+      const state = savingBoard('greatWall', { grain: 2, ore: 2, wool: 4 });
+      expectWithinThreshold(state);
+      expect(turnFor(state, level).economy.plans[0]!.kind).toBe('city');
+      for (let seed = 0; seed < 12; seed++) {
+        expect(decide(state, level, { seed, modules: unprotected() })).toMatchObject({ type: 'trade.bank', receive: 'ore' });
+        const command = decide(state, level, { seed })!;
+        expect(command).not.toMatchObject({ type: 'trade.bank', receive: 'ore' });
+        accept(state, command);
+      }
+    });
 
-  it('does not buy a development card to relieve the hand', () => {
-    // 巨像下一層要 3 穀物 2 礦；手牌 9 張，買發展卡會吃掉穀物與礦。沒有木材：不能造路、船或村落。
-    const state = savingBoard('grandMonument', { grain: 2, ore: 1, wool: 3, brick: 3 });
-    expectWithinThreshold(state);
-    state.devDeck = ['knight', 'knight'];
-    const without = decide(state, 'standard', { modules: unprotected() });
-    expect(without).toEqual({ type: 'build.devCard' });
-    const command = decide(state, 'standard')!;
-    expect(command.type).not.toBe('build.devCard');
-    accept(state, command);
-  });
+    it(`does not buy a development card to relieve the hand (${level})`, () => {
+      // 巨像下一層要 3 穀物 2 礦；手牌 10 張，買發展卡會吃掉穀物與礦。沒有木材：不能造路、船或村落。
+      const state = savingBoard('grandMonument', { grain: 2, ore: 2, wool: 3, brick: 3 });
+      expectWithinThreshold(state);
+      state.devDeck = ['knight', 'knight'];
+      // 沒有保留規則時：主要計畫是缺 1 礦的城市，`buildDecision` 不拿它的牌買發展卡（手牌上限調高、讓
+      // `handRelief` 不插手時什麼都不做），送出發展卡的是 `handRelief`。
+      const without = turnFor(state, level, unprotected());
+      expect(without.economy.plans[0]!.kind).toBe('city');
+      const roomy: BotModule = { id: 'roomy', economy: { discardLimit: () => 30 } };
+      expect(decide(state, level, { modules: [...unprotected(), roomy] })).toEqual({ type: 'turn.end' });
+      expect(handRelief(without)).toEqual({ type: 'build.devCard' });
+      expect(decide(state, level, { modules: unprotected() })).toEqual({ type: 'build.devCard' });
+      for (let seed = 0; seed < 12; seed++) {
+        const command = decide(state, level, { seed })!;
+        expect(command.type).not.toBe('build.devCard');
+        accept(state, command);
+      }
+    });
+  }
 
   const keep = (state: GameState, command: Record<string, unknown>): boolean =>
     wonderKeepCandidate(turnFor(state), command as unknown as BotCommand);
@@ -896,7 +941,8 @@ describe('Wonders of Katan: keeping the wonder cost (N7)', { timeout: GAME_TIMEO
 
   it('never holds back a winning build, nor the bank trade one point short of it', () => {
     const { state, village } = ownerBoard(2, 1);
-    producing(state, ['hills', 'forest', 'fields']);
+    // 建築分 7（3 城市 + 1 村落），差 2 分的盤面才擺得出來。
+    producing(state, ['hills', 'forest']);
     setHand(state, SELF, { grain: 2, ore: 3, brick: 3, lumber: 1 });
     const close = atScore(state, TARGET - 1);
     expectWithinThreshold(close);
@@ -960,11 +1006,12 @@ describe('Wonders of Katan: the level plan', { timeout: GAME_TIMEOUT }, () => {
   }
 
   it('trades with the bank toward the next level', () => {
-    // 沒有村落可升級。
-    const state = savingBoard('grandCastle', { ore: 2, brick: 1, grain: 1, wool: 4 });
-    state.board.buildings.forEach((building) => {
-      if (building?.player === SELF) building.city = true;
-    });
+    // 4 座城市（棋子上限）、沒有村落可升級，也沒有路可以通到新的村落點。
+    const state = emptyBoard();
+    producing(state, ['hills', 'forest', 'fields', 'mountains']);
+    claim(state, 'grandCastle', 1);
+    claim(state, 'grandTheater', 2, RIVAL);
+    setHand(state, SELF, { ore: 2, brick: 1, grain: 1, wool: 4 });
     expect(turnFor(state).economy.plans[0]!.kind).toBe(WONDER_LEVEL);
     expect(decide(state, 'standard')).toEqual({ type: 'trade.bank', give: 'wool', receive: 'ore' });
   });
@@ -995,6 +1042,27 @@ function nearMarker(marker: number, roads: number): { state: GameState; start: n
   return { state, start };
 }
 
+/** RIVAL 占住從 `from` 出發的 `edge`：往外再接一段陸路，盡頭是他自己的村落。接不出合法的一段時回 false。 */
+function rivalSpur(state: GameState, from: number, edge: number): boolean {
+  const topo = topologyOf(state);
+  const other = (id: number, vertex: number): number => topo.edges[id]!.vertices.find((end) => end !== vertex)!;
+  const near = other(edge, from);
+  const next = topo.vertices[near]!.edges.find((second) => {
+    const far = other(second, near);
+    return (
+      second !== edge &&
+      !state.board.roads[second] &&
+      topo.edges[second]!.hexes.some((hex) => state.board.layout.terrain[hex] !== 'sea') &&
+      [far, ...neighbors(state, far)].every((vertex) => !state.board.buildings[vertex])
+    );
+  });
+  if (next === undefined) return false;
+  buildRoad(state, RIVAL, edge);
+  buildRoad(state, RIVAL, next);
+  settle(state, RIVAL, other(next, near));
+  return true;
+}
+
 /** p1 只剩巨像可拿、港口城市接著一條船；城市的其他邊被對手占住，路線只能走海路。 */
 function shipRouteBoard(): GameState {
   const base = emptyBoard();
@@ -1005,7 +1073,7 @@ function shipRouteBoard(): GameState {
       const state = cloneState(base);
       settle(state, SELF, vertex, true);
       buildShip(state, SELF, first);
-      for (const edge of topo.vertices[vertex]!.edges) if (edge !== first) buildRoad(state, RIVAL, edge);
+      if (!topo.vertices[vertex]!.edges.every((edge) => edge === first || rivalSpur(state, vertex, edge))) continue;
       onlyOpen(state, ['grandMonument']);
       setHand(state, SELF, { lumber: 3, wool: 3 });
       recomputeAwards(state, { ...BASE_AWARD_RULES, longestRouteIncludesShips: true });
@@ -1189,14 +1257,24 @@ describe('Wonders of Katan: plans toward a wonder condition', { timeout: GAME_TI
   });
 
   it('prefers the settlement that opens a wonder over an equal immediate build', () => {
-    const state = emptyBoard();
-    const marker = wondersSlot(state).markers.greatWall[0]!;
-    buildRoad(state, SELF, topologyOf(state).vertices[marker]!.edges[0]!);
-    const [home] = mainSpots(state, 1, (vertex) => !neighbors(state, marker).includes(vertex) && vertex !== marker);
-    settle(state, SELF, home!);
+    const base = emptyBoard();
+    const marker = wondersSlot(base).markers.greatWall[0]!;
+    // 沒有奇觀可追時，升級家裡的村落勝過在標記上蓋村落。
+    const boards = homesBeside(base, marker).map(({ home, roads }) => {
+      const state = cloneState(base);
+      settle(state, SELF, home);
+      for (const edge of roads) buildRoad(state, SELF, edge);
+      setHand(state, SELF, { lumber: 1, brick: 1, wool: 1, grain: 2, ore: 3 });
+      return { state, home };
+    });
+    const found = boards.find(({ state }) => decide(onlyOpen(cloneState(state), []), 'standard')?.type === 'build.city');
+    expect(found, 'a board where the city is the better plain build').toBeDefined();
+    const { state, home } = found!;
+    expect(actionHints(state, SELF).legalSettlements).toEqual([marker]);
+    expect(decide(onlyOpen(cloneState(state), []), 'standard')).toEqual({ type: 'build.city', vertex: home });
     onlyOpen(state, ['greatWall']);
-    setHand(state, SELF, { lumber: 1, brick: 1, wool: 1, grain: 2, ore: 3 });
     expect(decide(state, 'standard')).toEqual({ type: 'build.settlement', vertex: marker });
+    accept(state, { type: 'build.settlement', vertex: marker });
   });
 
   it('plans a city for the Grand Castle, then points toward 6', () => {
