@@ -355,7 +355,7 @@ Q3（只報告）：`bench/survey.mjs 30 --profile sf-new-world-2025 --players <
 | `seafarers/scenarios/cloth.ts`（新） | 小島的 `siteBlocked`；部落計畫 `seafarers.tribe` 與它的下一步；`answerPending`（偷布匹）；variable 開局的選強盜；`onTribeRoute`（移船保護）。全部以 `scenario === 'cloth-for-catan'` 為條件 |
 | `seafarers/plan.ts` | 掛上 `siteBlocked`、部落計畫（排在其他模組計畫之後）與 `planStep` |
 | `seafarers/actions.ts` | 免費路線照部落計畫的下一艘船，離部落的遠近也列入其他船的分數；移船不拆通往部落的半途航線 |
-| `seafarers/bandit.ts` | 偷一次的價值依對手逐一取手牌與布匹的較高者：布匹 0.5 VP，湊成自己或拆掉對方一對時 1 VP（換成點數用 `1 / PIP_VALUE`）；布匹產地的 easy 也移海盜 |
+| `seafarers/bandit.ts` | 偷一次的價值依對手逐一計，取最高者：偷牌會偷他的布匹時（`cloth.ts` 的 `stealsCloth`，與 `answerPending` 共用）是 0.5 VP，湊成自己或拆掉對方一對時 1 VP（換成點數用 `1 / PIP_VALUE`），否則是手牌的價值；布匹產地的 easy 也移海盜 |
 | `seafarers/setup.ts`、`index.ts` | `robber` 階段分派；掛上 `answerPending`；`SUPPORTED_SCENARIOS` 加 `cloth-for-catan` |
 | `base/setup.ts` | `setupSpotScore` 加可選的 `blockedHex`；起始資源加分在布匹產地只給第三個村落（`setup.third`），其他劇本照舊看 `round === 2` |
 | `packages/rules/src/index.ts` | 只補匯出 `CFC_SMALL_ISLANDS` |
@@ -369,7 +369,7 @@ Q3（只報告）：`bench/survey.mjs 30 --profile sf-new-world-2025 --players <
 - 部落計畫的 `immediate`：只差 1 艘船、而且自己的布匹是單數（這 1 枚立即湊成 1 分）。
 - 偷布匹的人選：先拆別人的一對，再看公開分數、布匹數；easy 由 `turn.pick` 的 topK 3 挑。「領先者」是公開分數最高的對手（同分都算）。
 
-### 實測（校準前）
+### 實測（校準前，`6823a73`）
 
 - `sf-golden`、`golden-base` 0 差異，fixture 未重錄。
 - 已開放與其他 Seafarers 劇本行為不變：以不提交的暫存腳本在 `4333486` 與本分支各跑四島群島、穿越荒漠、新世界、New Shores、未知海域 × 3、4 人 × 各 setup mode × 種子 1–4（最多 700 步），64 局的決策雜湊逐局相同。
@@ -378,16 +378,17 @@ Q3（只報告）：`bench/survey.mjs 30 --profile sf-new-world-2025 --players <
 | 人數／setup | 步數 | 最長無創新高 | `cloth.trade`（`gained > 0`） | 建立關係的造船／移船 std／easy |
 |---|---|---|---|---|
 | 3p fixed | 334 | 12 | 6 | 4／2 |
-| 3p variable | 358 | 21 | 5 | 1／4 |
+| 3p variable | 358（`46bcf29`：383） | 21 | 5 | 1／4 |
 | 4p fixed | 326 | 7 | 9 | 6／3 |
 | 4p variable | 264 | 8 | 6 | 5／1 |
 
 - 移船保護的量測（暫存腳本，3、4 人 × fixed／variable × 種子 1–5 共 20 局）：沒有保護時 18 次移船有 12 次讓該座位最好的部落航線變長（原本的移船只保護島嶼計畫的路徑）；加上 `onTribeRoute` 後移船 4 次、變長 0 次，`cloth.trade` 135 → 140，20 局都有 `cloth.trade`、全部終局（1 局 `clothExhausted`）。
 - 新測試以 mutation 確認會失敗（逐一破壞後 `sf-cloth-for-catan.test.ts` 失敗，再還原）：拿掉 `siteBlocked`、部落計畫、`planStep`、免費路線的兩處、移船保護；部落計畫的劇本條件、已連上／沒布匹的過濾、分母人數、產量上限、建立時的 1 枚、easy 船數、`immediate`、通路網路；`answerPending` 的掛載、湊對、拆對、領先者條件、沒有手牌、交還 base、人選排序、劇本條件；選強盜的分派、忽略 `blockedHex`、分數反向、同分順序；第三個村落的判斷（改看 `round`、其他劇本也看 `third`）；布匹的 raid 計分（拿掉、固定 0.5、少湊對、少拆對、要求手牌、劇本條件）；easy 移海盜的限制（恢復、全部解除）。
+- `46bcf29` 追加的 mutation（逐一破壞後同一檔失敗，再還原）：`stealsCloth` 的「候選人都沒有手牌」只看有布匹的人選（`pending.candidates` 換成 `victims`）；領先者的計算含自己；拿掉領先者條件；raid 評分不經 `stealsCloth`；raid 的候選人只列有布匹的對手。
 
 ### 發版閘門與校準（2026-11-30）
 
-以下在實作 commit `6823a73` 上量測。沒有調整任何策略、參數或門檻。
+發版指令、Q2 與 Q3 在 `46bcf29`（raid 評分改用偷牌判斷，見下面的「偏離與待辦」）於 2026-12-01 重新量測；120 局的表與 `PROFILE_LIMITS` 的定稿是在原本的實作 commit `6823a73` 上量測，沒有重跑。校準本身沒有調整任何策略、參數或門檻。
 
 指令：
 
@@ -395,7 +396,7 @@ Q3（只報告）：`bench/survey.mjs 30 --profile sf-new-world-2025 --players <
 BOTS_SEEDS=10 pnpm --filter @katan/bots exec vitest run test/sf-cloth-for-catan.test.ts --maxWorkers 2 --testTimeout 120000 --silent=false --disableConsoleIntercept
 ```
 
-1 檔 43 passed、0 skipped。profile 是 3、4 人 × fixed／variable × 種子 1–5 共 20 局，Q1 全過（含 B-POLICY-SEA）：19 局達到目標分、1 局 `clothExhausted`（4p fixed 種子 4）。
+1 檔 48 passed、0 skipped。profile 是 3、4 人 × fixed／variable × 種子 1–5 共 20 局，Q1 全過（含 B-POLICY-SEA）：19 局達到目標分、1 局 `clothExhausted`（4p fixed 種子 4）。
 
 Q2（profile 合計）：
 
@@ -409,12 +410,12 @@ Q2（profile 合計）：
 |---|---|---|---|
 | 3p fixed | 31 | 4 | 9／22 |
 | 3p variable | 27 | 3 | 10／17 |
-| 4p fixed | 45 | 7 | 22／23 |
-| 4p variable | 37 | 4 | 23／14 |
+| 4p fixed | 46 | 7 | 23／23 |
+| 4p variable | 36 | 4 | 22／14 |
 
-最多步數 447、最長無創新高 21 次擲骰。
+最多步數 467、最長無創新高 21 次擲骰。
 
-`PROFILE_LIMITS` 定稿：5,000 步、N=60（與暫訂值、預設值相同）。另用不提交的暫存腳本跑 3、4 人 × fixed／variable × 種子 1–30 共 120 局（`mixedLevels`）：全部終局，0 拒絕、0 卡死、看門狗未觸發、0 次保底代打、資源守恆通過、終局時布匹總數（供應堆＋部落＋玩家）都是 50、沒有殘留 pending、非行動者指令與配件數檢查 0 違規。腳本不含 B-POLICY-SEA。
+`PROFILE_LIMITS` 定稿：5,000 步、N=60（與暫訂值、預設值相同）。另（`6823a73`）用不提交的暫存腳本跑 3、4 人 × fixed／variable × 種子 1–30 共 120 局（`mixedLevels`）：全部終局，0 拒絕、0 卡死、看門狗未觸發、0 次保底代打、資源守恆通過、終局時布匹總數（供應堆＋部落＋玩家）都是 50、沒有殘留 pending、非行動者指令與配件數檢查 0 違規。腳本不含 B-POLICY-SEA。
 
 | 範圍 | 終局：目標分／`clothExhausted` | 步數（中位數／p95／最多） | 最長無創新高（中位數／p95／最多） | 單視窗最多指令 | 有 `cloth.trade` 的局／總次數 | 建立關係的造船／移船 std／easy |
 |---|---|---|---|---|---|---|
@@ -431,13 +432,14 @@ Q3（只報告）：`bench/survey.mjs 30 --profile sf-cloth-for-catan-2025 --pla
 
 | 人數 | standard 勝率（95% CI） | 公平份額 | 平均回合 | decide 平均／最大（ms） | 保底次數 | `cloth.trade` 總次數（有的局；std／easy 有的局） | 付費造船總次數（std／easy 有造船的局） | 策略 `cloth.steal`（std；easy） |
 |---|---|---|---|---|---|---|---|---|
-| 3p | 66.7%（48.8–80.8） | 33.3% | 22.2 | 0.112／76.3 | 0 | 174（30；24／23） | 401（27／25） | 11／11；24／24 |
-| 4p | 33.3%（19.2–51.2） | 25.0% | 18.3 | 0.070／67.3 | 0 | 221（30；18／26） | 512（21／28） | 4／4；37／37 |
+| 3p | 63.3%（45.5–78.1） | 33.3% | 22.3 | 0.118／72.2 | 0 | 173（30；24／23） | 402（27／25） | 11／11；29／29 |
+| 4p | 33.3%（19.2–51.2） | 25.0% | 18.4 | 0.063／72.6 | 0 | 220（30；17／26） | 519（20／28） | 4／4；38／38 |
 
-- soft target（公平份額 + 10 pp）：3p 達到（+33.3 pp）；4p 未達（+8.3 pp，目標 35.0%）。Q3 不擋發布，沒有據此調整。
-- 座位順序的勝率偏差大：4p 座位 1–4 是 16.7%、6.7%、20.0%、56.7%（均勻分布卡方 p = 0.0006）；3p 是 40.0%、13.3%、46.7%（p = 0.061）。standard 依所坐座位的勝率：3p 90.0%、30.0%、80.0%（同質性卡方 p = 0.0096），4p 37.5%、12.5%、14.3%、71.4%（p = 0.062）；每格 7–10 局。fixed 盤面每局相同，成因沒有分析，只記錄。
+- soft target（公平份額 + 10 pp）：3p 達到（+30.0 pp）；4p 未達（+8.3 pp，目標 35.0%）。Q3 不擋發布，沒有據此調整。
+- 座位順序的勝率偏差：4p 座位 1–4 是 16.7%、6.7%、23.3%、53.3%（均勻分布卡方 p = 0.0023）；3p 是 33.3%、20.0%、46.7%（p = 0.20）。standard 依所坐座位的勝率：3p 80.0%、30.0%、80.0%（同質性卡方 p = 0.028），4p 37.5%、12.5%、14.3%、71.4%（p = 0.062）；每格 7–10 局。fixed 盤面每局相同，成因沒有分析，只記錄。
+- 改 raid 評分之前（`6823a73`）同一指令的 standard 勝率是 3p 66.7%、4p 33.3%；30 局的樣本分辨不出這個差異。
 
-定稿註解之後的 tree（只改 `harness.ts` 的註解與條目位置）重跑上面的發版指令，計數表逐欄相同；另跑 `sf-golden`、`golden-base`、`matrix`：3 檔 39 passed（golden 0 差異，fixture 未重錄），`@katan/bots` 的 `tsc --noEmit` 通過。`pnpm verify` 在本步驟沒有執行。
+`6823a73` 定稿註解之後的 tree（只改 `harness.ts` 的註解與條目位置）重跑當時的發版指令，計數表逐欄相同；另跑 `sf-golden`、`golden-base`、`matrix`：3 檔 39 passed。`46bcf29` 的內容另跑 `sf-cloth-for-catan`（CI 種子數）、`sf-golden`、`golden-base`：3 檔 64 passed、1 skipped（golden 0 差異，fixture 未重錄），`@katan/bots` 的 `typecheck`（含 bench）通過。`matrix` 沒有在 `46bcf29` 重跑；`pnpm verify` 沒有執行。
 
 ### 偏離與待辦
 
@@ -447,3 +449,19 @@ Q3（只報告）：`bench/survey.mjs 30 --profile sf-cloth-for-catan-2025 --pla
 - 為了不在 bot 端重抄小島編號，多了一個 rules 匯出（`CFC_SMALL_ISLANDS`），規則行為不變。
 - 海盜評分的「自己的航線」仍只看島嶼聚落計畫，沒有算部落航線：同一支暫存腳本裡，44 次移海盜（移動者當時有部落計畫）有 3 次讓自己最好的部落航線變長或消失。打騎士移開擋路海盜（`preroll`）也仍只有 standard、只看島嶼航線。
 - 劇本 spec §7.4 的敘述在 SB1 已改成只指尚未開放的劇本，本切片不需要再改。
+- raid 評分與偷牌條件的落差（`46bcf29` 處理）：原本海盜評分對每位對手取手牌與布匹的較高者，偷牌（spec §4.3）卻只在湊成自己的一對、拆掉領先者的一對或候選人都沒有手牌時偷布匹。布匹 0.5 VP 約 7.1 點、1 VP 約 14.3 點，手牌最多 3.5 點，所以評分常由拿不到的布匹主導。
+  - 決定：採獨立顧問的建議（選項 B），讓評分與偷牌共用 `stealsCloth`，偷牌行為不變，只影響布匹產地。沒有經過使用者確認。
+  - 偏離 spec §5.5 字面（spec 該句已加註）：有候選人持手牌、而且自己的布匹是雙數時，拆非領先者的一對（原 1 VP）與單枚布匹（原 0.5 VP）都不計入，該對手只算手牌。數值沿用 spec，解讀為「§4.3 決定這枚布匹拿不拿得到」。
+  - 顧問量測（暫存腳本，不提交；3、4 人 × fixed／variable × game 0–299，每個變體 1,200 局，focus 座位 standard、其餘 easy，成對種子；A 是 `813a3a7`，B 是與本次相同的判斷）：
+
+    | 指標 | A | B | B − A（95% CI） |
+    |---|---|---|---|
+    | standard 勝利份額 | 46.7% | 46.5% | −0.17 pp（−1.50 到 +1.17） |
+    | 移海盜後偷資源的比例（分母是移到 hex 的次數） | 24.4%（664／2722） | 17.5%（450／2568） | −6.9 pp（−8.1 到 −5.8） |
+    | 評分由布匹主導、實際偷資源（A 的公式） | 567 次 | 339 次 | — |
+    | 每次移海盜實拿的價值（點） | 9.86 | 10.15 | +0.29（+0.14 到 +0.43） |
+    | 每局 `cloth.trade` | 6.65 | 6.62 | −0.03（−0.07 到 +0.01） |
+
+    兩個變體的拒絕、卡死、看門狗、守恆問題與保底代打都是 0，全部終局。1,200 局有 902 局的步數與各座位結果相同。B 的 339 次是照 A 的公式回算的，不是 B 自己的估值。
+  - 限制：easy 也用同一份評分，雙方同時受影響；「新 standard 對舊 standard」的頭對頭沒有跑；約 1.5 pp 以下的勝率差這個樣本量不出來。
+  - 沒有做：改成「只要有布匹就偷」（選項 C）。顧問量到每次移海盜實拿 +1.44 點、勝率同樣沒有可量測的差異，但它推翻 §4.3，要做需另開 follow-up 請使用者決定。
