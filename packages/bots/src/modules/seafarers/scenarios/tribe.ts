@@ -8,15 +8,16 @@
  * - 沿海聚落（`giftAccessValue`、`noGiftRoute`，由 `plan.ts` 的 `coastSettlementPlans` 使用）：出海價值也看在那個
  *   路口蓋聚落後拿得到的禮物；已有出發點、但現有的建築與船到不了任何禮物時，同樣規劃沿海聚落。
  * - 移船拿禮物（`tribeGiftMoves`）：可移動的船能直接移到禮物邊時另外回傳 `ship.move`（easy 也做，SB-D3）。
- *   會拖長價值高於這份禮物的船計畫、或讓自己丟掉最長道路的移法不回傳；拿到就達到目標分的移法不受這兩項限制，
- *   並由行動階段接管直接送出（`tribeWinningMove`）。
+ *   會拖長價值高於這份禮物的船計畫、或讓自己丟掉最長道路的移法不回傳；拿到就達到目標分的移法不受這兩項限制。
+ * - 必勝的拿禮物步（`tribeWinningStep`）：移船或付費造船到禮物邊之後就達到目標分（VP 標記 +1，最長道路依這一步
+ *   之後的持有者 ±2）時，由行動階段接管直接送出。
  * - `harbor.place`：選匯率改善最多的港口，邊則選放下後還剩最多可放港口位置的那條。
  *
  * 合法性一律取自 hints（`legalShips`、`movableShips`、`harborChoices`），這裡的模型只用來估值。
  * 決定性（P4）：不讀事件；亂數只經 `turn.pick`。
  */
 
-import { RESOURCES, SHIP_COST, type HarborType, type ModuleViewMap } from '@katan/rules';
+import { BASE_AWARD_RULES, RESOURCES, SHIP_COST, type GameView, type HarborType, type ModuleViewMap } from '@katan/rules';
 import {
   isLandHex,
   isSeaEdge,
@@ -27,7 +28,7 @@ import {
   type BoardModel,
   type Yield,
 } from '../../../board.ts';
-import { etaRounds, PIP_VALUE, scaleCost, type KindTable, type Plan } from '../../../economy.ts';
+import { canAfford, etaRounds, handOf, PIP_VALUE, scaleCost, type KindTable, type Plan } from '../../../economy.ts';
 import { searchShips, touchesPirate } from '../../../sea.ts';
 import type { BotCommand, PlanInput, Scored, TurnContext } from '../../types.ts';
 import { moduleHints, moduleView } from '../../view.ts';
@@ -55,6 +56,9 @@ export const PORT_PIP_VALUE = 2 * PIP_VALUE;
 
 /** 現在沒有可放港口的海岸邊（港口要先暫存在面前）時，港口禮物的折扣。未經對局調校。 */
 export const NO_HARBOR_SITE_FACTOR = 0.5;
+
+/** 最長道路的分數，與 rules 的 `scoreOf` 預設值相同。 */
+const LONGEST_ROAD_VP = 2;
 
 type Gift = NonNullable<ModuleViewMap['seafarers']['tribe']>['gifts'][number];
 
@@ -243,23 +247,29 @@ export function lengthensRoute(model: BoardModel, plans: readonly Plan[], from: 
   });
 }
 
-/** 自己持有最長道路時，這次移船會不會讓它易手（不足 5 段，或比別人的路線短；平手時持有者保留）。 */
-function losesLongestRoad(turn: TurnContext, from: number, to: number): boolean {
-  const { view, model, ctx } = turn;
-  if (view.awards.longestRoad !== ctx.selfId) return false;
-  const length = routeLength(movedModel(model, from, to), ctx.selfId);
-  const rivals = view.players.filter((player) => player.id !== ctx.selfId).map((player) => player.longestRoadLength);
-  return length < Math.max(5, ...rivals);
+/**
+ * 自己的路線長度變成 `length` 之後的最長道路持有者，與 rules 的 `recomputeAwards` 相同：不足 5 段不能持有；
+ * 持有者仍有資格時要嚴格超過才易手（取座位序第一個超過的人）；否則取最長者，同長取座位最前。造自己的船或移
+ * 自己的船不改變對手的長度。
+ */
+function longestRoadAfter(view: GameView, selfId: string, length: number): string | null {
+  const candidates = view.players
+    .map(({ id, seat, longestRoadLength }) => ({ id, seat, length: id === selfId ? length : longestRoadLength }))
+    .filter((player) => player.length >= BASE_AWARD_RULES.minLongestRoad);
+  const holder = candidates.find((player) => player.id === view.awards.longestRoad);
+  if (holder) return (candidates.find((player) => player.length > holder.length) ?? holder).id;
+  return candidates.sort((a, b) => b.length - a.length || a.seat - b.seat)[0]?.id ?? null;
 }
 
 /**
- * 移船拿到 `gift` 之後是否就達到目標分。只有 VP 標記確定得 1 分（發展牌是不是分數牌不知道，不算）；
- * 這次移船丟掉最長道路時要扣掉那 2 分。
+ * 拿 `gift` 的這一步之後是否就達到目標分；`holder` 是這一步之後的最長道路持有者。確定得到的分數只有 VP 標記的
+ * 1 分（發展牌是不是分數牌不知道，不算）與最長道路易手的 ±2。
  */
-function winsWithGift(turn: TurnContext, gift: Gift, losesRoad: boolean): boolean {
-  if (gift.kind !== 'vp') return false;
+function winsWithGift(turn: TurnContext, gift: Gift, holder: string | null): boolean {
   const { view, me } = turn;
-  return (me.ownScore ?? me.publicScore) + 1 - (losesRoad ? 2 : 0) >= targetOf(view, me.id);
+  const road = (Number(holder === me.id) - Number(view.awards.longestRoad === me.id)) * LONGEST_ROAD_VP;
+  const gain = (gift.kind === 'vp' ? 1 : 0) + road;
+  return gain > 0 && (me.ownScore ?? me.publicScore) + gain >= targetOf(view, me.id);
 }
 
 /** 一個直接移到禮物邊的移法。 */
@@ -273,20 +283,21 @@ interface GiftMove {
 
 /** `movableShips` 中 targets 含禮物邊的所有移法；依投影的禮物順序、再依船的 edge 遞增。非世外部落時為空。 */
 function giftMoves(turn: TurnContext): GiftMove[] {
-  const { view, model } = turn;
+  const { view, model, ctx } = turn;
   if (!isTribeScenario(model)) return [];
   const movable = moduleHints(view.hints, 'seafarers')?.movableShips ?? [];
   return giftsOf(model).flatMap((gift) =>
     movable
       .filter((ship) => ship.targets.includes(gift.edge))
       .map((ship): GiftMove => {
-        const losesRoad = losesLongestRoad(turn, ship.edge, gift.edge);
+        const length = routeLength(movedModel(model, ship.edge, gift.edge), ctx.selfId);
+        const holder = longestRoadAfter(view, ctx.selfId, length);
         return {
           command: { type: 'ship.move', from: ship.edge, to: gift.edge },
           gift,
           from: ship.edge,
-          losesRoad,
-          wins: winsWithGift(turn, gift, losesRoad),
+          losesRoad: view.awards.longestRoad === ctx.selfId && holder !== ctx.selfId,
+          wins: winsWithGift(turn, gift, holder),
         };
       }),
   );
@@ -315,9 +326,23 @@ export function tribeGiftMoves(turn: TurnContext, protectedPlans: readonly Plan[
   return out;
 }
 
-/** 拿到就達到目標分的移船（取第一個）；沒有時回 null。 */
-export function tribeWinningMove(turn: TurnContext): BotCommand | null {
-  return giftMoves(turn).find((move) => move.wins)?.command ?? null;
+/** 付費造船到禮物邊就達到目標分的一步（依投影的禮物順序取第一個）；付不起或沒有時回 null。 */
+function winningGiftBuild(turn: TurnContext): BotCommand | null {
+  const { view, model, ctx } = turn;
+  if (!isTribeScenario(model) || !canAfford(handOf(model), SHIP_COST)) return null;
+  // `legalShips` 已扣船的存量，但不檢查費用。
+  const legal = moduleHints(view.hints, 'seafarers')?.legalShips ?? [];
+  const gift = giftsOf(model).find((entry) => {
+    if (!legal.includes(entry.edge)) return false;
+    const length = routeLength(model, ctx.selfId, [], [entry.edge]);
+    return winsWithGift(turn, entry, longestRoadAfter(view, ctx.selfId, length));
+  });
+  return gift ? { type: 'build.ship', edge: gift.edge } : null;
+}
+
+/** 做了就達到目標分的拿禮物步：先看不花資源的移船，再看付費造船；沒有時回 null。 */
+export function tribeWinningStep(turn: TurnContext): BotCommand | null {
+  return giftMoves(turn).find((move) => move.wins)?.command ?? winningGiftBuild(turn);
 }
 
 /**
