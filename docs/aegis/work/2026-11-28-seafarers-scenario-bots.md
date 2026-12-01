@@ -1089,3 +1089,76 @@ spec 沒給公式或前後不一致、由實作決定的部分（未經使用者
 - 切片計畫 §3：第 13 列：`0d80125` 起 SF 模組提供 `phase`，已從 `sf-duty.test.ts` 的清單移除；第 14 列的敘述在 SB1 已改成只指尚未開放的劇本，不需再改。
 - 開 PR 前的雙審與最新 head 的 `pnpm verify` 已完成（#254 已合併，結果見 PR 內文）。
 - 發版閘門守門（同一顧問決定）：rc 閘門時若 S5 的平均掉到 1.5 以下，依 §7.2 調低門檻（不低於 1.0）並記錄實測值；若 easy 的共同門檻掉到 0，除非使用者同意放掉門檻，依 SB-D2 把 `forgotten-tribe` 留到下一版。
+
+## SB6：開放卡坦奇觀（S8）
+
+分支 `feat/sf-bots-wonders`，基準 `62e1722`（含 SB0a–SB5：#247–#254）。平台改動 commit `e8a0f55`，劇本策略 commit `9529131`。
+
+### 內容
+
+| 位置 | 內容 |
+|---|---|
+| `modules/types.ts`、`heuristic.ts`、`economy.ts`（`e8a0f55`） | N7 的 `keepCandidate`：立即建造、主要計畫（目標指令或下一步被擋時略過整個計畫，由下一個遞補）、其他計畫的步驟、銀行交易、發展卡與道路；主動開價與 `handRelief` 讀遞補後的主要計畫。`hurts` 移到 `economy.ts` 匯出。沒有模組提供時不呼叫 |
+| `seafarers/scenarios/wonders.ts`（新） | `wondersPhase`（致勝步、認領與 standard 的認領例外）；`wondersAnswerPending`（致勝的免費路線）；`wonderLevelPlans`／`wonderSitePlans` 與下一步；`wonderActions`；`wonderKeepCandidate`；`wonderDefenseCandidates`。都以 `scenario === 'wonders-of-catan'` 為條件 |
+| `seafarers/scenarios/awards.ts`（新） | `longestRoadAfter` 從 `tribe.ts` 抽出，改成讀每位玩家的假設長度；世外部落的行為不變 |
+| `seafarers/plan.ts`、`actions.ts`、`bandit.ts`、`index.ts` | 掛上兩種計畫與下一步、行動候選、免費路線（奇觀條件的路與船）、`phase`、防守候選（接在海盜候選之後，easy 守門不變）、`answerPending`、`keepCandidate`；`SUPPORTED_SCENARIOS` 加 `wonders-of-catan` |
+| bots 測試 | `sf-wonders-of-catan.test.ts`（新）：B-GAME（另逐步以規則端試套用，核對有致勝步就送出）、Q2、固定與隨機盤面；`keep-candidate.test.ts`（新）：N7 各套用點；`families.ts`、`support.test.ts`、`sf-duty.test.ts` 同步 |
+| server 測試 | `seafarers-scenario-bots.test.ts` 的 S8 改成可加入；`bots.test.ts`、`seafarers-scenarios-registry.test.ts`、`seafarers-wonders-of-catan.test.ts` 同步 |
+| 文件 | `docs/SPEC.md` §4.9、§5.7（含矩陣 S8 列）、`docs/API.md`、`docs/FIDELITY.md`（S8、S10b）、spec §5.7 加實作註記 |
+
+策略與參數（實作值，都還沒有依對局校準）：
+
+- `wondersPhase` 依序：（1）做了就獲勝的一步，順序是移船、蓋層、城市、村落、道路、船，兩種難度都不經 topK，排在報價與發展卡之前。蓋層致勝＝第 4 層，或分數 ≥ 10 而且這一層讓層數嚴格領先；其他指令要自己層數已嚴格領先，而且確定得到的分數（建築 1 分、首登小島 1 分、最長道路依這一步之後所有人的長度 ±2）達到 10。（2）`claimable` 非空時認領完成 ETA 最小的一張（easy 由 topK 3 挑）；standard 在只有一張、而且認領例外成立時先送那次建造（依序試城市、村落、道路、船）。
+- 蓋層：非致勝第 n 層的值 0.5 + 0.25·n，致勝 10；計畫的 ETA 是一層的費用。
+- 保留（`WONDER_KEEP_ETA = 4`）：下一層 ETA ≤ 4 輪時，擋掉會讓已持有的下一層費用減少的 `build.city`、`build.settlement`、`build.devCard`、`build.road`、`build.ship` 與 `trade.bank`。當場致勝的指令放行；層數嚴格領先、分數 ≥ 9 時銀行交易也放行。
+- 認領條件計畫：每張無人持有的牌估一個下一步，值 =（建築本身的價值 + `WONDER_SITE_VALUE` 1）× 0.9^道路數，除以（1 + 整個條件成本的 ETA + 0.35 × 道路數）；同一步只留分數高者，保留前 3 名；已有任何一張符合條件時不產生。標記與港口只沿道路找（≤ 3 條）。大城堡還差的分數每分以一座城市的成本估計；巨像缺的路線每段以一條路估計，路線那一步取加長最多的一條合法路或船。下一步就是建築時另外回傳立即候選。
+- 防守：威脅者建築旁的陸地格，分數 = `robberCandidates` 原分數 + `WONDER_THREAT_WEIGHT` 3 × 威脅者在該格的產能點數（城市加倍）。
+
+### 實測（`9529131`）
+
+以下的量測用的 bot 原始碼同 `9529131`。兩批較大樣本、雜湊比對與本劇本／golden 測試在提交後跑；其餘 bots 與 server 測試在提交前的工作樹跑（原始碼相同）。沒有跑 `BOTS_SEEDS=10`、Q3、整個套件與 `pnpm verify`。
+
+- `sf-golden`、`golden-base` 0 差異，fixture 未重錄。
+- 其他 Seafarers 劇本行為不變：以不提交的暫存腳本在 `62e1722` 的 bot 原始碼與 `9529131` 各跑四島群島、穿越荒漠、新世界、布匹產地、未知海域、世外部落、New Shores（3、4 人）、海盜巢穴 × 各 setup mode × 種子 1–4（`mixedLevels`，最多 700 步），104 局的步數、seq 與決策雜湊逐局相同。
+- 測試：bots 19 檔（golden、`sf-duty`、`support`、`matrix`、劇本保底／固定盤面／fuzz、`sf-islands-parity`、`sf-frames`、`sf-fuzz`、`sf-sea`、`sf-decisions`、`policy-instrument`、`history-invariance`、`keep-candidate`、`hand-relief`、`plan-bank-trade`、本劇本）419 passed、1 skipped；另 15 檔（六個已開放劇本、`sf-fair`、`sf-game`、`sf-coast`、`sfck-game`、`sfck-strategy`、`sfck-hooks`、`decisions`、`policy`、`harness-guards`）400 passed、6 skipped；server 6 檔（劇本 bot 座位、奇觀、registry、`bots`、variable setup S10b、`seafarers-bots`）91 passed；bots 與 server 型別檢查通過。提交後在 `9529131` 重跑本劇本、`sf-golden`、`golden-base`：77 passed、1 skipped。
+- CI 種子（種子 1）的 Q1 通過：
+
+| 人數／setup | 步數 | 最長無創新高 | 終局 | `wonder.built` | 認領 std／easy |
+|---|---|---|---|---|---|
+| 3p fixed | 298 | 9 | `wonderComplete` | 5 | 1／1 |
+| 3p variable | 368 | 18 | `wonderLead` | 1 | 1／2 |
+| 4p fixed | 354 | 12 | `wonderComplete` | 10 | 2／2 |
+| 4p variable | 339 | 19 | `wonderComplete` | 4 | 2／0 |
+
+- 較大樣本（暫存腳本，不提交；3、4 人 × fixed／variable，`mixedLevels`）。每一步另以規則端試套用蓋層、城市、村落、道路、船、移船與手上的騎士（行動階段，含 Road Building 進行中），有當場獲勝的指令而 bot 送了不會獲勝的指令記一次「漏掉」。不含需要兩個指令以上的獲勝方式。中位數取排序後第 `floor(n/2)` 個、p95 取第 `floor(0.95 n)` 個（從 0 起算）。
+
+| 範圍 | 終局 `wonderComplete`／`wonderLead` | 平均 `wonder.built` | 認領 std／easy | 步數（中位數／p95／最多） | 最長無創新高 | 拒絕、卡死、看門狗、保底代打 | 有致勝步的決策／漏掉 |
+|---|---|---|---|---|---|---|---|
+| 種子 1–30（120 局） | 106／14 | 5.975 | 186／139 | 346／520／586 | 15／28／33 | 0 | 120／0 |
+| 種子 31–130（400 局） | 358／42 | 6.10 | 607／458 | 352／515／626 | 15／26／36 | 0 | 399／0 |
+
+- 兩批 520 局全部終局。認領的牌（種子 31–130，std／easy）：大城堡 217／140、大劇院 159／143、長城 161／92、大橋 42／41、巨像 28／42。
+- **standard 的認領例外在這 520 局裡一次都沒有觸發**（可認領時送出的指令全是 `wonder.choose`）；它只由固定盤面測試涵蓋。
+- 最長無創新高最多 36 次擲骰，遠低於暫訂的 N=80，所以沒有啟用 `progress`。
+- Mutation 確認（暫存腳本逐一破壞、跑對應測試、還原）：N7 骨架 14 個（四個套用點與其細節）全部讓 `keep-candidate.test.ts` 失敗。劇本 96 個（勝利判定與得分、致勝步的各來源、五張牌的條件、認領與例外、蓋層、保留規則與放行、兩種計畫與免費路線、防守與威脅者、easy 的例外與防守限制），94 個讓 `sf-wonders-of-catan.test.ts` 失敗；存活的 2 個是等價寫法（拿掉 `wondersOf` 的劇本條件：其他劇本本來就沒有 `wonders` 投影；`leads` 拿掉 `level > 0`：有對手時 0 層不會嚴格高於任何人）。大部分是在測試還沒加完的版本上確認的，之後只重跑了先前存活的項目與依賴改過的隨機盤面的項目，沒有在最後版本全部重跑。
+
+### 偏離與待辦
+
+spec／切片計畫沒給公式、或由實作決定與偏離的部分（未經使用者確認）：
+
+- **N7 另外涵蓋 `build.ship`。** spec §5.7 列的是城市、村落、發展卡、道路與銀行交易；造船花木材與羊毛，S8 的島嶼與沿海計畫會從 `planStep` 送出，同樣會吃掉大橋、大劇院的費用。
+- **N7 的放行條件**是實作加的：當場致勝的指令，以及層數嚴格領先、只差 1 分時的銀行交易。
+- N7 骨架的兩個細節：主要計畫的銀行交易被擋時只是不送（計畫仍是主要計畫）；`handRelief` 首選的 give 被擋時依序試下一種。(c) 照計畫只過濾 `planStep` 的結果，不看目標指令。
+- 致勝步除了計畫列的 `wonder.build`，也包含 spec §5.7 endgame 的「讓分數到達 10 的建造」與移船，以及 Road Building 進行中一次就獲勝的免費路或船（經 `answerPending`）。
+- 認領例外的「最佳未達成牌」讀成：無人持有、現在不可認領的牌中完成 ETA 最小的一張；只看這一張能不能一步達成，移船不算建造。
+- 巨像的路線長度用 `routeLength` 計算（要評估假設盤面），不直接讀投影的 `longestRoadLength`；兩者在行動盤面上相同（B-POLICY-SEA 核對）。
+- 保留門檻 4、`WONDER_SITE_VALUE`、威脅權重 3 與上列估值公式都是起點值。
+- `PROFILE_LIMITS` 仍是暫訂值（8,000 步、N=80），沒有啟用 `progress`；Q2、Q3 與定稿由校準步驟做。
+
+已知沒有處理（沒有量測影響）：
+
+- 交易不受保留規則管理：回應報價、結算與主動開價仍可能付出下一層要用的牌；被略過的計畫仍是 `economy.plans[0]` 時，`offerGain`、豐收之年與棄牌照舊以它為目標。
+- 要兩步以上才贏得到的情況沒有接管：銀行交易後建造、豐收之年、打出 Road Building 後要兩段才取得最長道路；為了致勝主動打出 Road Building 的判斷也沒有。
+- 島嶼移船只保護島嶼計畫，可能拆短巨像正在湊的 5 段路線。
+- 只在第 3 層、分數未到 8 的威脅者，交易照舊不拒絕（spec §5.7，依 Q3 決定是否另開 follow-up）。
+- 待辦：校準（`BOTS_SEEDS=10`、`PROFILE_LIMITS`、Q3）、開 PR 前的審查與最新 head 的 `pnpm verify`。
