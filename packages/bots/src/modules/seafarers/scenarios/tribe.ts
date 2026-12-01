@@ -5,6 +5,8 @@
  * - 禮物估值（`giftValue`）：VP 標記 1 分；發展牌用 base 的基準值 0.55（面朝下，投影沒有身分）；港口是
  *   「放下之後匯率改善」的估值，現在沒有可放的海岸邊時打折。
  * - 禮物計畫 `seafarers.gift`：沿船路徑造到有禮物的邊，最後一艘放上去就拿走禮物。
+ * - 沿海聚落（`giftAccessValue`、`noGiftRoute`，由 `plan.ts` 的 `coastSettlementPlans` 使用）：出海價值也看在那個
+ *   路口蓋聚落後拿得到的禮物；已有出發點、但現有的建築與船到不了任何禮物時，同樣規劃沿海聚落。
  * - 移船拿禮物（`tribeGiftMoves`）：可移動的船能直接移到禮物邊時另外回傳 `ship.move`（easy 也做，SB-D3）。
  *   會拖長價值高於這份禮物的船計畫、或讓自己丟掉最長道路的移法不回傳；拿到就達到目標分的移法不受這兩項限制，
  *   並由行動階段接管直接送出（`tribeWinningMove`）。
@@ -168,6 +170,41 @@ export function tribeGiftPlans({ model, level, base }: PlanInput): Plan[] {
   }
   candidates.sort((a, b) => b.plan.score - a.plan.score || a.plan.ships!.length - b.plan.ships!.length || a.edge - b.edge);
   return candidates.slice(0, PLANS_KEPT).map((candidate) => candidate.plan);
+}
+
+/**
+ * 在 `vertex` 蓋了聚落（`roads` 也修好）之後，以 ≤ `cap` 艘船拿得到的最佳禮物：禮物價值 × 0.9^船數（距離折扣
+ * 與 `islandSiteValue` 相同）；到不了任何禮物、或不是世外部落時為 0。與 `seaAccessValue` 一樣不看海盜。盤面上
+ * 現有的建築與船也算出發點。
+ */
+export function giftAccessValue(
+  model: BoardModel,
+  vertex: number,
+  roads: readonly number[],
+  cap: number,
+  rates: KindTable,
+  mine: Yield,
+): number {
+  if (!isTribeScenario(model)) return 0;
+  const { board } = model.view;
+  const buildings = board.buildings.slice();
+  buildings[vertex] = { player: model.selfId, city: false };
+  const built = board.roads.slice();
+  for (const edge of roads) built[edge] = { player: model.selfId, ship: false };
+  const after: BoardModel = { ...model, view: { ...model.view, board: { ...board, buildings, roads: built, pirate: null } } };
+  return giftRoutes(after, cap).reduce(
+    (best, { gift, ships }) => Math.max(best, giftValue(after, gift, rates, mine) * 0.9 ** ships.length),
+    0,
+  );
+}
+
+/**
+ * 盤面上還有禮物，但自己現有的建築與船在 `cap` 艘內一份都到不了（`giftRoutes`，看海盜；到得了但價值 0 的港口
+ * 也算到得了）。非世外部落時為 false。`giftAccessValue` 不看海盜，所以只因海盜暫時擋住而成立時，現有棋子的
+ * 航線也會算進每個沿海路口的出海價值。
+ */
+export function noGiftRoute(model: BoardModel, cap: number): boolean {
+  return isTribeScenario(model) && giftsOf(model).length > 0 && giftRoutes(model, cap).length === 0;
 }
 
 /** 禮物計畫的目標邊（路徑的最後一艘）。 */

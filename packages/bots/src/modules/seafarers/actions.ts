@@ -86,7 +86,8 @@ export const seafarersPhase: NonNullable<BotModule['phase']> = (turn) => tribeWi
  * 立即蓋沿海聚落（海路通達，#171）：沒有船的出發點時，base 的立即建造只看產能，可能把資源花在城市或內陸的
  * 聚落上。沿海計畫（`economy.plans` 的 `seafarers.coastSettlement`）中不必再修路、而且現在合法的點，另外以
  * 計畫的價值回傳一個 `build.settlement` 候選：不必修路時，價值就是 `1 + PIP_VALUE × settlementSpotValue`
- * 加上 `ACCESS_WEIGHT` × 出海價值，與 base 同單位。已有出發點時沒有沿海計畫，這裡回傳空陣列。
+ * 加上 `ACCESS_WEIGHT` × 出海價值，與 base 同單位。已有出發點時沒有沿海計畫，這裡回傳空陣列（世外部落到不了
+ * 任何禮物時例外，見 `coastSettlementPlans`）。
  */
 function coastSettlements(turn: TurnContext): Scored<BotCommand>[] {
   const { view, economy } = turn;

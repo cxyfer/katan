@@ -5,7 +5,8 @@
  *   與禮物移船（`planProblems`）。
  * - Q2（profile 合計，只在 `BOTS_SEEDS=10`、即 5 個劇本種子時斷言；其他時候只印計數）：平均每局 `tribe.gift`
  *   ≥ 1.5 次、禮物港口由策略作答至少 1 次；easy 與 standard 座位各自至少有一次造船或移船拿到禮物。
- * - I9：小島封鎖、禮物估值、禮物航線（與規則端比對、依計畫逐步放置）、禮物計畫、移船拿禮物、`harbor.place`。
+ * - I9：小島封鎖、禮物估值、禮物航線（與規則端比對、依計畫逐步放置）、禮物計畫、為禮物蓋的沿海聚落、移船拿
+ *   禮物、`harbor.place`。
  */
 
 import { describe, expect, it } from 'vitest';
@@ -27,22 +28,34 @@ import { pirateTargets } from '../../rules/src/modules/seafarers/pirate.ts';
 import { legalShipEdges } from '../../rules/src/modules/seafarers/ships.ts';
 import { legalHarborEdges } from '../../rules/src/modules/seafarers/tribe.ts';
 import { forceTurn, setHand } from '../../rules/test/helpers.ts';
-import { emptySeafarersGame, settle, ship } from '../../rules/test/seafarers-helpers.ts';
+import { emptySeafarersGame, road as buildRoad, settle, ship } from '../../rules/test/seafarers-helpers.ts';
 import { isFreeSpot, isLandHex, playerYield, roadPath, routeLength } from '../src/board.ts';
-import { etaRounds, type KindTable, type Plan } from '../src/economy.ts';
+import { etaRounds, PIP_VALUE, settlementSpotValue, type KindTable, type Plan } from '../src/economy.ts';
 import { fallbackPolicy } from '../src/fallback.ts';
 import { turnContext } from '../src/heuristic.ts';
 import { botModulesOf } from '../src/modules/registry.ts';
 import type { TurnContext } from '../src/modules/types.ts';
 import { seafarersActions, seafarersFreeRouteCandidates } from '../src/modules/seafarers/actions.ts';
 import { seafarersAnswerFrame } from '../src/modules/seafarers/frames.ts';
-import { ISLAND_SETTLEMENT, islandSettlementPlans, seafarersPlanStep } from '../src/modules/seafarers/plan.ts';
 import {
+  ACCESS_WEIGHT,
+  claimedIslands,
+  COAST_SETTLEMENT,
+  coastSettlementPlans,
+  hasLaunchPoint,
+  ISLAND_SETTLEMENT,
+  islandSettlementPlans,
+  seaAccessValue,
+  seafarersPlanStep,
+} from '../src/modules/seafarers/plan.ts';
+import {
+  giftAccessValue,
   giftRoutes,
   giftTarget,
   giftValue,
   hasHarborSite,
   lengthensRoute,
+  noGiftRoute,
   portGain,
   TRIBE_GIFT,
   tribeGiftMoves,
@@ -768,6 +781,165 @@ describe('Forgotten Tribe: gift routes', { timeout: GAME_TIMEOUT }, () => {
     expect(tribeGiftPlans(inputOf(turn)).length).toBeGreaterThan(0);
     const other = { ...turn.model, profile: { ...turn.model.profile, scenario: 'new-shores' as const } };
     expect(tribeGiftPlans({ ...inputOf(turn), model: other })).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 為禮物蓋的沿海聚落
+// ---------------------------------------------------------------------------
+
+/** 大島海岸路口：一座聚落放在這裡時，到最近的禮物邊剛好 4 艘（standard 到得了、easy 到不了）。 */
+const COAST_START = 31;
+/** 大島內陸路口，以及擋住部分海岸的對手聚落位置：部分沿海點沒有島嶼出海價值，只有禮物價值。 */
+const INLAND_START = 43;
+const INLAND_RIVAL = 30;
+
+/** p1 只有 `own` 一座聚落（`rival` 給 p2）；禮物都換成 VP 標記（價值固定 1），海盜移出盤面。 */
+function coastBoard(own: number, rival?: number): GameState {
+  const state = emptyBoard();
+  state.board.pirate = null;
+  setGifts(state, giftsOf(state).map(({ edge }): Gift => ({ edge, kind: 'vp' })));
+  settle(state, SELF, own);
+  if (rival !== undefined) settle(state, 'p2', rival);
+  return state;
+}
+
+/** 照 `plan` 修路、蓋聚落之後，以規則端計算到最近禮物邊的最少船數（上限 `cap`）；到不了為 Infinity。 */
+function shipsAfter(state: GameState, plan: Plan, cap: number): number {
+  const after = cloneState(state);
+  for (const edge of plan.roads) buildRoad(after, SELF, edge);
+  settle(after, SELF, plan.vertex!);
+  return Math.min(Infinity, ...rulesDistances(after, SELF, cap).values());
+}
+
+/** 沿海計畫的價值公式：聚落本身加 `ACCESS_WEIGHT` × 出海價值，依道路數打折。 */
+function coastValue(turn: TurnContext, plan: Plan, access: number): number {
+  const mine = playerYield(turn.model, SELF, true);
+  const settlement = 1 + PIP_VALUE * settlementSpotValue(turn.model, plan.vertex!, turn.economy.weights, mine);
+  return (settlement + ACCESS_WEIGHT * access) * 0.9 ** plan.roads.length;
+}
+
+const islandAccess = (turn: TurnContext, plan: Plan, cap: number): number =>
+  seaAccessValue(turn.model, plan.vertex!, plan.roads, cap, turn.economy, playerYield(turn.model, SELF, true), claimedIslands(turn.model));
+
+describe('Forgotten Tribe: a coastal settlement that reaches a gift', { timeout: GAME_TIMEOUT }, () => {
+  const limited: readonly [string, BotLevel, Readonly<Record<string, number>>][] = [
+    ['easy', 'easy', {}],
+    ['standard with three ships left', 'standard', { ships: 3 }],
+  ];
+  for (const [label, level, left] of limited) {
+    it(`plans one from a launch point that reaches no gift within the cap (${label})`, () => {
+      const cap = 3;
+      const state = coastBoard(COAST_START);
+      const turn = turnFor(state, SELF, level);
+      expect(hasLaunchPoint(turn.model)).toBe(true);
+      expect(rulesDistances(state, SELF, cap).size).toBe(0);
+      expect(noGiftRoute(turn.model, cap)).toBe(true);
+      const input = { ...inputOf(turn), base: { ...turn.economy, left: { ...turn.economy.left, ...left } } };
+      const plans = coastSettlementPlans(input);
+      expect(plans.length).toBeGreaterThan(0);
+      if (Object.keys(left).length === 0) {
+        expect(turn.economy.plans.filter((plan) => plan.kind === COAST_SETTLEMENT)).toEqual(plans);
+      }
+      for (const plan of plans) {
+        // 規則端：新聚落出發，`cap` 艘內拿得到禮物。
+        const ships = shipsAfter(state, plan, cap);
+        expect(ships, `v${plan.vertex}`).toBeLessThanOrEqual(cap);
+        // 已有出發點時出海價值只算禮物（不算島嶼聚落）。
+        expect(plan.value, `v${plan.vertex}`).toBeCloseTo(coastValue(turn, plan, 0.9 ** ships), 12);
+        expect(plan.value).toBeGreaterThan(coastValue(turn, plan, 0));
+      }
+      // 盤面上確實有比禮物價值高的島嶼出海價值，上面的等式分得出兩者。
+      expect(plans.some((plan) => islandAccess(turn, plan, cap) > 0.9 ** shipsAfter(state, plan, cap))).toBe(true);
+    });
+  }
+
+  it('plans none while a gift is within the cap', () => {
+    const state = coastBoard(COAST_START);
+    const standard = turnFor(state);
+    expect(Math.min(...rulesDistances(state, SELF, 4).values())).toBe(4);
+    expect(noGiftRoute(standard.model, 4)).toBe(false);
+    expect(coastSettlementPlans(inputOf(standard))).toEqual([]);
+    // 先造一艘通往禮物的船，easy 也在 3 艘以內了。
+    ship(state, SELF, giftRoutes(standard.model, 4)[0]!.ships[0]!);
+    const easy = turnFor(state, SELF, 'easy');
+    expect(Math.min(...rulesDistances(state, SELF, 3).values())).toBe(3);
+    expect(coastSettlementPlans(inputOf(easy))).toEqual([]);
+  });
+
+  it('plans one while the pirate blocks every route within the cap', () => {
+    const state = coastBoard(COAST_START);
+    const blocking = pirateTargets(state).find((hex) => {
+      const blocked = cloneState(state);
+      blocked.board.pirate = hex;
+      return rulesDistances(blocked, SELF, 4).size === 0;
+    });
+    expect(blocking).toBeDefined();
+    state.board.pirate = blocking!;
+    const turn = turnFor(state);
+    expect(noGiftRoute(turn.model, 4)).toBe(true);
+    expect(coastSettlementPlans(inputOf(turn)).length).toBeGreaterThan(0);
+  });
+
+  it('plans none once every gift is taken', () => {
+    const state = coastBoard(COAST_START);
+    setGifts(state, []);
+    for (const level of LEVELS) {
+      const turn = turnFor(state, SELF, level);
+      expect(noGiftRoute(turn.model, 3), level).toBe(false);
+      expect(coastSettlementPlans(inputOf(turn)), level).toEqual([]);
+    }
+  });
+
+  it('counts the gifts before it has a launch point too, taking the better of the two values', () => {
+    const seen = { giftOnly: 0, island: 0 };
+    for (const state of [coastBoard(INLAND_START), coastBoard(INLAND_START, INLAND_RIVAL)]) {
+      const turn = turnFor(state);
+      expect(hasLaunchPoint(turn.model)).toBe(false);
+      for (const plan of coastSettlementPlans(inputOf(turn))) {
+        const gift = 0.9 ** shipsAfter(state, plan, 4);
+        const island = islandAccess(turn, plan, 4);
+        if (island === 0) seen.giftOnly += 1;
+        if (island > gift && gift > 0) seen.island += 1;
+        expect(plan.value, `v${plan.vertex}`).toBeCloseTo(coastValue(turn, plan, Math.max(island, gift)), 12);
+      }
+    }
+    expect(seen.giftOnly).toBeGreaterThan(0);
+    expect(seen.island).toBeGreaterThan(0);
+  });
+
+  it('values the gifts behind the pirate, which will move on', () => {
+    const state = coastBoard(COAST_START);
+    const turn = turnFor(state, SELF, 'easy');
+    const plan = coastSettlementPlans(inputOf(turn))[0]!;
+    const mine = playerYield(turn.model, SELF, true);
+    const access = (at: TurnContext): number =>
+      giftAccessValue(at.model, plan.vertex!, plan.roads, 3, at.economy.rates, mine);
+    const blocking = pirateTargets(state).find((hex) => {
+      const blocked = cloneState(state);
+      blocked.board.pirate = hex;
+      return shipsAfter(blocked, plan, 3) === Infinity;
+    });
+    expect(blocking).toBeDefined();
+    const blocked = cloneState(state);
+    blocked.board.pirate = blocking!;
+    expect(access(turnFor(blocked, SELF, 'easy'))).toBe(access(turn));
+    expect(access(turn)).toBeGreaterThan(0);
+  });
+
+  it('belongs to the Forgotten Tribe only', () => {
+    const turn = turnFor(coastBoard(COAST_START), SELF, 'easy');
+    const input = inputOf(turn);
+    const plans = coastSettlementPlans(input);
+    expect(plans.length).toBeGreaterThan(0);
+    const other = { ...turn.model, profile: { ...turn.model.profile, scenario: 'new-shores' as const } };
+    expect(noGiftRoute(other, 3)).toBe(false);
+    const mine = playerYield(turn.model, SELF, true);
+    for (const plan of plans) {
+      expect(giftAccessValue(turn.model, plan.vertex!, plan.roads, 3, turn.economy.rates, mine)).toBeGreaterThan(0);
+      expect(giftAccessValue(other, plan.vertex!, plan.roads, 3, turn.economy.rates, mine)).toBe(0);
+    }
+    expect(coastSettlementPlans({ ...input, model: other })).toEqual([]);
   });
 });
 
