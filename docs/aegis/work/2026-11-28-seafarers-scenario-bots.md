@@ -1283,7 +1283,7 @@ v0.4.8 後續事項（本版不做；兩項由校準步驟提出，數字見「�
 
 ## SB7a：S7 船線與 frame（不開放）
 
-分支 `feat/sf-bots-pirate-line`，基準 `62e1722`（含 #247–#254；不含同時進行的 SB6，合併前要 rebase 到 SB6 之上）。平台 commit `bb453e0`（N8 的 `vertexLocked`），S7 commit `87fd73a`。`pirate-islands` 沒有加進 `SUPPORTED_SCENARIOS`，沒有改 rules、server 與 web，沒有重錄任何 fixture。
+分支 `feat/sf-bots-pirate-line`，基準 `62e1722`（含 #247–#254；不含同時進行的 SB6，合併前要 rebase 到 SB6 之上）。平台 commit `bb453e0`（N8 的 `vertexLocked`），S7 commit `87fd73a`。`pirate-islands` 沒有加進 `SUPPORTED_SCENARIOS`，沒有改 rules、server 與 web，沒有重錄任何 fixture。開 PR 前 rebase 到 SB6 分支的 `8259276`（SB6 以 squash 併入 release 後，基準改由該 squash commit 取代），本節引用的 `bb453e0`、`87fd73a`、`1f28855` 對應 rebase 後的 `2791e6e`、`1b37afb`、`a1ef62f`；衝突處理與重跑結果見本節末「rebase 到 SB6 之後」。
 
 ### 內容
 
@@ -1351,3 +1351,28 @@ PR 前的審查加反駁驗證確認了下列問題（都不擋合併），全�
 
 - `sf-pirate-line`、`sf-pirate-line-parity`、`sf-golden`、`golden-base`、`sf-duty`、`sf-frames`，6 檔 191 passed（`--maxWorkers 1 --testTimeout 120000`）；`sf-golden` 與 `golden-base` 0 差異。bots 型別檢查通過。其他測試檔、`pnpm verify` 與上面的暫存對局沒有重跑。
 - Mutation 確認（暫存腳本逐一破壞、只跑新測試、還原）：16 個全部被抓到。退回例外 5 個（拿掉、不看端點、只在蓋村落前、連解圍也擋、只有 standard）；重開與起步 8 個（跳過重開、重開用目前船線的距離表（排序與路徑一起、只有排序）、同距離順序反轉、一般延伸恆先、重開恆先、整個排序反轉、空線不能起步）；端點不通不能重開 1 個；只鎖自己的堡壘、走不通時剩餘長度算 0 各 1 個。
+
+### rebase 到 SB6 之後（2026-12-01）
+
+`git rebase --onto 8259276 62e1722`，5 個 commit。上面各小節的量測是 rebase 前在 `62e1722` 之上做的，本小節只列 rebase 後重跑的部分。
+
+衝突與處理（兩邊行為都保留，各自只在自己的劇本生效）：
+
+- `seafarers/actions.ts`：免費路線的船計畫同時列 `seafarers.line` 與走船的 `seafarers.wonderSite`；檔頭說明合併。
+- `seafarers/plan.ts`：`scoreExtras` 依序是原有六種、奇觀兩種、船線；`planStep` 三個分支都在；`siteBlocked`（布匹、世外部落、海盜巢穴取 OR）與 `vertexLocked` 照 SB7a。
+- `sf-duty.test.ts`：`keepCandidate` 與 `vertexLocked` 的斷言都留。
+- 本紀錄：兩節都保留，SB7a 排在 SB6 之後。
+
+兩邊互動：
+
+- SF 模組的 `phase`、`banditCandidates`、`answerPending`、`keepCandidate` 只有 SB6 改過，SB7a 的 `answerFrame` 分支與 `vertexLocked` 只有 SB7a 改過，沒有互相覆蓋。奇觀的各鉤子在海盜巢穴回空值、`undefined` 或放行，船線的各入口在奇觀不生效。
+- SB6 讓 SF 模組提供 `keepCandidate`，所以海盜巢穴的骨架現在也走保留路徑（找主要計畫時會先呼叫 `planStep`）。`wonderKeepCandidate` 在其他劇本恆為 true，`pirateLineStep` 不消耗亂數；下面的比對決策相同。
+- `families.ts` 只有 SB6 加的一列；SB7a 的新測試檔仍留到 SB7b 登記（見「偏離與待辦」）。
+
+驗證（程式碼同 `a1ef62f`）：
+
+- bots（含 bench）與 server 型別檢查通過。
+- `sf-golden`、`golden-base`、`sf-pirate-line`、`sf-pirate-line-parity`、`sf-duty`、`sf-frames`、`keep-candidate`、`sf-wonders-of-catan`、`sf-forgotten-tribe`、`sf-cloth-for-catan`、`sf-fog-islands`（以上都是 CI 種子數）、`support`、`matrix`、`harness-guards`，14 檔 511 passed、4 skipped（`--maxWorkers 1 --testTimeout 120000`）；`sf-golden` 與 `golden-base` 0 差異，fixture 未重錄。
+- 其他劇本行為不變：以不提交的暫存腳本分別打包 `8259276` 與 rebase 後的 rules、bots 原始碼，跑 New Shores、四島群島、穿越荒漠、新世界、布匹產地、未知海域、世外部落、卡坦奇觀 × 3、4 人 × 各 setup mode × 種子 1–4（`mixedLevels`，步數上限取各 profile 的值，看門狗關閉）。112 局都終局、0 拒絕、不卡死，步數、seq、勝者、結束原因與決策雜湊逐局相同。
+- 海盜巢穴行為不變：同一腳本比對 rebase 前的 `1bcacda`，3、4 人 × fixed × 種子 1–4、各 800 步，8 局決策雜湊逐局相同；對照組 `8259276`（沒有船線）8 局都不同。
+- 沒有跑整個套件、`pnpm verify`、`BOTS_SEEDS=10`、server 測試、先前的暫存對局與 mutation。
