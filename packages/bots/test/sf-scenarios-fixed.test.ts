@@ -1,8 +1,8 @@
 /**
  * Seafarers 劇本的固定盤面（劇本 bot spec §7.1 的 I9、切片計畫 SB0b）：每個案例用保底、standard、easy 各跑
  * 一次，指令都要被 `applyCommand` 接受。這裡只證明合法：還沒有劇本策略的 frame，standard 與 easy 退回保底或
- * base；策略的案例在各劇本的測試檔（新世界放港口見 `sf-new-world.test.ts`）。需要控制組的案例，另用拿掉模組鉤子
- * 的策略確認盤面真的會讓它出錯。
+ * base；策略的案例在各劇本的測試檔（新世界放港口見 `sf-new-world.test.ts`，布匹產地的選強盜與偷布匹見
+ * `sf-cloth-for-catan.test.ts`）。需要控制組的案例，另用拿掉模組鉤子的策略確認盤面真的會讓它出錯。
  *
  * 涵蓋 profile：'sf-fog-islands-2025'、'sf-forgotten-tribe-2025'、'sf-cloth-for-catan-2025'、
  * 'sf-pirate-islands-2025'、'sf-new-world-2025'。
@@ -173,6 +173,8 @@ describe('the answerPending hook', { timeout: GAME_TIMEOUT }, () => {
     stageClothSteal(state, seededRng(5), true);
     const actor = actorOf(state).id;
     const others = state.players.filter((player) => player.id !== actor);
+    // 偷布匹對行動者沒有好處（自己雙數、對手單數），鉤子回 undefined 時劇本策略也不插手。
+    slotOf(state).cloth!.cloth[actor] = 0;
     others.forEach((player, index) => {
       slotOf(state).cloth!.cloth[player.id] = 1;
       state.bank.wool -= index + 1;
@@ -311,6 +313,8 @@ describe('robber targets of the further Seafarers scenarios', { timeout: GAME_TI
     const actor = actorOf(state).id;
     const others = state.players.filter((player) => player.id !== actor);
     const slot = slotOf(state).cloth!;
+    // 偷布匹對行動者沒有好處（自己雙數、對手單數），所以三種策略都偷資源。
+    slot.cloth[actor] = 0;
     for (const player of others) slot.cloth[player.id] = 1;
     state.bank.wool -= 2;
     others[1]!.resources.wool += 2;

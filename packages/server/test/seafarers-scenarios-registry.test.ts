@@ -20,7 +20,12 @@ const SCENARIOS = [
 ] as const;
 
 /** 已開放 bot 座位（easy、standard）的劇本。 */
-const BOT_SCENARIOS: readonly string[] = ['sf-four-islands-2025', 'sf-through-the-desert-2025', 'sf-new-world-2025'];
+const BOT_SCENARIOS: readonly string[] = [
+  'sf-four-islands-2025',
+  'sf-through-the-desert-2025',
+  'sf-cloth-for-catan-2025',
+  'sf-new-world-2025',
+];
 
 let harness: TestHarness;
 

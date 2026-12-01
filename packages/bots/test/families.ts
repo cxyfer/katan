@@ -73,6 +73,7 @@ export const BOT_FAMILIES: readonly BotTestFamily[] = [
       'sf-four-islands.test.ts',
       'sf-through-the-desert.test.ts',
       'sf-new-world.test.ts',
+      'sf-cloth-for-catan.test.ts',
     ],
   },
   {

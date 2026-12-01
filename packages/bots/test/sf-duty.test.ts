@@ -570,7 +570,7 @@ describe('module registration (SF-1)', () => {
   });
 
   it('opens both profiles: new-shores is among the supported scenarios', () => {
-    expect(SUPPORTED_SCENARIOS).toEqual(['new-shores', 'four-islands', 'through-the-desert', 'new-world']);
+    expect(SUPPORTED_SCENARIOS).toEqual(['new-shores', 'four-islands', 'through-the-desert', 'new-world', 'cloth-for-catan']);
     for (const profile of profiles) {
       expect(profile.scenario).toBe('new-shores');
       expect(BOT_MODULES.get('seafarers')!.supports!(profile)).toBe(true);
@@ -609,12 +609,15 @@ describe('module registration (SF-1)', () => {
   it('hooks nothing the skeleton never calls', () => {
     const module = BOT_MODULES.get('seafarers')!;
     for (const hook of ['phase', 'endWindow', 'rescore', 'trade'] as const) expect(hook in module).toBe(false);
-    for (const hook of ['cardKinds', 'rates', 'weights', 'hexYield', 'vertexBlocker', 'siteBlocked', 'routeEdge']) {
+    for (const hook of ['cardKinds', 'rates', 'weights', 'hexYield', 'vertexBlocker', 'routeEdge']) {
       expect(module.economy && hook in module.economy).toBeFalsy();
     }
     // 劇本 bot（SB0b）起提供：盜賊目標 fold 與獎項。
     expect(typeof module.robberTargets).toBe('function');
     expect(typeof module.economy?.awards).toBe('function');
+    // 布匹產地（SB5）起提供：小島不能蓋、海盜偷牌改偷布匹。
+    expect(typeof module.economy?.siteBlocked).toBe('function');
+    expect(typeof module.answerPending).toBe('function');
   });
 
   it('keeps the gold frame resolvable in every resource order', () => {

@@ -62,13 +62,15 @@ const snapshot = async (client: TestClient, gameId: string): Promise<ClothSnapsh
 const clothOf = (state: GameState) => (state.moduleState as unknown as { seafarers: { cloth: ClothView } }).seafarers.cloth;
 
 describe('Cloth for Katan over the API', () => {
-  it('is listed as enabled and selectable, without bot seats', async () => {
+  it('is listed as enabled and selectable, with easy and standard bot seats', async () => {
     const host = await harness.client('CfcLister');
     const data = host.expectOk<{
-      profiles: { id: string; enabled: boolean; botSeats: boolean; playerCounts: number[] }[];
+      profiles: { id: string; enabled: boolean; botSeats: boolean; botLevels: string[]; playerCounts: number[] }[];
       selectable: string[];
     }>(await host.get('/api/profiles'));
-    expect(data.profiles.find((profile) => profile.id === PROFILE)).toMatchObject({ enabled: true, botSeats: false, playerCounts: [3, 4] });
+    expect(data.profiles.find((profile) => profile.id === PROFILE)).toMatchObject({
+      enabled: true, botSeats: true, botLevels: ['easy', 'standard'], playerCounts: [3, 4],
+    });
     expect(data.selectable).toContain(PROFILE);
   });
 
@@ -91,14 +93,15 @@ describe('Cloth for Katan over the API', () => {
     }
   });
 
-  it('refuses a bot seat with reason profile', async () => {
+  it('accepts easy and standard bot seats and refuses hard', async () => {
     const host = await harness.client('CfcBotHost');
     const room = host.expectOk<{ id: string }>(await host.post('/api/rooms', {
       visibility: 'private', capacity: 4, setupMode: 'fixed', profileId: PROFILE,
     }));
-    const refused = await host.post(`/api/rooms/${room.id}/bots`, { level: 'standard' });
-    host.expectError(refused, 'E_INVALID_BOT');
-    expect(refused.body.ok ? null : refused.body.error.params).toMatchObject({ reason: 'profile' });
+    for (const level of ['easy', 'standard']) {
+      host.expectOk(await host.post(`/api/rooms/${room.id}/bots`, { level }));
+    }
+    host.expectError(await host.post(`/api/rooms/${room.id}/bots`, { level: 'hard' }), 'E_INVALID_BOT');
   });
 
   it('starts 3 and 4 players on the one 42-hex map: 8 tribes with 5 cloth each, 10 in the supply, 9 random harbours', async () => {

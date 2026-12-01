@@ -10,12 +10,12 @@
  *     沒有船的出發點時，沿海計畫的建地也以同樣的方式另外回傳（`coastSettlements`，#171）。
  *   - 移船：只有 standard 會移（easy 不移船，D-SF2）。條件：有一艘不在任何島嶼計畫路徑上的葉端船
  *     （拿掉它，所有島嶼計畫所需的船數都不變），而且它的 `targets` 含最佳計畫的下一條邊，就把它移到
- *     那條邊，讓計畫少造一艘。`from` 與 `to` 只取自 `hints.movableShips`（D-SF6：船圈與迴路的判定
- *     留給 rules，日後改判時只有 hints 會變）。移船不花船，所以計畫以「存量 + 1」的容量評估：15 艘船都在
- *     盤面上時，付費造船沒有計畫，但一次合法的移船仍能推進登島。
- * - `freeRouteCandidates`：免費路線（Road Building）。計畫路徑的下一步在 `legalShips` 就造船，下一步
- *   是路（道路存量 > 0 而且在 `legalRoads` 中；base 的聚落、最長道路、沿海聚落與修路拿加分的計畫）就造路，
- *   否則挑最能延伸計畫的一步。候選非空時會取代 base 的選路，所以道路候選也由這裡提供。行動階段（還沒打出
+ *     那條邊，讓計畫少造一艘。布匹產地另外不拆通往部落的半途航線（`onTribeRoute`）。`from` 與 `to` 只取自
+ *     `hints.movableShips`（D-SF6：船圈與迴路的判定留給 rules，日後改判時只有 hints 會變）。移船不花船，
+ *     所以計畫以「存量 + 1」的容量評估：15 艘船都在盤面上時，付費造船沒有計畫，但一次合法的移船仍能推進登島。
+ * - `freeRouteCandidates`：免費路線（Road Building）。船計畫（島嶼聚落、布匹產地的連到部落）路徑的下一步在
+ *   `legalShips` 就造船，下一步是路（道路存量 > 0 而且在 `legalRoads` 中；base 的聚落、最長道路、沿海聚落與
+ *   修路拿加分的計畫）就造路，否則挑最能延伸計畫的一步。候選非空時會取代 base 的選路，所以道路候選也由這裡提供。行動階段（還沒打出
  *   Road Building）只回傳船的候選：骨架以「任一模組的候選非空」決定要不要打出，道路由 base 判斷。easy 的
  *   「取前 3 名」由骨架的 topK 完成。
  *
@@ -38,6 +38,7 @@ import {
   MAX_PLAN_SHIPS,
   unclaimedIslandsAt,
 } from './plan.ts';
+import { CLOTH_TRIBE, onTribeRoute } from './scenarios/cloth.ts';
 import { BONUS_ROAD_SETTLEMENT } from './scenarios/islands.ts';
 
 /** 移船是免費的，分數低於 base 的立即建造（城市、聚落 ≥ 1），所以建造先做、移船隨後；兩者都在同一個視窗內完成。 */
@@ -123,6 +124,7 @@ function shipMoves(turn: TurnContext): Scored<BotCommand>[] {
     // 拿掉這艘船後，每個島嶼計畫的船數都不變：它不在任何計畫路徑上。
     const lifted = searchShips(turn.model, turn.ctx.selfId, depth, { moving: ship.edge });
     if (plans.some((plan) => lifted.distance[plan.vertex!]! > (plan.ships?.length ?? 0))) continue;
+    if (onTribeRoute(turn.model, turn.economy.plans, ship.edge)) continue;
     out.push({ item: { type: 'ship.move', from: ship.edge, to: next }, score: SHIP_MOVE_SCORE });
   }
   return out;
@@ -143,7 +145,7 @@ export const seafarersFreeRouteCandidates: NonNullable<BotModule['freeRouteCandi
   const roadSteps = new Map<number, number>();
   for (const plan of economy.plans) {
     const tier = PLAN_STEP_SCORE + plan.score;
-    if (plan.kind === ISLAND_SETTLEMENT) {
+    if (plan.kind === ISLAND_SETTLEMENT || plan.kind === CLOTH_TRIBE) {
       const edge = plan.ships?.[0];
       if (edge !== undefined && ships.includes(edge) && !shipSteps.has(edge)) shipSteps.set(edge, tier);
     } else if (ROAD_PLANS.includes(plan.kind)) {
@@ -177,12 +179,14 @@ function freeRouteStage(turn: TurnContext): 'pending' | 'action' | null {
 }
 
 /**
- * 各路口沿海邊走到最近目標還要幾條邊（到不了為 Infinity）。目標是島嶼計畫的路口；沒有計畫時，
- * 是還沒領過加分的小島上的空點。只是接近程度的估計，不判定合法性。
+ * 各路口沿海邊走到最近目標還要幾條邊（到不了為 Infinity）。目標是船計畫（島嶼聚落、連到部落）的路口；
+ * 沒有計畫時，是還沒領過加分的小島上的空點。只是接近程度的估計，不判定合法性。
  */
 function approachDistances(turn: TurnContext): number[] {
   const { model, economy } = turn;
-  let goals = economy.plans.filter((plan) => plan.kind === ISLAND_SETTLEMENT).map((plan) => plan.vertex!);
+  let goals = economy.plans
+    .filter((plan) => plan.kind === ISLAND_SETTLEMENT || plan.kind === CLOTH_TRIBE)
+    .map((plan) => plan.vertex!);
   if (goals.length === 0) goals = unclaimedIslandSpots(model);
   const distance = model.topo.vertices.map(() => Infinity);
   let frontier = [...new Set(goals)].sort((a, b) => a - b);

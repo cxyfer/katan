@@ -4,7 +4,8 @@
  *
  * - 尚未開放：加入 easy 或 standard bot 座位都回 `E_INVALID_BOT`。
  * - 已開放：每個 setup mode 各一次。房間坐 1 位真人加 easy、standard 兩個 bot，bot 坐起始座位；BotDriver
- *   走完自己的設置步驟（真人的由保底策略代走），並擲出第一次骰。
+ *   走完自己的設置步驟（真人的由保底策略代走），並擲出第一次骰。布匹產地的 variable 開局另外確認起始座位的
+ *   bot 實際提交了 `cloth.robber`。
  *
  * New Shores（早已開放）作為對照列。
  */
@@ -29,7 +30,7 @@ const ROWS: readonly { readonly profileId: string; readonly open: boolean }[] = 
   { profileId: 'sf-through-the-desert-2025', open: true },
   { profileId: 'sf-fog-islands-2025', open: false },
   { profileId: 'sf-forgotten-tribe-2025', open: false },
-  { profileId: 'sf-cloth-for-catan-2025', open: false },
+  { profileId: 'sf-cloth-for-catan-2025', open: true },
   { profileId: 'sf-pirate-islands-2025', open: false },
   { profileId: 'sf-wonders-of-catan-2025', open: false },
   { profileId: 'sf-new-world-2025', open: true },
@@ -115,6 +116,11 @@ describe('bot seats on the Seafarers scenario profiles', () => {
             const game = await playUntilFirstRoll(host, gameId);
             const rolled = game.log.find((event) => event.type === 'turn.rolled')!;
             expect(rolled.params.playerId).toBe(first.playerId);
+            if (profileId === 'sf-cloth-for-catan-2025' && setupMode === 'variable') {
+              // `cloth.robber` 只接受起始玩家（`setup.order[0]`）。
+              const chosen = game.log.find((event) => event.type === 'cloth.robberChosen');
+              expect(chosen?.params.playerId).toBe(first.playerId);
+            }
           } finally {
             await disconnect();
           }
