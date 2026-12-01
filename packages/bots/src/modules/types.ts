@@ -123,6 +123,14 @@ export interface BotEconomyHooks {
    */
   discardLimit?(model: BoardModel, base: number): number;
 
+  // ---- 0.4.7 實作（劇本 bot SB7a）----
+  /**
+   * `vertex` 上的建築目前不產出、也不能升級（海盜巢穴還沒收復的堡壘）；任一模組為 true 就算（OR）。組合進
+   * `BoardModel`：`vertexYield` 回空產能、`goldPipsAt` 回 0，城市計畫在所有階段略過它（`legalCities` 只在自己的
+   * 行動階段過濾）。沒有模組提供時不呼叫。只讀 model，不得 throw、不得消耗亂數。
+   */
+  vertexLocked?(model: BoardModel, vertex: number): boolean;
+
   // ---- 0.4.4 實作（T&B；S1 接上骨架）----
   /**
    * 這個 profile 有哪些 base 的獎勵（T&B 的 Traders：沒有最長道路）。任一模組回 `longestRoad: false`，骨架就不推動
