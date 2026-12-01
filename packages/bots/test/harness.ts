@@ -290,8 +290,11 @@ const PROFILE_LIMITS: Readonly<Record<string, Partial<GameLimits>>> = {
   // 蓋奇觀層不加分，但實測最長停滯不到 N 的一半，所以沒有啟用 `progress`，看門狗只看分數。8000 步約為最長局的 12.8 倍，
   // 80 約為最長停滯的 2.2 倍。
   'sf-wonders-of-catan-2025': { maxSteps: 8000, watchdogRolls: 80 },
-  // 海盜巢穴：**暫訂值**，校準時依實測定稿並把量測寫在這裡。移除巢穴標記與改裝戰船不加分，`seafarersKit.progress`
-  // （SB7b）讓看門狗把兩者也當成進度；暫訂 8000 步、N=80。
+  // 海盜巢穴（定稿值，SB7b，2026-12-01，沿用暫訂的 8000 步、N=80）：量測是 `mixedLevels` 的 3、4 人 × fixed × 種子 1–200
+  // 共 400 局（含發版局的種子 1–5），全部由 `fortressRecaptured` 終局、看門狗未觸發。步數中位數 413.5、p95 529、最多 677（發版
+  // 局最多 497）；最長無創新高（含 `progress`）中位數 10、p95 16、最多 22 次擲骰（發版局最多 15）。移除巢穴標記與改裝戰船不加
+  // 分，`seafarersKit.progress` 讓看門狗把兩者也當成進度：不含 `progress` 時最長停滯中位數 16、p95 28、最多 50，已超過 N 的一半，
+  // 所以保留 `progress`。8000 步約為最長局的 11.8 倍，80 約為含 `progress` 最長停滯的 3.6 倍。
   'sf-pirate-islands-2025': { maxSteps: 8000, watchdogRolls: 80 },
   // Traders & Barbarians（T&B 計畫 §6.1；S2 一次加齊 8 筆，QA 在 W3 依實測調整）：plus 原型 20 種子 × 3、4 人實測的最多步數／最長無得分
   // 回合為 FR、H、FR+H 522／23、Fishing 451／29、Rivers 508／26、Trains 556／24，步數 3000 約為最長局的 5.4 倍；BA 1079／31、
