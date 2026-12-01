@@ -1250,6 +1250,11 @@ spec §5.7 數值的對照（不提交的暫存腳本，只換掉焦點座位的
 - `keep-candidate`、本劇本（CI 種子數）、`sf-golden`、`golden-base`、`sf-duty`（`--maxWorkers 1`）：5 檔 136 passed、1 skipped（golden 0 差異，fixture 未重錄）；`@katan/bots` 的 `typecheck`（含 bench）通過。沒有跑整個套件、`BOTS_SEEDS=10` 與 `pnpm verify`。
 - Mutation（暫存目錄裡的複本逐一破壞、跑對應測試、還原）：`reserve` 改回 `economy.plans[0]?.cost`、`slice(index + 1)` 改成 `slice(1)` 各讓一個新案例失敗；N7 骨架原有的 14 個仍全部讓 `keep-candidate.test.ts` 失敗。依賴改過的盤面抽查劇本的勝利得分、認領與例外、保留與放行、蓋層、條件候選與免費路線，加上骨架的 `a-immediate`、`b-target`、`d-relief-devcard`，全部讓對應案例失敗。
 
+### PR 審查後的修正（`29123d5`，2026-12-01）
+
+- PR #257 的 Codex P2：層數領先、只差 1 分時保留規則放行所有銀行交易。改成只放行通往獲勝建造的交易（見「內容」的保留策略）。固定盤面以 3 個 mutation 確認（恢復舊放行、拿掉「缺口要變少」、拿掉「剩下的缺口換得到」）。
+- 重跑：發版指令 63 passed，20 局的計數表與上面逐欄相同（`wonder.built` 112、認領 31／20、`wonderComplete` 16／`wonderLead` 4）。520 局、Q3 與保留門檻的對照沒有重跑，那些數字量於改這條放行之前。
+
 ### 偏離與待辦
 
 spec／切片計畫沒給公式、或由實作決定與偏離的部分（未經使用者確認）：
