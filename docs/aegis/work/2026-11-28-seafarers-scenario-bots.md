@@ -439,12 +439,13 @@ Q3（只報告）：`bench/survey.mjs 30 --profile sf-cloth-for-catan-2025 --pla
 - 座位順序的勝率偏差：4p 座位 1–4 是 16.7%、6.7%、23.3%、53.3%（均勻分布卡方 p = 0.0023）；3p 是 33.3%、20.0%、46.7%（p = 0.20）。standard 依所坐座位的勝率：3p 80.0%、30.0%、80.0%（同質性卡方 p = 0.028），4p 37.5%、12.5%、14.3%、71.4%（p = 0.062）；每格 7–10 局。fixed 盤面每局相同，成因沒有分析，只記錄。
 - 改 raid 評分之前（`6823a73`）同一指令的 standard 勝率是 3p 66.7%、4p 33.3%；30 局的樣本分辨不出這個差異。
 
-`6823a73` 定稿註解之後的 tree（只改 `harness.ts` 的註解與條目位置）重跑當時的發版指令，計數表逐欄相同；另跑 `sf-golden`、`golden-base`、`matrix`：3 檔 39 passed。`46bcf29` 的內容另跑 `sf-cloth-for-catan`（CI 種子數）、`sf-golden`、`golden-base`：3 檔 64 passed、1 skipped（golden 0 差異，fixture 未重錄），`@katan/bots` 的 `typecheck`（含 bench）通過。`matrix` 沒有在 `46bcf29` 重跑；`pnpm verify` 沒有執行。
+`6823a73` 定稿註解之後的 tree（只改 `harness.ts` 的註解與條目位置）重跑當時的發版指令，計數表逐欄相同；另跑 `sf-golden`、`golden-base`、`matrix`：3 檔 39 passed。`46bcf29` 的內容另跑 `sf-cloth-for-catan`（CI 種子數）、`sf-golden`、`golden-base`：3 檔 64 passed、1 skipped（golden 0 差異，fixture 未重錄），`@katan/bots` 的 `typecheck`（含 bench）通過。`matrix` 沒有在 `46bcf29` 重跑；開 PR 前的雙審與最新 head 的驗證結果寫在 PR 內文。
 
 ### 偏離與待辦
 
 - 部落計畫的船路徑只從「沿自己的船接得到自己建築」的網路出發：被對手建築切斷的船接下去不會建立關係（規則端的通路不穿過別人的建築）。
 - 移船保護（`onTribeRoute`）不在計畫的 SB5 清單內，理由見上面的量測。移船仍只朝島嶼計畫移，不會主動朝部落移。
+- 移船保護只看目前的部落計畫，也就是分數前 3 名（`PLANS_KEPT`）：排在後面、已蓋一半的部落航線不受保護（島嶼計畫的保護是同樣的截斷）。船的存量用完時部落計畫是空的，移船保護同樣看不到部落航線。兩者是推送前審查讀碼指出的條件，實際發生次數沒有量測。
 - 免費路線與其他船的接近分數也把部落計畫算進去（比照 SB1 把新計畫加進免費道路清單）。
 - 為了不在 bot 端重抄小島編號，多了一個 rules 匯出（`CFC_SMALL_ISLANDS`），規則行為不變。
 - 海盜評分的「自己的航線」仍只看島嶼聚落計畫，沒有算部落航線：同一支暫存腳本裡，44 次移海盜（移動者當時有部落計畫）有 3 次讓自己最好的部落航線變長或消失。打騎士移開擋路海盜（`preroll`）也仍只有 standard、只看島嶼航線。
