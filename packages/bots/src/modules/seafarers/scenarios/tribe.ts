@@ -17,7 +17,7 @@
  * 決定性（P4）：不讀事件；亂數只經 `turn.pick`。
  */
 
-import { BASE_AWARD_RULES, RESOURCES, SHIP_COST, type GameView, type HarborType, type ModuleViewMap } from '@katan/rules';
+import { RESOURCES, SHIP_COST, type GameView, type HarborType, type ModuleViewMap } from '@katan/rules';
 import {
   isLandHex,
   isSeaEdge,
@@ -33,6 +33,7 @@ import { searchShips, touchesPirate } from '../../../sea.ts';
 import type { BotCommand, PlanInput, Scored, TurnContext } from '../../types.ts';
 import { moduleHints, moduleView } from '../../view.ts';
 import { ETA_PER_SHIP, MAX_PLAN_SHIPS, PLANS_KEPT } from '../plan.ts';
+import { LONGEST_ROAD_VP, longestRoadAfter as holderAfter } from './awards.ts';
 
 /** 造船去拿禮物的計畫種類；`ships` 的最後一條是禮物邊。 */
 export const TRIBE_GIFT = 'seafarers.gift' as const;
@@ -56,9 +57,6 @@ export const PORT_PIP_VALUE = 2 * PIP_VALUE;
 
 /** 現在沒有可放港口的海岸邊（港口要先暫存在面前）時，港口禮物的折扣。未經對局調校。 */
 export const NO_HARBOR_SITE_FACTOR = 0.5;
-
-/** 最長道路的分數，與 rules 的 `scoreOf` 預設值相同。 */
-const LONGEST_ROAD_VP = 2;
 
 type Gift = NonNullable<ModuleViewMap['seafarers']['tribe']>['gifts'][number];
 
@@ -247,18 +245,9 @@ export function lengthensRoute(model: BoardModel, plans: readonly Plan[], from: 
   });
 }
 
-/**
- * 自己的路線長度變成 `length` 之後的最長道路持有者，與 rules 的 `recomputeAwards` 相同：不足 5 段不能持有；
- * 持有者仍有資格時要嚴格超過才易手（取座位序第一個超過的人）；否則取最長者，同長取座位最前。造自己的船或移
- * 自己的船不改變對手的長度。
- */
+/** 自己的路線長度變成 `length` 之後的最長道路持有者；造自己的船或移自己的船不改變對手的長度。 */
 function longestRoadAfter(view: GameView, selfId: string, length: number): string | null {
-  const candidates = view.players
-    .map(({ id, seat, longestRoadLength }) => ({ id, seat, length: id === selfId ? length : longestRoadLength }))
-    .filter((player) => player.length >= BASE_AWARD_RULES.minLongestRoad);
-  const holder = candidates.find((player) => player.id === view.awards.longestRoad);
-  if (holder) return (candidates.find((player) => player.length > holder.length) ?? holder).id;
-  return candidates.sort((a, b) => b.length - a.length || a.seat - b.seat)[0]?.id ?? null;
+  return holderAfter(view, (playerId, current) => (playerId === selfId ? length : current));
 }
 
 /**

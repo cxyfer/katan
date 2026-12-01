@@ -32,7 +32,7 @@ const ROWS: readonly { readonly profileId: string; readonly open: boolean }[] = 
   { profileId: 'sf-forgotten-tribe-2025', open: true },
   { profileId: 'sf-cloth-for-catan-2025', open: true },
   { profileId: 'sf-pirate-islands-2025', open: false },
-  { profileId: 'sf-wonders-of-catan-2025', open: false },
+  { profileId: 'sf-wonders-of-catan-2025', open: true },
   { profileId: 'sf-new-world-2025', open: true },
   { profileId: 'sf-new-shores-2025', open: true },
 ];

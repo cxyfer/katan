@@ -1,6 +1,6 @@
 /**
- * Seafarers 的強盜與海盜（SF 計畫 §4.2；D-SF2、D-SF7）：`banditCandidates` 提供海盜候選，與 base 的
- * 強盜候選一起評分；`preroll` 在海盜擋住我的航線時打騎士把海盜移走。
+ * Seafarers 的強盜與海盜（SF 計畫 §4.2；D-SF2、D-SF7）：`banditCandidates` 提供海盜候選（喀坦奇觀另加防守的
+ * 強盜候選），與 base 的強盜候選一起評分；`preroll` 在海盜擋住我的航線時打騎士把海盜移走。
  *
  * 海盜候選（hex 或外框 null）的分數＝可偷的對手＋封鎖對手 open-end 船的前線－封鎖我自己的航線：
  * - 可偷的對手：該 hex 的邊上有對手的船、而且對手有牌；與 base 強盜的偷牌加成相同，只看公開的手牌張數。
@@ -38,6 +38,7 @@ import type { BanditTarget, BotModule, Scored, TurnContext } from '../types.ts';
 import { moduleHints, moduleView } from '../view.ts';
 import { islandSettlementPlans } from './plan.ts';
 import { CLOTH_PER_VP, isClothScenario, stealsCloth } from './scenarios/cloth.ts';
+import { wonderDefenseCandidates } from './scenarios/wonders.ts';
 
 /** 每條被封鎖的對手前線邊的價值，以及單一對手最多計幾條。 */
 const FRONT_VALUE = 1.5;
@@ -230,10 +231,14 @@ export function pirateOptions(turn: TurnContext): PirateOption[] {
   return options;
 }
 
-/** easy 只移強盜：回 []，交給 base。布匹產地例外，easy 也移海盜（SB-D3）。 */
+/**
+ * easy 只移強盜：回 []，交給 base。布匹產地例外，easy 也移海盜（SB-D3）。喀坦奇觀沒有海盜，standard 另外回傳
+ * 針對威脅者的強盜候選（`wonderDefenseCandidates`；其他劇本是空的）。
+ */
 export const seafarersBanditCandidates: NonNullable<BotModule['banditCandidates']> = (turn) => {
   if (turn.level === 'easy' && !isClothScenario(turn.model)) return [];
-  return pirateOptions(turn).map<Scored<BanditTarget>>(({ target, score }) => ({ item: target, score }));
+  const pirate = pirateOptions(turn).map<Scored<BanditTarget>>(({ target, score }) => ({ item: target, score }));
+  return [...pirate, ...wonderDefenseCandidates(turn)];
 };
 
 /**

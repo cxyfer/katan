@@ -16,11 +16,12 @@
  *     沒有計畫，但一次合法的移船仍能推進登島。
  *   - 移船拿禮物（只在世外部落，`scenarios/tribe.ts` 的 `tribeGiftMoves`）：可移動的船能直接移到禮物邊時回傳
  *     候選，分數是禮物價值；easy 也做（SB-D3），但 easy 仍不為島嶼計畫移船。
- * - `phase`（只在世外部落）：做了就達到目標分的拿禮物步（移船或付費造船到禮物邊）直接送出（`tribeWinningStep`），
- *   不和其他候選比分數。
+ * - `phase`：世外部落做了就達到目標分的拿禮物步（移船或付費造船到禮物邊，`tribeWinningStep`），以及喀坦奇觀的
+ *   致勝步與認領（`scenarios/wonders.ts` 的 `wondersPhase`）直接送出，不和其他候選比分數。
+ * - 喀坦奇觀的蓋層與認領條件候選：`wonderActions`。
  * - `freeRouteCandidates`：免費路線（Road Building）。船計畫（島嶼聚落、布匹產地的連到部落、未知海域走船的
- *   探索、世外部落的拿禮物）路徑的下一步在 `legalShips` 就造船，下一步是路（道路存量 > 0 而且在 `legalRoads` 中；base 的聚落、
- *   最長道路、沿海聚落、修路拿加分與走路的探索計畫）就造路，否則挑最能延伸計畫的一步。候選非空時會取代 base 的選路，所以道路候選也由這裡提供。行動階段（還沒打出
+ *   探索、世外部落的拿禮物、走船的奇觀條件）路徑的下一步在 `legalShips` 就造船，下一步是路（道路存量 > 0 而且在
+ *   `legalRoads` 中；base 的聚落、最長道路、沿海聚落、修路拿加分、走路的探索與奇觀條件計畫）就造路，否則挑最能延伸計畫的一步。候選非空時會取代 base 的選路，所以道路候選也由這裡提供。行動階段（還沒打出
  *   Road Building）只回傳船的候選：骨架以「任一模組的候選非空」決定要不要打出，道路由 base 判斷。easy 的
  *   「取前 3 名」由骨架的 topK 完成。
  *
@@ -55,6 +56,7 @@ import {
   tribeGiftPlans,
   tribeWinningStep,
 } from './scenarios/tribe.ts';
+import { WONDER_SITE, wonderActions, wondersPhase } from './scenarios/wonders.ts';
 
 /** 移船是免費的，分數低於 base 的立即建造（城市、聚落 ≥ 1），所以建造先做、移船隨後；兩者都在同一個視窗內完成。 */
 const SHIP_MOVE_SCORE = 0.9;
@@ -69,19 +71,28 @@ const SHIP_APPROACH_STEP = 1.5;
 const SHIP_APPROACH_REACH = 5;
 
 /** 免費道路要照著走的計畫種類：下一步是 `roads[0]`。 */
-const ROAD_PLANS: readonly string[] = ['settlement', 'longestRoad', COAST_SETTLEMENT, BONUS_ROAD_SETTLEMENT, FOG_EXPLORE];
+const ROAD_PLANS: readonly string[] = [
+  'settlement',
+  'longestRoad',
+  COAST_SETTLEMENT,
+  BONUS_ROAD_SETTLEMENT,
+  FOG_EXPLORE,
+  WONDER_SITE,
+];
 
 export const seafarersActions: NonNullable<BotModule['actions']> = (turn) => [
   ...islandSettlements(turn),
   ...coastSettlements(turn),
   ...shipMoves(turn),
+  ...wonderActions(turn),
 ];
 
 /**
- * 行動階段接管：只有世外部落做了就獲勝的拿禮物步。排在報價與發展卡之前，也不進 `buildDecision` 的 `turn.pick`：
- * easy 的 topK 可能挑到別的候選，先打出的騎士（移海盜）或免費造船也可能讓這一步不再合法。其他情況回 undefined。
+ * 行動階段接管：世外部落做了就獲勝的拿禮物步，以及喀坦奇觀的致勝步與認領（`wondersPhase`）。排在報價與發展卡
+ * 之前，致勝步也不進 `buildDecision` 的 `turn.pick`：easy 的 topK 可能挑到別的候選，先打出的騎士（移海盜）或免費
+ * 造船也可能讓這一步不再合法。其他情況回 undefined。
  */
-export const seafarersPhase: NonNullable<BotModule['phase']> = (turn) => tribeWinningStep(turn) ?? undefined;
+export const seafarersPhase: NonNullable<BotModule['phase']> = (turn) => tribeWinningStep(turn) ?? wondersPhase(turn);
 
 /**
  * 立即蓋沿海聚落（海路通達，#171）：沒有船的出發點時，base 的立即建造只看產能，可能把資源花在城市或內陸的
@@ -189,12 +200,12 @@ export const seafarersFreeRouteCandidates: NonNullable<BotModule['freeRouteCandi
   for (const plan of economy.plans) {
     const tier = PLAN_STEP_SCORE + plan.score;
     const first = plan.ships?.[0];
-    // 探索計畫不是走船就是走路：沒有船的那種落到下面的道路分支。
+    // 探索與奇觀條件計畫不是走船就是走路：沒有船的那種落到下面的道路分支。
     const sails =
       plan.kind === ISLAND_SETTLEMENT ||
       plan.kind === CLOTH_TRIBE ||
       plan.kind === TRIBE_GIFT ||
-      (plan.kind === FOG_EXPLORE && first !== undefined);
+      ((plan.kind === FOG_EXPLORE || plan.kind === WONDER_SITE) && first !== undefined);
     if (sails) {
       if (first !== undefined && ships.includes(first) && !shipSteps.has(first)) shipSteps.set(first, tier);
     } else if (ROAD_PLANS.includes(plan.kind)) {
