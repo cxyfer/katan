@@ -2,8 +2,8 @@
  * 海盜巢穴的船線策略與兩個劇本 frame（劇本 bot spec §5.6、切片計畫 SB7a）。船線模型與規則端的比對在
  * `sf-pirate-line-parity.test.ts`；戰船與進攻時機在 SB7b，劇本尚未開放給 bot。
  *
- * - 固定盤面（I9）：計畫與 beachhead、`siteBlocked`、`vertexLocked`、自由沿岸船的存量限制、移船延伸、退回、
- *   解圍、`seven.steal`、`pirate.gift`。指令都要被 `applyCommand` 接受。
+ * - 固定盤面（I9）：計畫與 beachhead、空線起步、重開、`siteBlocked`、`vertexLocked`、自由沿岸船的存量限制、
+ *   移船延伸、退回（含停在 beachhead 的例外）、解圍、`seven.steal`、`pirate.gift`。指令都要被 `applyCommand` 接受。
  * - B-POLICY-SEA：真實對局的每一步，船線計畫的下一步、移船與免費路線的候選依指令類型都在 hints 裡。沒有戰船
  *   的船線打不下堡壘，所以對局只跑固定步數、不要求終局。
  *
@@ -53,9 +53,13 @@ import {
 import { seafarersKit } from './modules/seafarers.ts';
 import { createPolicyInstrument } from './policy-instrument.ts';
 import {
+  attachedBeachheadBoard,
   attachedBoard,
+  beachheadBoard,
   buildShip,
   coastalAttachedBoard,
+  detourRestartBoard,
+  dropLine,
   extend,
   lineOf,
   modelFor,
@@ -65,6 +69,7 @@ import {
   sailTo,
   started,
   stuckBoard,
+  wall,
 } from './sf-pirate-line-states.ts';
 import { contextOf, decideAndApply, shuffleHands, stageSevenSteal } from './sf-scenario-states.ts';
 
@@ -97,6 +102,56 @@ const applied = (state: GameState, id: string, command: BotCommand): GameState =
   return outcome.state;
 };
 
+/** 打出 Road Building 之後的盤面。 */
+function roadBuilding(state: GameState, id: string): GameState {
+  const copy = cloneState(state);
+  player(copy, id).devCards = ['roadBuilding'];
+  return applied(copy, id, { type: 'dev.playRoadBuilding' });
+}
+
+const beachheadOf = (state: GameState, id: string): number =>
+  pirateIslandsView(state)!.beachheads.find((entry) => entry.player === id)!.vertex;
+
+/** 沿 `ships` 逐艘付費建造；每一艘在規則端都要判定為船線的延伸。 */
+function sailPlan(state: GameState, id: string, ships: readonly number[]): GameState {
+  let current = state;
+  for (const edge of ships) {
+    expect(lineShip(current, id, edge).kind, `ship ${edge} of ${JSON.stringify(ships)}`).toBe('line');
+    current = buildShip(current, id, edge);
+  }
+  return current;
+}
+
+/** 這些放置裡，放下之後離目標最近的那個還要幾艘船（規則端；重開以空船線計）。 */
+function closest(state: GameState, id: string, edges: readonly number[]): number {
+  const here = lineContext(state, id)!;
+  const fresh = lineContext(state, id, undefined, { start: null, edges: [] })!;
+  return Math.min(
+    ...edges.map((edge) => {
+      const step = lineShip(state, id, edge);
+      if (step.kind !== 'line') throw new Error(`edge ${edge} is not a line ship`);
+      return (step.restart ? fresh : here).dist[step.to]!;
+    }),
+  );
+}
+
+/**
+ * 兩種難度的計畫都從 `firsts` 裡的邊開始、bot 送出那一艘並被接受；路徑是 `firsts` 裡最短的，照著造得到目標。
+ */
+function followsPlan(state: GameState, id: string, firsts: readonly number[]): void {
+  setHand(state, id, { lumber: 1, wool: 1 });
+  for (const level of LEVELS) {
+    const [plan] = linePlans(turnOf(state, id, level));
+    const first = plan!.ships![0]!;
+    expect(firsts, level).toContain(first);
+    expect(plan!.ships, level).toHaveLength(closest(state, id, firsts) + 1);
+    const command = decide(state, id, level);
+    expect(command, level).toEqual({ type: 'build.ship', edge: first });
+    expect(lineOf(applied(state, id, command), id).edges.at(-1), level).toBe(first);
+    expect(lineContext(sailPlan(state, id, plan!.ships!), id)!.end, level).toBe(plan!.vertex);
+  }
+}
+
 /** `command` 放下的船在規則端是不是船線的延伸。 */
 function extendsLine(state: GameState, id: string, command: BotCommand): boolean {
   if (command.type === 'build.ship') {
@@ -119,6 +174,54 @@ describe('the pirate line plan', { timeout: GAME_TIMEOUT }, () => {
     const step = seafarersPlanStep(turn, plan!);
     expect(step).toEqual({ type: 'build.ship', edge: plan!.ships![0] });
     for (const level of LEVELS) expect(extendsLine(state, 'p1', decide(state, 'p1', level)), level).toBe(true);
+  });
+
+  it('starts an empty line from a coastal settlement', () => {
+    const state = started(4);
+    dropLine(state, 'p1');
+    newWindow(state, 'p1');
+    expect(lineContext(state, 'p1')!.end).toBeNull();
+    followsPlan(state, 'p1', placements(state, 'p1', 'line'));
+  });
+
+  /** p1 在 `vertex` 多一座村落；預置的那一艘還在，所以可以重開。 */
+  const withSettlement = (vertex: number): GameState => {
+    const state = started(4);
+    settle(state, 'p1', vertex);
+    newWindow(state, 'p1');
+    return state;
+  };
+
+  for (const [label, id, board] of [
+    ['from a settlement closer to the beachhead', 'p1', () => withSettlement(17)],
+    ['along a detour through the old start', 'p2', detourRestartBoard],
+  ] as const) {
+    it(`restarts the line ${label}`, () => {
+      const state = board();
+      const restarts = placements(state, id, 'restart');
+      const plain = placements(state, id, 'line');
+      expect(plain.length).toBeGreaterThan(0);
+      expect(closest(state, id, restarts)).toBeLessThan(closest(state, id, plain));
+      followsPlan(state, id, restarts);
+    });
+  }
+
+  it('has a restart on the detour board that the current line cannot measure', () => {
+    const state = detourRestartBoard();
+    const { dist } = lineContext(state, 'p2')!;
+    const unmeasured = placements(state, 'p2', 'restart').filter((edge) => {
+      const step = lineShip(state, 'p2', edge);
+      return step.kind === 'line' && dist[step.to]! < 0;
+    });
+    expect(unmeasured.length).toBeGreaterThan(0);
+  });
+
+  it('keeps the plain extension when a restart is only just as close', () => {
+    const state = withSettlement(20);
+    const restarts = placements(state, 'p1', 'restart');
+    const plain = placements(state, 'p1', 'line');
+    expect(closest(state, 'p1', restarts)).toBe(closest(state, 'p1', plain));
+    followsPlan(state, 'p1', plain);
   });
 
   it('builds the beachhead settlement once the line is there, then sails on to the fortress', () => {
@@ -246,9 +349,18 @@ describe('uncaptured fortresses produce nothing for the bot', { timeout: GAME_TI
           };
         });
       };
+      /** 別人的模型看同一座堡壘：金礦點數與資源產能。 */
+      const watched = (board: GameState) => {
+        const { model } = turnOf(board, other);
+        return {
+          gold: goldPipsAt(model, vertex),
+          yields: RESOURCES.reduce((sum, resource) => sum + vertexYield(model, vertex)[resource], 0),
+        };
+      };
       for (const seen of check(state, 'locked')) {
         expect(seen, seen.label).toMatchObject({ gold: 0, yields: 0, value: 0, city: null });
       }
+      expect(watched(state)).toEqual({ gold: 0, yields: 0 });
       // 控制組：沒有鉤子時別人的回合會替堡壘訂城市計畫，金礦也算產能。
       newWindow(state, other);
       const bare = boardModel(viewFor(state, owner), owner, without('vertexLocked'));
@@ -266,6 +378,7 @@ describe('uncaptured fortresses produce nothing for the bot', { timeout: GAME_TI
         expect(seen.value, seen.label).toBeGreaterThan(0);
         expect(seen.city, seen.label).toBe(vertex);
       }
+      expect(watched(state)[source === 'gold' ? 'gold' : 'yields']).toBeGreaterThan(0);
     });
   }
 
@@ -301,12 +414,20 @@ describe('free coastal ships need spare ships', { timeout: GAME_TIMEOUT }, () =>
     return state;
   }
 
-  /** 打出 Road Building 之後的盤面。 */
-  function roadBuilding(state: GameState): GameState {
-    const copy = cloneState(state);
-    player(copy, SAILOR).devCards = ['roadBuilding'];
-    return applied(copy, SAILOR, { type: 'dev.playRoadBuilding' });
-  }
+  it('treats a walled line as unreachable and keeps every free coastal ship back', () => {
+    const state = stuckBoard();
+    const free = placements(state, 'p1', 'free');
+    expect(free.length).toBeGreaterThan(0);
+    expect(lineRemaining(modelFor(state, 'p1'), 'p1')).toBe(Infinity);
+    for (const board of [state, roadBuilding(state, 'p1')]) {
+      const stage = board.pending?.kind ?? 'action';
+      expect(hintsOf(board, 'p1').legalShips, stage).toEqual(expect.arrayContaining(free));
+      for (const level of LEVELS) {
+        const ships = shipEdgesIn(seafarersFreeRouteCandidates(turnOf(board, 'p1', level)));
+        expect(ships.filter((edge) => free.includes(edge)), `${stage} ${level}`).toEqual([]);
+      }
+    }
+  });
 
   // 規則表的 6 + 3 含預置的那一艘（beachhead 那一段還要 5 艘）。
   it('starts with eight ships still needed', () => {
@@ -324,7 +445,7 @@ describe('free coastal ships need spare ships', { timeout: GAME_TIMEOUT }, () =>
       const free = placements(state, SAILOR, 'free');
       expect(free.length).toBeGreaterThan(0);
       expect(line.size).toBeGreaterThan(0);
-      for (const board of [state, roadBuilding(state)]) {
+      for (const board of [state, roadBuilding(state, SAILOR)]) {
         const stage = board.pending?.kind ?? 'action';
         for (const level of LEVELS) {
           const candidates = seafarersFreeRouteCandidates(turnOf(board, SAILOR, level));
@@ -342,7 +463,7 @@ describe('free coastal ships need spare ships', { timeout: GAME_TIMEOUT }, () =>
         }
       }
       // 免費路線送出的指令被規則端接受。
-      for (const level of LEVELS) decide(roadBuilding(state), SAILOR, level);
+      for (const level of LEVELS) decide(roadBuilding(state, SAILOR), SAILOR, level);
       // 付費入口只有船線計畫，它只列延伸。
       const paid = cloneState(state);
       setHand(paid, SAILOR, { lumber: 1, wool: 1 });
@@ -433,6 +554,79 @@ describe('moving ships along the pirate line', { timeout: GAME_TIMEOUT }, () => 
       const command = decide(state, 'p1', level) as unknown as { type: string; from: number; to: number };
       expect(command, level).toMatchObject({ type: 'ship.move', from: last });
       expect(targets, level).toContain(command.to);
+    }
+  });
+
+  /**
+   * 一個行動視窗：停在 beachhead、往堡壘走不通。bot 送出的指令都被接受，不移任何船線上的船；回傳盤面。
+   */
+  function parkedWindow(from: GameState, level: BotLevel, hand: Partial<Record<Resource, number>>): GameState {
+    let state = cloneState(from);
+    newWindow(state, 'p1');
+    state.offers = [];
+    setHand(state, 'p1', hand);
+    const edges = lineOf(state, 'p1').edges.slice();
+    expect(hintsOf(state, 'p1').pirateLine, level).toMatchObject({
+      next: 'fortress',
+      end: beachheadOf(state, 'p1'),
+      stuck: true,
+      backtrack: true,
+    });
+    expect(movesIn(seafarersActions(turnOf(state, 'p1', level))), level).toEqual([]);
+    const policy = createBotPolicy(level);
+    for (let step = 0; step < 8; step++) {
+      const command = policy.decide(viewFor(state, 'p1'), contextOf('p1'));
+      if (!command || command.type === 'turn.end') break;
+      expect(command.type, level).not.toBe('ship.move');
+      state = applied(state, 'p1', command);
+      expect(lineOf(state, 'p1').edges, level).toEqual(edges);
+      // 報價之後要等別人回應。
+      if (command.type === 'trade.offer') break;
+    }
+    return state;
+  }
+
+  for (const level of LEVELS) {
+    it(`keeps the end ship on a walled beachhead, before and after settling it (${level})`, () => {
+      let state = beachheadBoard();
+      const settlement = { type: 'build.settlement', vertex: beachheadOf(state, 'p1') } as const;
+      for (const hand of [{}, { lumber: 1, wool: 1 }]) state = parkedWindow(state, level, hand);
+
+      newWindow(state, 'p1');
+      state.offers = [];
+      setHand(state, 'p1', { lumber: 1, brick: 1, wool: 1, grain: 1 });
+      const command = decide(state, 'p1', level);
+      expect(command).toEqual(settlement);
+      state = applied(state, 'p1', command);
+
+      for (const hand of [{ lumber: 1, wool: 1 }, {}]) state = parkedWindow(state, level, hand);
+    });
+  }
+
+  it('still frees an attached end on the beachhead', () => {
+    const { state, spare, end } = attachedBeachheadBoard();
+    expect(hintsOf(state, 'p1').pirateLine).toMatchObject({
+      next: 'fortress',
+      end: beachheadOf(state, 'p1'),
+      stuck: true,
+      backtrackBlocked: 'attached',
+    });
+    for (const level of LEVELS) {
+      const command = decide(state, 'p1', level) as unknown as { type: string; from: number; to: number };
+      expect(command, level).toMatchObject({ type: 'ship.move', from: spare });
+      expect(topologyOf(state).edges[command.to]!.vertices, level).not.toContain(end);
+    }
+  });
+
+  it('still backs out of a dead end past the beachhead', () => {
+    const state = extend(sailTo(started(4), 'p1', 'fortress'), 'p1', 1);
+    const end = wall(state, 'p1', 'p4');
+    newWindow(state, 'p1');
+    expect(end).not.toBe(beachheadOf(state, 'p1'));
+    expect(hintsOf(state, 'p1').pirateLine).toMatchObject({ next: 'fortress', stuck: true, backtrack: true });
+    const last = lineOf(state, 'p1').edges.at(-1)!;
+    for (const level of LEVELS) {
+      expect(decide(state, 'p1', level), level).toMatchObject({ type: 'ship.move', from: last });
     }
   });
 

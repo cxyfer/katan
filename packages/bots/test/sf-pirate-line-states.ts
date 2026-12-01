@@ -169,6 +169,48 @@ export function restartBoard(): GameState {
   throw new Error('no restart board');
 }
 
+/**
+ * 重開比一般延伸更近，而且有一條重開要穿過舊船線的起點：3 人局的 p2 清掉預置的船，從 54 號路口的村落造第一艘
+ * （94），37 號路口另有一座村落，p1 的兩艘船堵住繞路。以現在的船線算距離時，那條重開走不到目標。
+ */
+export function detourRestartBoard(): GameState {
+  const base = started(3);
+  dropLine(base, 'p2');
+  settle(base, 'p2', 54);
+  const state = buildShip(base, 'p2', 94);
+  settle(state, 'p2', 37);
+  ship(state, 'p1', 92);
+  ship(state, 'p1', 46);
+  newWindow(state, 'p2');
+  return state;
+}
+
+/** p1 的船線端點停在自己的 beachhead，往堡壘的路被 p4 堵住。 */
+export function beachheadBoard(): GameState {
+  const state = sailTo(started(4), 'p1', 'fortress');
+  wall(state, 'p1', 'p4');
+  newWindow(state, 'p1');
+  return state;
+}
+
+/** `beachheadBoard` 的 `attached` 版：端點另外接著 p1 的一艘自由船，那艘有不碰端點的落點。 */
+export function attachedBeachheadBoard(): AttachedBoard {
+  const base = sailTo(started(4), 'p1', 'fortress');
+  const topo = topologyOf(base);
+  const end = lineContext(base, 'p1')!.end!;
+  for (const spare of topo.vertices[end]!.edges.filter((edge) => !base.board.roads[edge])) {
+    const state = cloneState(base);
+    ship(state, 'p1', spare);
+    wall(state, 'p1', 'p4');
+    newWindow(state, 'p1');
+    const targets = movableShips(state, 'p1').find((entry) => entry.edge === spare)?.targets ?? [];
+    if (targets.some((edge) => !topo.edges[edge]!.vertices.includes(end))) {
+      return { state, spare, last: lineOf(state, 'p1').edges.at(-1)!, end };
+    }
+  }
+  throw new Error('no attached beachhead board');
+}
+
 /** bot 看到的盤面（只有投影，不帶 hints）。 */
 export function modelFor(state: GameState, id: string): BoardModel {
   return boardModel(projectGame(state, id), id, botModulesOf(requireProfile(state.profileId)));

@@ -38,6 +38,7 @@ import {
   restartBoard,
   started,
   stuckBoard,
+  wall,
 } from './sf-pirate-line-states.ts';
 import { actionStates, contextOf } from './sf-scenario-states.ts';
 
@@ -167,6 +168,19 @@ describe('ship line parity with the rules (R-SFX-S7 bots)', { timeout: GAME_TIME
     expect(compareShip(state, 'p1', edge, into, 'restart')).toBe('restart');
     expect(lineShip(modelFor(state, 'p1'), 'p1', edge)).toMatchObject({ kind: 'line', restart: true });
     compareState(state, into, 'restart');
+    expect(into.problems).toEqual([]);
+  });
+
+  it('classifies a restart past a walled end, where any shortest first step restarts', () => {
+    const state = restartBoard();
+    wall(state, 'p1', 'p4');
+    const context = rulesLineContext(state, 'p1')!;
+    expect(context.dist[context.end!]).toBeLessThan(0);
+    const restarts = placements(state, 'p1', 'restart');
+    expect(restarts.length).toBeGreaterThan(0);
+    const into = comparison();
+    for (const edge of restarts) expect(compareShip(state, 'p1', edge, into, 'walled restart')).toBe('restart');
+    compareState(state, into, 'walled restart');
     expect(into.problems).toEqual([]);
   });
 

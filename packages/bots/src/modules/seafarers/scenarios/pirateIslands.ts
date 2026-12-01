@@ -7,8 +7,8 @@
  * - 放置的共用入口（`admitShip`）：付費、免費（Road Building）與移船都經它。自由沿岸船要花存量時，只在存量比
  *   完成船線還需要的船多 `SPARE_SHIPS` 艘以上才列出。
  * - 計畫 `seafarers.line`：到過 beachhead 而且現在能蓋就先蓋村落，否則沿船線造下一艘。
- * - 移船（`pirateLineMoves`）：自由船能移成延伸時移過去；被圍死（`stuck`）時退回末端船，端點接著自己的自由船
- *   （`attached`）時先把那艘移開，下一回合再處理船線。
+ * - 移船（`pirateLineMoves`）：自由船能移成延伸時移過去；被圍死（`stuck`）時退回末端船（端點停在自己的
+ *   beachhead 時不退），端點接著自己的自由船（`attached`）時先把那艘移開，下一回合再處理船線。
  * - `siteBlocked`：東島以外一律不能蓋，自己的 beachhead 也算（計畫不以它為目標；到達後它進 `legalSettlements`）。
  * - `vertexLocked`：還沒收復的堡壘不產出、不能升級。
  * - `seven.steal`、`pirate.gift`。
@@ -485,8 +485,8 @@ function strandsSettlement(turn: TurnContext, from: number, to: number): boolean
 
 /**
  * 船線的移船候選，easy 也做（收復堡壘是必達目標）。沒被圍死時：把可移動的自由船移成延伸（移後離目標近的
- * 在前）。被圍死時只做兩件事：能退就退回末端船；原因是 `attached` 就解圍。其他原因（時機、海盜、沒有落點）
- * 不送船線步驟。
+ * 在前）。被圍死時只做兩件事：能退就退回末端船（端點停在自己的 beachhead 時除外）；原因是 `attached` 就解圍。
+ * 其他原因（時機、海盜、沒有落點）不送船線步驟。
  */
 export function pirateLineMoves(turn: TurnContext): Scored<BotCommand>[] {
   const { model } = turn;
@@ -500,6 +500,10 @@ export function pirateLineMoves(turn: TurnContext): Scored<BotCommand>[] {
   if (!line || movable.length === 0) return [];
   if (line.stuck) {
     if (line.backtrack) {
+      // 端點停在自己的 beachhead 時不退：退掉末端船之後目標變回 beachhead，下一步就是把它造回去，
+      // 來回耗船，那裡的村落也可能因此拿不到。
+      const beachhead = pirateView(model)?.beachheads.find((entry) => entry.player === model.selfId)?.vertex;
+      if (line.next === 'fortress' && line.end === beachhead) return [];
       const last = movable.find((ship) => ship.edge === line.edges[line.edges.length - 1]);
       return last ? backtrackMove(model, last) : [];
     }
