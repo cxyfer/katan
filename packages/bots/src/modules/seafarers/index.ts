@@ -23,7 +23,8 @@ import { seafarersRobberTargets } from './targets.ts';
 
 /**
  * Bot 能玩的 Seafarers 劇本（D-SF9）。SF-4 起放行 `new-shores`（Heading for New Shores），劇本 bot 的開放切片
- * 逐一加入過了閘門的劇本（SB1：`four-islands`、`through-the-desert`；SB2：`new-world`；SB5：`cloth-for-catan`）；
+ * 逐一加入過了閘門的劇本（SB1：`four-islands`、`through-the-desert`；SB2：`new-world`；SB5：`cloth-for-catan`；
+ * SB3：`fog-islands`）；
  * 其他劇本不會被自動放行，新增劇本時須同步更新 `support.test.ts` 的快照。
  */
 export const SUPPORTED_SCENARIOS: readonly (string | null)[] = [
@@ -32,6 +33,7 @@ export const SUPPORTED_SCENARIOS: readonly (string | null)[] = [
   'through-the-desert',
   'new-world',
   'cloth-for-catan',
+  'fog-islands',
 ];
 
 /** 各指令的思考延遲（毫秒，§4.6）。每個行動視窗的指令上限維持 40，不設 `maxCommandsPerWindow`。 */

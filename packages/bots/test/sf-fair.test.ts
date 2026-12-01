@@ -3,10 +3,12 @@
  *
  * 兩個只差在隱藏資訊（對手手牌組成、發展卡身分、牌庫順序）的狀態，投影相同，
  * 決策也必須相同；決策不得修改傳入的投影。
- * - 4 人（'sf-new-shores-2025'）、6 人（'sf-new-shores-paired-2025'）
+ * - 4 人（'sf-new-shores-2025'）、6 人（'sf-new-shores-paired-2025'）、4 人未知海域（'sf-fog-islands-2025'）
  * - standard、easy
  * - 種子 61、62
- * - 取樣狀態必須包含：gold、可移動海盜的 moveRobber、含船的 freeRoads、海盜在海上。
+ * - 取樣狀態依 profile 定義：
+ *   - New Shores：gold、可移動海盜的 moveRobber、含船的 freeRoads、海盜在海上。
+ *   - 未知海域：待選格的 `seafarers.fog`（開局海盜在框上，不要求海盜在海上）；擾動必須實際改到面朝下的牌庫。
  */
 
 import { describe, expect, it } from 'vitest';
@@ -17,6 +19,8 @@ import {
   type GameView,
   type ModulePending,
   type MoveRobberPending,
+  FOG_FRAME,
+  seededRng,
 } from '@katan/rules';
 import { createBotPolicy } from '../src/policy.ts';
 import { botSeed } from '../src/seed.ts';
@@ -30,6 +34,7 @@ import {
   viewFor,
 } from './harness.ts';
 import { seafarersKit } from './modules/seafarers.ts';
+import { stageFog } from './sf-scenario-states.ts';
 
 const KITS = [seafarersKit];
 
@@ -62,7 +67,7 @@ function snapshots(profileId: string, players: number, seed: number, every: numb
  * 注入特定 pending frame 的狀態，確保取樣涵蓋 gold、可移動海盜的 moveRobber、含船的 freeRoads。
  * 註：4 人局四項均為自然樣本；6 人局的「含船 freeRoads」由第一分支注入（挑選盤面上具合法船位的玩家）。
  */
-function ensureRequiredFairStates(states: GameState[]): GameState[] {
+function ensureNewShoresStates(states: GameState[]): GameState[] {
   const result = [...states];
   const baseState = states.find((s) => s.turn.phase === 'action' && !s.result && s.turn.setup === null) ?? states[0];
   if (!baseState) return result;
@@ -135,44 +140,100 @@ function ensureRequiredFairStates(states: GameState[]): GameState[] {
   return result;
 }
 
-const CASES = [
-  { profileId: 'sf-new-shores-2025' as const, players: 4 },
-  { profileId: 'sf-new-shores-paired-2025' as const, players: 6 },
+/** 未知海域：取樣裡沒有待選格的 frame 時，在還有至少兩個空格的行動階段狀態注入一個。 */
+function ensureFogStates(states: GameState[]): GameState[] {
+  if (states.some((s) => s.pending?.kind === FOG_FRAME)) return states;
+  for (const sampled of states) {
+    if (sampled.turn.phase !== 'action' || sampled.pending || sampled.result) continue;
+    const staged = cloneState(sampled);
+    if (stageFog(staged, seededRng(1))) return [...states, staged];
+  }
+  throw new Error('cannot stage a fog choice in any sampled state');
+}
+
+/** 必取樣的盤面依 profile 定義（劇本 bot spec §7.1）。 */
+interface RequiredSample {
+  readonly name: string;
+  readonly matches: (state: GameState) => boolean;
+}
+
+const NEW_SHORES_SAMPLES: readonly RequiredSample[] = [
+  { name: 'seafarers.gold pending', matches: (s) => s.pending?.kind === 'seafarers.gold' },
+  {
+    name: 'moveRobber with pirate targets',
+    matches: (s) => {
+      if (s.pending?.kind !== 'moveRobber') return false;
+      const actor = (s.pending as { actor: string }).actor;
+      const hints = actionHints(s, actor).modules?.seafarers as { pirateTargets?: unknown[] } | undefined;
+      return (hints?.pirateTargets?.length ?? 0) > 0;
+    },
+  },
+  {
+    name: 'freeRoads with legal ships',
+    matches: (s) => {
+      if (s.pending?.kind !== 'freeRoads') return false;
+      const actor = (s.pending as { actor: string }).actor;
+      const hints = actionHints(s, actor).modules?.seafarers as { legalShips?: unknown[] } | undefined;
+      return (hints?.legalShips?.length ?? 0) > 0;
+    },
+  },
+  {
+    name: 'pirate at sea',
+    matches: (s) => s.board.pirate !== null && s.board.layout.terrain[s.board.pirate] === 'sea',
+  },
 ];
 
-for (const { profileId, players } of CASES) {
+const FOG_SAMPLES: readonly RequiredSample[] = [{ name: 'seafarers.fog pending', matches: (s) => s.pending?.kind === FOG_FRAME }];
+
+const CASES = [
+  { profileId: 'sf-new-shores-2025' as const, players: 4, ensure: ensureNewShoresStates, required: NEW_SHORES_SAMPLES },
+  { profileId: 'sf-new-shores-paired-2025' as const, players: 6, ensure: ensureNewShoresStates, required: NEW_SHORES_SAMPLES },
+  { profileId: 'sf-fog-islands-2025' as const, players: 4, ensure: ensureFogStates, required: FOG_SAMPLES },
+];
+
+for (const { profileId, players, ensure, required } of CASES) {
   describe(`B-FAIR hidden information (${profileId}, ${players} players)`, () => {
     const collected = [
       ...snapshots(profileId, players, 61, 7),
       ...snapshots(profileId, players, 62, 11),
     ];
-    const states = ensureRequiredFairStates(collected);
+    const states = ensure(collected);
 
-    it('collects mid-game states containing gold, moveRobber with pirate, freeRoads with ships, and pirate at sea', () => {
+    it(`collects mid-game states containing ${required.map((sample) => sample.name).join(', ')}`, () => {
       expect(states.length).toBeGreaterThan(20);
-
-      const hasGold = states.some((s) => s.pending?.kind === 'seafarers.gold');
-      const hasPirateRobber = states.some((s) => {
-        if (s.pending?.kind !== 'moveRobber') return false;
-        const actor = (s.pending as { actor: string }).actor;
-        const hints = actionHints(s, actor).modules?.seafarers as { pirateTargets?: unknown[] } | undefined;
-        return (hints?.pirateTargets?.length ?? 0) > 0;
-      });
-      const hasShipFreeRoads = states.some((s) => {
-        if (s.pending?.kind !== 'freeRoads') return false;
-        const actor = (s.pending as { actor: string }).actor;
-        const hints = actionHints(s, actor).modules?.seafarers as { legalShips?: unknown[] } | undefined;
-        return (hints?.legalShips?.length ?? 0) > 0;
-      });
-      const hasPirateAtSea = states.some(
-        (s) => s.board.pirate !== null && s.board.layout.terrain[s.board.pirate] === 'sea',
-      );
-
-      expect(hasGold, 'sample must contain seafarers.gold pending').toBe(true);
-      expect(hasPirateRobber, 'sample must contain moveRobber with pirate targets').toBe(true);
-      expect(hasShipFreeRoads, 'sample must contain freeRoads with legal ships').toBe(true);
-      expect(hasPirateAtSea, 'sample must contain states with pirate at sea').toBe(true);
+      for (const sample of required) {
+        expect(states.some(sample.matches), `sample must contain ${sample.name}`).toBe(true);
+      }
     });
+
+    if (profileId === 'sf-fog-islands-2025') {
+      it('changes the face-down hexes of every unexplored board, including the pending choice', () => {
+        const deckOf = (state: GameState) =>
+          state.moduleState!.seafarers as { fog: { hexes: number[]; tiles: Record<string, number>; discs: number[] } };
+        let changedChoices = 0;
+        let changedBoards = 0;
+        let rotatedDiscs = 0;
+        for (const state of states) {
+          const { fog } = deckOf(state);
+          if (fog.hexes.length === 0) continue;
+          for (const player of state.players) {
+            const { variant } = hideDifferently(state, player.id, KITS);
+            const altered = deckOf(variant).fog;
+            expect(altered.hexes).toEqual(fog.hexes);
+            expect(altered.tiles).not.toEqual(fog.tiles);
+            if (new Set(fog.discs).size > 1) {
+              expect(altered.discs).not.toEqual(fog.discs);
+              rotatedDiscs += 1;
+            }
+            changedBoards += 1;
+            if (state.pending?.kind === FOG_FRAME) changedChoices += 1;
+          }
+        }
+        expect(changedBoards).toBeGreaterThan(50);
+        expect(rotatedDiscs).toBeGreaterThan(50);
+        expect(changedChoices).toBeGreaterThan(0);
+      }, GAME_TIMEOUT);
+    }
 
     for (const level of ['standard', 'easy'] as const) {
       it(

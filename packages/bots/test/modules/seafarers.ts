@@ -3,7 +3,7 @@
  *
  * 提供：
  * - conservation：資源守恆（19×5 與 24×5）、道路與船各 ≤ 15；
- * - hideDifferently：SF 無額外隱藏資訊；
+ * - hideDifferently：只有未知海域有額外隱藏資訊（面朝下的板塊與圓片）：改寫板塊的計數、輪轉圓片；
  * - perturb：隨機擾動船、海盜位置、gold frame、freeRoads、moveRobber；並約半數的擲骰前狀態會佈置成
  *   「騎士打海盜」情境（見 `stageKnightPirate`），讓 fuzz 確實走到移動海盜的指令；
  * - responseCommands：宣告 `gold.choose` 與 `pirate.gift`（海盜巢穴打贏的人依序作答）；
@@ -16,6 +16,7 @@ import {
   RESOURCES,
   requireProfile,
   topologyOf,
+  type FogTile,
   type FreeRoadsPending,
   type GameState,
   type ModulePending,
@@ -264,8 +265,23 @@ export const seafarersKit: ModuleTestKit = {
     return problems;
   },
 
-  hideDifferently(_variant: GameState, _viewerId: string): boolean {
-    return false;
+  hideDifferently(variant: GameState, _viewerId: string): boolean {
+    const fog = (variant.moduleState?.seafarers as { fog?: { hexes: number[]; tiles: Record<FogTile, number>; discs: number[] } } | undefined)?.fog;
+    if (!fog || fog.hexes.length === 0) return false;
+    const before = JSON.stringify([fog.tiles, fog.discs]);
+    // 板塊總數不變，各類型的張數往下一個類型挪一格；圓片順序輪轉一格。
+    const kinds = Object.keys(fog.tiles) as FogTile[];
+    const counts = kinds.map((kind) => fog.tiles[kind]);
+    kinds.forEach((kind, index) => {
+      fog.tiles[kind] = counts[(index + counts.length - 1) % counts.length]!;
+    });
+    // 各類型張數剛好相同時挪一格不會變：改搬一張。
+    if (counts.every((count) => count === counts[0])) {
+      fog.tiles[kinds[0]!] += 1;
+      fog.tiles[kinds[1]!] -= 1;
+    }
+    if (fog.discs.length > 1) fog.discs.push(fog.discs.shift()!);
+    return JSON.stringify([fog.tiles, fog.discs]) !== before;
   },
 
   perturb(state: GameState, rng: Rng): void {

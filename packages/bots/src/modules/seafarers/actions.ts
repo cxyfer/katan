@@ -13,9 +13,9 @@
  *     那條邊，讓計畫少造一艘。布匹產地另外不拆通往部落的半途航線（`onTribeRoute`）。`from` 與 `to` 只取自
  *     `hints.movableShips`（D-SF6：船圈與迴路的判定留給 rules，日後改判時只有 hints 會變）。移船不花船，
  *     所以計畫以「存量 + 1」的容量評估：15 艘船都在盤面上時，付費造船沒有計畫，但一次合法的移船仍能推進登島。
- * - `freeRouteCandidates`：免費路線（Road Building）。船計畫（島嶼聚落、布匹產地的連到部落）路徑的下一步在
- *   `legalShips` 就造船，下一步是路（道路存量 > 0 而且在 `legalRoads` 中；base 的聚落、最長道路、沿海聚落與
- *   修路拿加分的計畫）就造路，否則挑最能延伸計畫的一步。候選非空時會取代 base 的選路，所以道路候選也由這裡提供。行動階段（還沒打出
+ * - `freeRouteCandidates`：免費路線（Road Building）。船計畫（島嶼聚落、布匹產地的連到部落、未知海域走船的
+ *   探索）路徑的下一步在 `legalShips` 就造船，下一步是路（道路存量 > 0 而且在 `legalRoads` 中；base 的聚落、
+ *   最長道路、沿海聚落、修路拿加分與走路的探索計畫）就造路，否則挑最能延伸計畫的一步。候選非空時會取代 base 的選路，所以道路候選也由這裡提供。行動階段（還沒打出
  *   Road Building）只回傳船的候選：骨架以「任一模組的候選非空」決定要不要打出，道路由 base 判斷。easy 的
  *   「取前 3 名」由骨架的 topK 完成。
  *
@@ -39,6 +39,7 @@ import {
   unclaimedIslandsAt,
 } from './plan.ts';
 import { CLOTH_TRIBE, onTribeRoute } from './scenarios/cloth.ts';
+import { FOG_EXPLORE } from './scenarios/fog.ts';
 import { BONUS_ROAD_SETTLEMENT } from './scenarios/islands.ts';
 
 /** 移船是免費的，分數低於 base 的立即建造（城市、聚落 ≥ 1），所以建造先做、移船隨後；兩者都在同一個視窗內完成。 */
@@ -54,7 +55,7 @@ const SHIP_APPROACH_STEP = 1.5;
 const SHIP_APPROACH_REACH = 5;
 
 /** 免費道路要照著走的計畫種類：下一步是 `roads[0]`。 */
-const ROAD_PLANS: readonly string[] = ['settlement', 'longestRoad', COAST_SETTLEMENT, BONUS_ROAD_SETTLEMENT];
+const ROAD_PLANS: readonly string[] = ['settlement', 'longestRoad', COAST_SETTLEMENT, BONUS_ROAD_SETTLEMENT, FOG_EXPLORE];
 
 export const seafarersActions: NonNullable<BotModule['actions']> = (turn) => [
   ...islandSettlements(turn),
@@ -145,9 +146,10 @@ export const seafarersFreeRouteCandidates: NonNullable<BotModule['freeRouteCandi
   const roadSteps = new Map<number, number>();
   for (const plan of economy.plans) {
     const tier = PLAN_STEP_SCORE + plan.score;
-    if (plan.kind === ISLAND_SETTLEMENT || plan.kind === CLOTH_TRIBE) {
-      const edge = plan.ships?.[0];
-      if (edge !== undefined && ships.includes(edge) && !shipSteps.has(edge)) shipSteps.set(edge, tier);
+    const first = plan.ships?.[0];
+    // 探索計畫不是走船就是走路：沒有船的那種落到下面的道路分支。
+    if (plan.kind === ISLAND_SETTLEMENT || plan.kind === CLOTH_TRIBE || (plan.kind === FOG_EXPLORE && first !== undefined)) {
+      if (first !== undefined && ships.includes(first) && !shipSteps.has(first)) shipSteps.set(first, tier);
     } else if (ROAD_PLANS.includes(plan.kind)) {
       const edge = plan.roads[0];
       if (edge !== undefined && roads.includes(edge) && !roadSteps.has(edge)) roadSteps.set(edge, tier);
