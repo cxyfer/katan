@@ -4,7 +4,8 @@
  * - `siteBlocked`：碰到四座小島（島 2–5）陸地格的路口不能蓋，聚落、沿海與登島計畫都不以它為目標。
  * - 部落計畫 `seafarers.tribe`：沿船路徑連到一個還沒建立關係、而且還有布匹的部落。價值＝期望布匹 ÷ 2。
  *   它和 `siteBlocked` 是一組：少了計畫，擋掉小島之後就沒有任何計畫會朝部落造船。
- * - `answerPending`：移動海盜之後，偷布匹比偷資源划算時送 `cloth.steal`。
+ * - `answerPending`：移動海盜之後，偷布匹比偷資源划算時送 `cloth.steal`。划不划算由 `stealsCloth` 判斷，
+ *   海盜評分（`bandit.ts`）用同一個判斷。
  * - 設置的 `robber` 階段（variable）：把強盜放在最不影響自己首選開局點的 12 號格。
  *
  * 合法性一律取自 hints（`legalShips`、`clothVictims`、`targets['cloth.robber']`），這裡的模型只用來估值。
@@ -147,8 +148,23 @@ export function clothPlanStep(turn: TurnContext, plan: Plan): BotCommand | null 
 }
 
 /**
- * 海盜的偷牌：能湊成自己的一對、或拆掉領先者（公開分數最高的對手）的一對時偷布匹；候選人都沒有手牌時
- * 只剩布匹可偷。否則回 undefined 交給 base 偷資源。多個人選時先拆別人的一對，再看分數與布匹數。
+ * 偷牌時會不會偷 `victim` 的布匹（§4.3）：他有布匹，而且能湊成自己的一對、或拆掉領先者（公開分數最高的
+ * 對手）的一對，或候選人都沒有手牌、只剩布匹可偷。`candidates` 是這次偷牌的全部候選人（含沒有布匹的）。
+ */
+export function stealsCloth(view: GameView, selfId: string, candidates: readonly string[], victim: string): boolean {
+  const cloth = moduleView(view, 'seafarers')?.cloth?.cloth ?? {};
+  const held = cloth[victim] ?? 0;
+  if (held <= 0) return false;
+  if ((cloth[selfId] ?? 0) % CLOTH_PER_VP === 1) return true;
+  const player = (id: string) => view.players.find((candidate) => candidate.id === id);
+  if (candidates.every((id) => (player(id)?.handSize ?? 0) === 0)) return true;
+  const leading = Math.max(...view.players.filter((other) => other.id !== selfId).map((other) => other.publicScore));
+  return held % CLOTH_PER_VP === 0 && (player(victim)?.publicScore ?? 0) >= leading;
+}
+
+/**
+ * 海盜的偷牌：`stealsCloth` 成立的人選裡挑一位偷布匹，先拆別人的一對，再看分數與布匹數；沒有這樣的人選時
+ * 回 undefined 交給 base 偷資源。
  */
 export const clothAnswerPending: NonNullable<BotModule['answerPending']> = (turn, pending) => {
   const { view, model, ctx } = turn;
@@ -156,15 +172,11 @@ export const clothAnswerPending: NonNullable<BotModule['answerPending']> = (turn
   // 只有海盜的偷牌會列出 `clothVictims`；強盜偷牌時是空的。
   const victims = moduleHints(view.hints, 'seafarers')?.clothVictims ?? [];
   const cloth = moduleView(view, 'seafarers')?.cloth?.cloth ?? {};
-  const completes = (cloth[ctx.selfId] ?? 0) % CLOTH_PER_VP === 1;
-  const others = view.players.filter((player) => player.id !== ctx.selfId);
-  const leading = Math.max(...others.map((player) => player.publicScore));
-  const noCards = pending.candidates.every((id) => (view.players.find((player) => player.id === id)?.handSize ?? 0) === 0);
   const scored = victims.flatMap((id) => {
+    if (!stealsCloth(view, ctx.selfId, pending.candidates, id)) return [];
     const score = view.players.find((player) => player.id === id)?.publicScore ?? 0;
     const held = cloth[id] ?? 0;
-    const breaks = held > 0 && held % CLOTH_PER_VP === 0;
-    if (!noCards && !completes && !(breaks && score >= leading)) return [];
+    const breaks = held % CLOTH_PER_VP === 0;
     return [{ item: id, score: (breaks ? 10_000 : 0) + score * 100 + held }];
   });
   const victim = turn.pick(scored);

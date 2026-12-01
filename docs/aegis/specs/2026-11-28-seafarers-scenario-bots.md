@@ -336,6 +336,7 @@
     - standard：每個候選格 h 的分數 = 所有 `isFreeSpot`（含 S6 的 `siteBlocked`）開局點中 `setupSpotScore(turn, v, h)` 的最大值。選分數高的那格，也就是讓自己首選開局點不受影響的那格；同分取 hex 較小者。easy 用 topK。
 - **海盜**：要有通到部落的通路才能移動海盜（`pirateTargets` 已依此給空清單）。
   - raid 分數把布匹計入：偷 1 枚布匹值 0.5 VP，能湊成自己一對或拆掉對手一對時值 1 VP；有布匹、0 張手牌的對手也算可偷。現行 `stealableHand`（`packages/bots/src/modules/seafarers/bandit.ts:143-152`）只看 `handSize`。
+    - 實作註記（SB5，2026-12-01；依獨立顧問建議，未經使用者確認）：上面的布匹價值只在 §4.3 的偷牌真的會偷那枚布匹時計入（湊成自己的一對、拆掉領先者的一對、或候選人都沒有手牌），否則該對手只算手牌。所以有候選人持手牌、而且自己的布匹是雙數時，拆非領先者的一對（上面的 1 VP）與單枚布匹的 0.5 VP 都不計入。理由與量測見工作紀錄 SB5。
   - easy 也移海盜（SB-D3）。
 - **偷牌**：選擇見 §4.3，由 SF 模組的 `answerPending` 實作（N5）。`hints.modules.seafarers.clothVictims` 非空、而且偷布匹比 base 的 `stealVictim` 更有價值時回 `cloth.steal { victim }`，否則回 `undefined` 交還 base。
 - **封閉的通路**：規則不讓通往部落的船移動（`shipMoveBlocked`），`movableShips` 也不會列出它們，bot 不必另外處理。

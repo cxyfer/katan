@@ -493,9 +493,64 @@ describe('Cloth for Catan: the pirate', { timeout: GAME_TIMEOUT }, () => {
     expect(score(0, 1) - none).toBeCloseTo(0.5 * vp, 8);
     expect(score(0, 2) - none).toBeCloseTo(vp, 8);
     expect(score(1, 1) - score(1, 0)).toBeCloseTo(vp, 8);
-    // 手牌與布匹取價值高者。
     expect(score(0, 0, 8) - none).toBeCloseTo(3.5, 8);
-    expect(score(0, 1, 8) - none).toBeCloseTo(0.5 * vp, 8);
+    // 對手有手牌、單枚布匹不湊對：偷牌時拿的是資源，布匹不計。
+    expect(score(0, 1, 8) - none).toBeCloseTo(3.5, 8);
+  });
+
+  it('counts cloth only where the steal after the move would take it', () => {
+    const { state, hexes } = pirateBoard();
+    const hex = hexes[0]!;
+    const vp = 1 / PIP_VALUE;
+    /** 3 張手牌的偷牌價值。 */
+    const hand = 1.5 + 0.25 * 3;
+
+    interface Opponent {
+      readonly cloth?: number;
+      readonly cards?: number;
+      readonly bonus?: number;
+      /** 在同一個海格另放一艘船。 */
+      readonly ship?: boolean;
+    }
+    const cases: readonly { name: string; own: number; p2: Opponent; p3: Opponent; value: number; cloth: boolean }[] = [
+      { name: 'pair of a trailing opponent with cards', own: 0, p2: { cloth: 2, cards: 3 }, p3: { bonus: 2 }, value: hand, cloth: false },
+      { name: 'pair of the leader with cards', own: 0, p2: { cloth: 2, cards: 3, bonus: 2 }, p3: {}, value: vp, cloth: true },
+      { name: 'own odd cloth', own: 1, p2: { cloth: 1, cards: 3 }, p3: { bonus: 2 }, value: vp, cloth: true },
+      { name: 'another candidate holds cards', own: 0, p2: { cloth: 1 }, p3: { cards: 3, ship: true }, value: hand, cloth: false },
+      { name: 'no candidate holds cards', own: 0, p2: { cloth: 1 }, p3: { ship: true }, value: 0.5 * vp, cloth: true },
+    ];
+
+    for (const entry of cases) {
+      const board = cloneState(state);
+      if (entry.p3.ship) {
+        const { topo } = turnFor(board).model;
+        const edge = topo.edges.findIndex((info, at) => !board.board.roads[at] && info.hexes.includes(hex));
+        expect(edge, entry.name).toBeGreaterThanOrEqual(0);
+        ship(board, 'p3', edge);
+      }
+      board.players[1]!.bonusPoints += entry.p2.bonus ?? 0;
+      board.players[2]!.bonusPoints += entry.p3.bonus ?? 0;
+      // 通路先登記成已建立的貿易關係；否則移海盜時規則會補建立，行動者多拿 1 枚布匹。
+      clothSlot(board).links = { [SELF]: [tribesOf(board).findIndex((tribe) => tribe.cloth > 0)] };
+      setCloth(board, SELF, entry.own);
+      // 對照組：同一個盤面、兩位對手都沒有可偷的東西。
+      for (const id of ['p2', 'p3']) setHand(board, id, {});
+      setCloth(board, 'p2', 0);
+      const empty = scoreAt(turnFor(board), hex);
+      setCloth(board, 'p2', entry.p2.cloth ?? 0);
+      setHand(board, 'p2', { ore: entry.p2.cards ?? 0 });
+      setHand(board, 'p3', { ore: entry.p3.cards ?? 0 });
+      expect(scoreAt(turnFor(board), hex) - empty, entry.name).toBeCloseTo(entry.value, 8);
+
+      // 海盜真的移過去之後，偷牌鉤子的選擇與評分一致。
+      board.pending = { kind: 'moveRobber', actor: SELF, cause: 'seven', pirate: false };
+      const moved = applyCommand(board, SELF, { type: 'pending.moveRobber', hex }, seededRng(7));
+      expect(moved.ok, entry.name).toBe(true);
+      if (!moved.ok) return;
+      expect(clothSlot(moved.state).cloth[SELF], entry.name).toBe(entry.own);
+      const command = clothAnswerPending(turnFor(moved.state), moved.state.pending as never);
+      expect(command, entry.name).toEqual(entry.cloth ? { type: 'cloth.steal', victim: 'p2' } : undefined);
+    }
   });
 
   it('ignores cloth in the other scenarios', () => {
@@ -595,6 +650,26 @@ describe('Cloth for Catan: stealing after moving the pirate', { timeout: GAME_TI
 
     it(`answers itself when the only candidate has cloth and no cards (${level})`, () => {
       const { state, actor, ids } = stealBoard(0, [{ cloth: 1, cards: 0 }]);
+      expect(answer(state, actor, level)).toEqual({ command: { type: 'cloth.steal', victim: ids[0] }, hook: 'answerPending' });
+    });
+
+    it(`takes a card from the other candidate when only the cloth holder has no cards (${level})`, () => {
+      // 「候選人都沒有手牌」看全部候選人，不只看有布匹的那些。
+      const { state, actor, ids } = stealBoard(2, [{ cloth: 1, cards: 0 }, { cloth: 0, cards: 2 }]);
+      expect(clothAnswerPending(turnFor(state, actor, level), state.pending as never)).toBeUndefined();
+      expect(answer(state, actor, level)).toEqual({ command: { type: 'pending.steal', victim: ids[1] }, hook: null });
+    });
+
+    it(`measures the leader's pair against the opponents only (${level})`, () => {
+      const { state, actor, ids } = stealBoard(2, [{ cloth: 2, cards: 3, bonus: 4 }]);
+      state.players.find((player) => player.id === actor)!.bonusPoints += 8;
+      const { players } = turnFor(state, actor, level).view;
+      const scoreOf = (id: string) => players.find((player) => player.id === id)!.publicScore;
+      // 行動者全場最高，候選人在對手中最高。
+      expect(scoreOf(actor)).toBeGreaterThan(scoreOf(ids[0]!));
+      for (const player of players) {
+        if (player.id !== actor && player.id !== ids[0]) expect(scoreOf(ids[0]!)).toBeGreaterThan(player.publicScore);
+      }
       expect(answer(state, actor, level)).toEqual({ command: { type: 'cloth.steal', victim: ids[0] }, hook: 'answerPending' });
     });
   }
