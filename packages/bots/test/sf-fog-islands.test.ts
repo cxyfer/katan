@@ -638,13 +638,46 @@ describe('Fog Islands: the exploration plan', { timeout: GAME_TIMEOUT }, () => {
     }
   });
 
-  it('keeps the three best candidates, nearer ones first', () => {
+  it('keeps the three best candidates', () => {
     const state = frontierBoard('ship', 1);
     setHand(state, SELF, {});
     const plans = explorePlans(state);
     expect(plans).toHaveLength(3);
     expect(plans.map((plan) => plan.score)).toEqual([...plans.map((plan) => plan.score)].sort((a, b) => b - a));
     expect(explorePlans(state, 'standard', { roads: 0 })[0]!.ships).toHaveLength(1);
+  });
+
+  it('values a path by the best hex its last piece touches', () => {
+    const empty = emptyBoard();
+    const { model } = turnFor(empty);
+    let checked = 0;
+    for (const [from, info] of topologyOf(empty).edges.entries()) {
+      if (checked > 0 || !info.hexes.some((hex) => empty.board.layout.terrain[hex] === 'sea')) continue;
+      const start = cloneState(empty);
+      ship(start, SELF, from);
+      for (const { edge, path, hexes } of explorePaths(turnFor(start).model, 'ship', 1)) {
+        if (checked > 0 || path.length !== 1 || hexes.length < 2) continue;
+        const ends = model.topo.edges[edge]!.vertices;
+        for (const full of hexes) {
+          // 在 `full` 的三個相間交叉點放對手建築（避開終點邊的兩端），這格就蓋不了聚落。
+          for (const parity of [0, 1]) {
+            const corners = [0, 2, 4].map((at) => model.hexVertices[full]![at + parity]!);
+            if (checked > 0 || corners.some((vertex) => ends.includes(vertex))) continue;
+            const state = cloneState(start);
+            for (const vertex of corners) settle(state, 'p2', vertex);
+            setHand(state, SELF, {});
+            const turn = turnFor(state);
+            const remaining = fogRemaining(turn.view)!;
+            const values = hexes.map((hex) => fogHexValue(turn.model, turn.economy.weights, remaining, hex));
+            const plan = explorePlans(state, 'standard', { roads: 0 }).find((candidate) => candidate.ships!.at(-1) === edge);
+            if (!plan || Math.max(...values) === Math.min(...values)) continue;
+            expect(plan.value).toBeCloseTo(Math.max(...values), 10);
+            checked += 1;
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 
   it('caps ship routes at four for standard and two for easy', () => {
@@ -892,6 +925,49 @@ describe('Fog Islands: choosing which hex to reveal', { timeout: GAME_TIMEOUT },
           (vertex) => !state.board.buildings[vertex] && model.neighbors[vertex]!.every((next) => !state.board.buildings[next]),
         );
         if (!room) continue;
+        expect(choose(withFrame(state, ascending(full, open)))).toBe(open);
+        checked += 1;
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  it('prefers the higher value even when the deck is nearly spent and its own pieces touch the other hex', () => {
+    const empty = emptyBoard();
+    const { model } = turnFor(empty);
+    const map = fogIslandsMap(3);
+    let checked = 0;
+    for (const full of fogOf(empty)) {
+      for (const open of fogOf(empty)) {
+        if (checked > 0 || full === open) continue;
+        if (model.hexVertices[open]!.some((vertex) => model.hexVertices[full]!.includes(vertex))) continue;
+        // 只留 `full`、`open` 與另一格沒翻開，把其他格翻成讓牌庫剩兩格海與一格牧場、圓片剩 12。
+        const state = cloneState(empty);
+        const third = fogOf(state).find((hex) => hex !== full && hex !== open)!;
+        const revealed = fogOf(state).filter((hex) => hex !== full && hex !== open && hex !== third);
+        const left: Record<string, number> = { ...FOG_TILES, sea: FOG_TILES.sea - 2, pasture: FOG_TILES.pasture - 1 };
+        const tiles = Object.entries(left).flatMap(([tile, count]) => Array.from({ length: count }, () => tile as FogTile));
+        expect(tiles).toHaveLength(revealed.length);
+        const discs = map.discs.slice();
+        discs.splice(discs.indexOf(12), 1);
+        revealed.forEach((hex, index) => {
+          state.board.layout.terrain[hex] = tiles[index]!;
+          if (tiles[index] !== 'sea') state.board.layout.numbers[hex] = discs.shift()!;
+        });
+        slotOf(state).fog!.hexes = [full, open, third];
+        // 自己的建築碰到 `full` 三個交叉點（也讓它旁邊蓋不了聚落），`open` 一個都沒碰到。
+        for (const index of [0, 2, 4]) settle(state, SELF, model.hexVertices[full]![index]!);
+        const room = model.hexVertices[open]!.some(
+          (vertex) => !state.board.buildings[vertex] && model.neighbors[vertex]!.every((next) => !state.board.buildings[next]),
+        );
+        if (!room) continue;
+        const turn = turnFor(state);
+        const remaining = fogRemaining(turn.view)!;
+        expect(remaining.tiles).toMatchObject({ sea: 2, pasture: 1 });
+        expect(remaining.discs).toEqual([12]);
+        const [low, high] = [full, open].map((hex) => fogHexValue(turn.model, turn.economy.weights, remaining, hex));
+        expect(high!).toBeGreaterThan(low!);
+        expect(high! - low!).toBeLessThan(0.03);
         expect(choose(withFrame(state, ascending(full, open)))).toBe(open);
         checked += 1;
       }

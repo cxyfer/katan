@@ -12,7 +12,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { GameState, GameView } from '@katan/rules';
-import { heuristicPolicy } from '../src/heuristic.ts';
+import { heuristicPolicy, turnContext } from '../src/heuristic.ts';
 import { fogRemaining } from '../src/modules/seafarers/scenarios/fog.ts';
 import type { BotLevel, BotPolicy } from '../src/types.ts';
 import { baseProfileFor, cloneState, GAME_TIMEOUT, historyOf, runBotGame, setHistory, viewFor } from './harness.ts';
@@ -131,6 +131,10 @@ describe('Fog Islands: decisions do not read this turn\'s fog.revealed either', 
           const policy = heuristicPolicy(level);
           const ctx = { ...contextOf(actor), level };
           expect(policy.decide(other, ctx), `seq ${state.seq} ${level}`).toEqual(policy.decide(original, ctx));
+          // 下一個指令常常看不出計畫價值的變化，另外比整份計畫。
+          expect(turnContext(other, ctx, level).economy.plans, `plans seq ${state.seq} ${level}`).toEqual(
+            turnContext(original, ctx, level).economy.plans,
+          );
         }
       }
     }

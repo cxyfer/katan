@@ -48,8 +48,11 @@ export const EASY_MAX_EXPLORE_SHIPS = 2;
 /** 一張資源牌折成的勝利分當量：發展卡的基準值 0.55 除以它的 3 張成本。乘上該資源的權重後使用。 */
 export const EXPLORE_CARD_VP = 0.18;
 
-/** `fog.choose` 的比較順序：期望值優先，其次自己的路網碰到幾個交叉點，最後相鄰幾格已知陸地（最多 6）。 */
-const CHOICE_VALUE_SCALE = 1000;
+/**
+ * `fog.choose` 的比較順序：期望值優先，其次自己的路網碰到幾個交叉點，最後相鄰幾格已知陸地（最多 6）。
+ * 同一次選擇裡期望值只差開拓點值，最小的非零差約 0.003；乘上這個倍數後仍遠大於後兩項的總和（最多 66）。
+ */
+const CHOICE_VALUE_SCALE = 1_000_000;
 const CHOICE_CONTACT_SCALE = 10;
 
 export function isFogScenario(model: BoardModel): boolean {
