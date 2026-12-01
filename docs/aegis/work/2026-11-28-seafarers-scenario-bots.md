@@ -633,7 +633,7 @@ spec 沒給公式或前後不一致、由實作決定的部分（未經使用者
 |---|---|
 | `seafarers/scenarios/tribe.ts`（新） | `siteBlocked`（沒有碰到有圓片格的路口）；禮物估值 `giftValue`、`portGain`、`hasHarborSite`；航線 `giftRoutes`；計畫 `seafarers.gift` 與它的下一步；移船候選 `tribeGiftMoves` 與保護 `lengthensRoute`；`harbor.place` 策略。都以 `scenario === 'forgotten-tribe'` 為條件（航線與港口只在有禮物或港口 frame 時有作用） |
 | `seafarers/plan.ts` | 掛上 `siteBlocked`、禮物計畫（排在其他模組計畫之後）與 `planStep`；`6f3b86a` 起本劇本的沿海聚落計畫也看禮物（`tribe.ts` 的 `giftAccessValue`、`noGiftRoute`） |
-| `seafarers/actions.ts` | 移船分成島嶼與禮物兩部分：easy 的「不移船」只在本劇本放寬到禮物移船；島嶼移船另外不拖長禮物航線；免費路線照禮物計畫的下一艘船，接近分數把禮物邊算進目標 |
+| `seafarers/actions.ts` | 移船分成島嶼與禮物兩部分：easy 的「不移船」只在本劇本放寬到禮物移船；島嶼移船另外不拖長禮物航線；免費路線照禮物計畫的下一艘船，接近分數把禮物邊算進目標；`0d80125` 起掛 `phase`（`seafarersPhase`）送出必勝的拿禮物步（`tribe.ts` 的 `tribeWinningStep`） |
 | `seafarers/frames.ts` | `seafarers.harbor` frame 由 `responders[0]` 以策略作答 |
 | `seafarers/index.ts` | `SUPPORTED_SCENARIOS` 加 `forgotten-tribe` |
 | bots 測試 | `sf-forgotten-tribe.test.ts`（新）；`modules/seafarers.ts` 的 `hideDifferently` 把邊上的禮物牌與對手的 `newDevCards` 和 `devDeck` 互換；`sf-fair.test.ts` 加 S5（必取樣：moveRobber、freeRoads、海盜在海上、待放港口、邊上有發展牌禮物、對手剛拿到禮物牌）；`families.ts`、`support.test.ts`、`sf-duty.test.ts` 同步 |
@@ -1085,5 +1085,5 @@ spec 沒給公式或前後不一致、由實作決定的部分（未經使用者
 - `noGiftRoute` 看海盜、`giftAccessValue` 不看：海盜暫時擋住上限內所有航線時，現有棋子的航線會算進每個沿海路口的出海價值，沒有帶來新航線的路口也可能被規劃。改成一致的變體量過，沒有比較好（見「沿海聚落看禮物」）。
 - `noGiftRoute` 把到得了但價值 0 的港口也算到得了：上限內只剩這種禮物時，不會為其他禮物蓋沿海聚落。沒有量過。
 - 沿海聚落改動對棋力只有 `mixedLevels` 勝局與 Q3 30 局的粗估。
-- 切片計畫 §3：第 13 列沒有新鉤子可移除；第 14 列的敘述在 SB1 已改成只指尚未開放的劇本，不需再改。
+- 切片計畫 §3：第 13 列：`0d80125` 起 SF 模組提供 `phase`，已從 `sf-duty.test.ts` 的清單移除；第 14 列的敘述在 SB1 已改成只指尚未開放的劇本，不需再改。
 - 待辦：開 PR 前的雙審與最新 head 的 `pnpm verify`。

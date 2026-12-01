@@ -626,7 +626,7 @@ describe('module registration (SF-1)', () => {
     // 布匹產地（SB5）起提供：小島不能蓋、海盜偷牌改偷布匹。
     expect(typeof module.economy?.siteBlocked).toBe('function');
     expect(typeof module.answerPending).toBe('function');
-    // 世外部落（SB4）起提供：致勝移船接管行動階段。
+    // 世外部落（SB4）起提供：必勝的拿禮物步（移船或造船）接管行動階段。
     expect(typeof module.phase).toBe('function');
   });
 
