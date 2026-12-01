@@ -226,6 +226,19 @@ const fogOf = (state: GameState): number[] => slotOf(state).fog!.hexes;
 
 const emptyBoard = (players: 3 | 4 = 3): GameState => emptySeafarersGame(players, 0, 'action', PROFILE);
 
+/**
+ * 一格的兩組相間交叉點（各三個、彼此不相鄰，放建築不違反距離規則，任一組都讓六個交叉點蓋不了聚落）。
+ * `hexVertices` 依編號排列，不是繞圈順序。
+ */
+function alternateCorners({ hexVertices, neighbors }: TurnContext['model'], hex: number): [number[], number[]] {
+  const corners = hexVertices[hex]!;
+  const side = new Map([[corners[0]!, 0]]);
+  for (const [vertex, own] of side) {
+    for (const next of neighbors[vertex]!) if (corners.includes(next) && !side.has(next)) side.set(next, 1 - own);
+  }
+  return [corners.filter((vertex) => side.get(vertex) === 0), corners.filter((vertex) => side.get(vertex) === 1)];
+}
+
 /** 只看探索計畫；`left` 覆寫棋子存量。 */
 function explorePlans(state: GameState, level: BotLevel = 'standard', left: Record<string, number> = {}): Plan[] {
   const { model, economy } = turnFor(state, SELF, level);
@@ -660,8 +673,7 @@ describe('Fog Islands: the exploration plan', { timeout: GAME_TIMEOUT }, () => {
         const ends = model.topo.edges[edge]!.vertices;
         for (const full of hexes) {
           // 在 `full` 的三個相間交叉點放對手建築（避開終點邊的兩端），這格就蓋不了聚落。
-          for (const parity of [0, 1]) {
-            const corners = [0, 2, 4].map((at) => model.hexVertices[full]![at + parity]!);
+          for (const corners of alternateCorners(model, full)) {
             if (checked > 0 || corners.some((vertex) => ends.includes(vertex))) continue;
             const state = cloneState(start);
             for (const vertex of corners) settle(state, 'p2', vertex);
@@ -920,7 +932,7 @@ describe('Fog Islands: choosing which hex to reveal', { timeout: GAME_TIMEOUT },
         // `full` 的三個相間交叉點放建築（一個是自己的），六個交叉點都蓋不了；`open` 不與它共用交叉點。
         if (model.hexVertices[open]!.some((vertex) => model.hexVertices[full]!.includes(vertex))) continue;
         const state = cloneState(empty);
-        for (const index of [0, 2, 4]) settle(state, index === 0 ? SELF : 'p2', model.hexVertices[full]![index]!);
+        alternateCorners(model, full)[0].forEach((vertex, index) => settle(state, index === 0 ? SELF : 'p2', vertex));
         const room = model.hexVertices[open]!.some(
           (vertex) => !state.board.buildings[vertex] && model.neighbors[vertex]!.every((next) => !state.board.buildings[next]),
         );
@@ -956,7 +968,7 @@ describe('Fog Islands: choosing which hex to reveal', { timeout: GAME_TIMEOUT },
         });
         slotOf(state).fog!.hexes = [full, open, third];
         // 自己的建築碰到 `full` 三個交叉點（也讓它旁邊蓋不了聚落），`open` 一個都沒碰到。
-        for (const index of [0, 2, 4]) settle(state, SELF, model.hexVertices[full]![index]!);
+        for (const vertex of alternateCorners(model, full)[0]) settle(state, SELF, vertex);
         const room = model.hexVertices[open]!.some(
           (vertex) => !state.board.buildings[vertex] && model.neighbors[vertex]!.every((next) => !state.board.buildings[next]),
         );
