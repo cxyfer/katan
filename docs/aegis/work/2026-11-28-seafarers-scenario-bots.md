@@ -1380,3 +1380,60 @@ PR 前的審查加反駁驗證確認了下列問題（都不擋合併），全�
 ### 併入前的最終基準
 
 SB6 以 `cf9037c`（#257）併入後，本分支 rebase 到它上面：與驗證過的 `6281923`（疊在 SB6 的 `546a273`）tree 相同。上面的 `8259276` 到 `546a273` 之間只多 SB6 的保留規則修正（只影響卡坦奇觀），決策雜湊比對沒有重跑。本節引用的舊 commit 編號依序對應分支上的 `aa9587a`（平台）、`c793257`（船線）、`9404244`、`caa5a26`、`6addfbb`、`da08041`。開 PR 前的 `pnpm verify` 結果寫在 PR 內文。
+
+## SB7b：S7 戰船與進攻時機（開放 `pirate-islands`）
+
+分支 `feat/sf-bots-pirate-islands`，基準 `6281923`（SB7a 分支 head；SB7a 還沒併入 release，疊在 `release/v0.4.7` @ `cf9037c` 的內容之上）。實作 commit `6ecf9ea`。沒有改 rules、server 原始碼與 web，沒有重錄任何 fixture。
+
+### 內容
+
+| 位置 | 內容 |
+|---|---|
+| `seafarers/scenarios/pirateIslands.ts` | `warshipOutlook`（`W_eff` 的各項）；`admitShip` 加難度參數與門檻（付費、免費、移船三個入口）；船線計畫在戰船不足時停在接上前一格；`seafarers.warship` 計畫與下一步；`pirateWarshipPlay`（`dev.playKnight { hex: null }`）；`pirateWinningStep` |
+| `seafarers/plan.ts`、`actions.ts`、`bandit.ts`、`index.ts` | 掛上戰船計畫與下一步、行動階段的打騎士候選、`preroll` 的海盜巢穴分支（兩種難度，不經 `pirateOptions`）、`phase` 的致勝步；`SUPPORTED_SCENARIOS` 加 `pirate-islands` |
+| `test/modules/seafarers.ts`、`harness.ts` | `seafarersKit.progress`：移除的 lair 數加上所有人的 `playedKnights`（本劇本每張騎士剛好改裝一艘，所以等於 `warship.converted` 次數），其他劇本恆為 0。`PROFILE_LIMITS` 仍是暫訂的 8000 步、N=80，只改註解 |
+| bots 測試 | `sf-pirate-islands.test.ts`（新）：B-GAME（每個人數、種子各一個 `it`）、B-POLICY-SEA、Q2、決定性、I9；`sf-scenario-game.ts` 加 `perSeed`、`seaModel` 與帶 `StepInfo` 的 `stepProblems`；`families.ts` 登記三個 S7 測試檔；`support.test.ts`（最後一個劇本開放，刪掉拒絕測試）、`sf-duty.test.ts`、`sf-scenarios-fixed.test.ts` 同步 |
+| `sf-pirate-line*.ts` | SB7a 的 600 步 B-POLICY-SEA 併進新檔的整局 B-GAME（有戰船之後對局會在 600 步前結束）；路徑 parity 改成「到達目標，或戰船不足時停在前一格」；固定盤面加 `arm`、`approachBoard`、`rulesThreshold` |
+| server 測試 | `seafarers-scenario-bots.test.ts`：八列都改成可加入，另加 `pirate.gift` 由保底接手、重啟後繼續作答；`bots.test.ts` 刪掉拒絕清單的測試；registry 與 `seafarers-pirate-islands.test.ts` 同步 |
+| 文件 | `docs/SPEC.md` §4.9、§5.7（含矩陣 S7 列）、`docs/API.md`、`docs/FIDELITY.md`（profile 列與 R-SFX-S7）、劇本 spec §7.4、bot spec §5.6 加實作註記 |
+
+策略與參數（實作值，沒有依對局校準；`W_STD = 4`、`W_EASY = 3` 是 spec 初值）：
+
+- `W_eff = max(2, min(W, 船線戰船 + 手上的騎士 + 牌堆可能剩下的騎士))`。戰船讀投影的 `warships` 與船線（B-GAME 逐步核對等於規則端 `lineWarships`）；配件表騎士數由 `profile.devDeck` 推得（4 人局把分數牌算進去）。
+- 門檻：延伸會到堡壘、自己的堡壘還有 lair、而且船線戰船 < `W_eff` 時，`admitShip` 回 null。判定用放置前的船線戰船數。
+- `seafarers.warship`：堡壘未收復、牌堆非空、`差 = W_eff − 船線戰船 − 手上騎士` 與 `可改裝的船 − 手上騎士` 的較小者大於 0、船線走得通時產生。停在接上前一格時價值 `WARSHIP_VALUE = LINE_VALUE = 2`；否則 `2 × 補得上的數量 / W_eff / (1 + 停下來之前還要造的船數)`。
+- 打騎士的候選分數 0.95（低於立即建造，高於移船 0.9）。
+- 致勝步：收復後差 1 分時付得起的城市、村落；只剩 1 枚 lair、船線戰船 ≥ 7、`attackOnEnd` 而且收復的 1 分就夠時送 `turn.end`。
+
+戰船計畫價值的取捨：先試過不看距離的 `2 × 補得上的數量 / W_eff`。開局時它常是主要計畫、保留羊毛，SB7a 的重開固定盤面上 easy 拿著 1 木 1 羊直接結束回合。改成再依距離打折。實作期間的暫存比較（提交前的工作樹，3、4 人 × 種子 101–120 共 40 局，暫存腳本不提交；三種都 40／40 終局）：不看距離，擲骰中位數 98、進攻中 `warships ≥ 3` 94.4%；看距離 94、92.7%；停下來之前一律不高於 base 發展卡 93、92.3%。其中「看距離」的版本在船線走不通時還沒有省略計畫，和提交版略有不同，沒有重量。
+
+### 實測（`6ecf9ea`）
+
+200 局樣本、其他劇本的雜湊比對與 mutation 在提交前的工作樹量測，bot 原始碼與 `seafarersKit` 同 `6ecf9ea`；下面的測試批次在提交後重跑。
+
+- 測試（`--maxWorkers 1 --testTimeout 120000`）：bots 12 檔（`sf-golden`、`golden-base`、三個 S7 檔、劇本保底／固定盤面／fuzz、`sf-duty`、`support`、`matrix`、`harness-guards`）249 passed、1 skipped；另 21 檔（`sf-islands-parity`、`sf-frames`、`sf-decisions`、`sf-sea`、`sf-coast`、`sfck-strategy`、`sfck-duty`、`sfck-hooks`、`skeleton`、`guard`、`keep-candidate`、七個其他劇本檔、`policy-instrument`、`bench-args`、`bench-stats`）701 passed、7 skipped；server 7 檔（劇本 bot 座位、海盜巢穴、registry、`bots`、`rooms`、`session`、`seafarers-bots`）127 passed。`sf-golden`、`golden-base` 0 差異。bots（含 bench）與 server 型別檢查通過。
+- CI 種子（種子 1）：
+
+| 人數 | 步數 | 最長無創新高（含 `progress`） | `fortress.attacked` | 其中 `warships ≥ 3` | 改裝戰船 std／easy |
+|---|---|---|---|---|---|
+| 3p | 361 | 12 | 7 | 7 | 7／7 |
+| 4p | 496 | 10 | 15 | 15 | 10／9 |
+
+- 其他劇本決策不變（SB-D7）：以暫存腳本分別打包 `6281923` 與本實作的 rules、bots，跑 New Shores 與 SF+CK（含 paired）、其他七個劇本 × 各人數 × 各 setup mode × 種子 1–3（`mixedLevels`，看門狗關閉），102 局的步數、seq、勝者、結束原因、拒絕數與決策雜湊逐局相同。
+- 較大樣本（暫存腳本；3、4 人 × 種子 1–100 共 200 局，`mixedLevels`，步數與看門狗用暫訂上限，`progress` 啟用）：200 局全部 `fortressRecaptured`，0 拒絕、卡死、看門狗、保底代打。步數中位數 408、p95 525、最多 677；最長無創新高（含 `progress`）中位數 10、p95 17、最多 22。進攻 1,898 次，其中 `warships ≥ 3` 1,870 次（98.5%）；把種子切成 20 個 5 種子 × 3、4 人的組，最低 90.8%。每一步另以規則端試套用城市與村落：77 個有當場致勝建造的決策沒有漏掉；船線接上堡壘時戰船不到門檻的次數 0（含保底）；移船 65 次，沒有同一座位把船移回原處；單一視窗最多 14 個指令；decide 最大 74 ms。勝者 standard 154、easy 46（混座，不是 Q3）。沒有量不含 `progress` 的停滯。
+- 停在接上前一格時一定有船可改：空盤面上從任一起點算，停下時的船線至少 6 艘，大於 `W_STD`（暫存腳本，3、4 人各座位）。
+- Mutation 確認（暫存腳本逐一破壞、跑新測試檔的固定盤面、還原）：打騎士 6、戰船計畫 11、`W_eff` 14、門檻與停在前一格 14、致勝步 7、`progress` 3，共 55 個全部讓測試失敗；第一輪有 2 個存活（停下時取全額、必勝結束回合），補斷言後重跑通過。server 另 2 個（保底不回答 `pirate.gift`、不開放劇本）讓新測試失敗。
+
+### 偏離與待辦
+
+spec 沒給公式或前後不一致、由實作決定的部分（未經使用者確認）：
+
+- **`W_eff` 的手牌騎士含本回合剛買的。** spec 寫「手上可打的騎士」，牌堆那一項扣的是「自己手上的騎士」；只算可打的話，剛買的那張兩邊都漏掉，門檻會低一格、提早接上。取門檻較高（較晚進攻）的讀法。
+- `seafarers.warship` 的價值公式與產生條件（見上），包含堡壘收復後與船線走不通時不產生。
+- 門檻用放置前的船線戰船數；把船線外的戰船移上去接堡壘時不把它算進去（偏保守）。
+- **門檻沒有「差一步獲勝」的例外。** 只剩 1 枚 lair、分數夠、戰船 2 到 `W_eff − 1` 時，接上堡壘只是有機會贏，照 spec 不接。必勝（≥ 7 艘）時門檻本來就不擋。
+- 切片計畫沒有的 `phase` 致勝步（含必勝的 `turn.end`）。只處理一步致勝；銀行交易後建造這種兩步的沒有接管。
+- 保底在 Road Building 裡仍可能在戰船不足時接上堡壘（spec 允許）；200 局樣本裡 0 次。
+- 退回與解圍的落點也經 `admitShip`，但沒有構造出「退回或解圍的落點剛好接上堡壘」的固定盤面；移船入口的門檻只由延伸移船的固定盤面涵蓋。
+
+待辦（校準者）：`BOTS_SEEDS=10`、Q2 判定、`PROFILE_LIMITS` 定稿、Q3 bench 與 `W_STD`／`W_EASY`／`WARSHIP_VALUE`／`LINE_VALUE` 的對照；`pnpm verify` 與整個套件這一步沒有跑；SB7a 併入 release 後要 rebase。
