@@ -553,6 +553,21 @@ describe('Cloth for Catan: the pirate', { timeout: GAME_TIMEOUT }, () => {
     }
   });
 
+  it('does not count an opponent who only has a road beside the hex', () => {
+    const { state, hexes } = pirateBoard();
+    const hex = hexes[0]!;
+    const edge = turnFor(state).model.topo.edges.findIndex((info, at) => !state.board.roads[at] && info.hexes.includes(hex));
+    expect(edge).toBeGreaterThanOrEqual(0);
+    // 規則端的偷牌候選人只看船；道路不算。
+    state.board.roads[edge] = { player: 'p3', ship: false };
+    const score = (cards: number): number => {
+      const board = cloneState(state);
+      setHand(board, 'p3', { ore: cards });
+      return scoreAt(turnFor(board), hex);
+    };
+    expect(score(8)).toBeCloseTo(score(0), 8);
+  });
+
   it('ignores cloth in the other scenarios', () => {
     const { state, hexes } = pirateBoard();
     const score = (victim: number): number => {
