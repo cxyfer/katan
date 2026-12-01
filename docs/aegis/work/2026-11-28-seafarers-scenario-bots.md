@@ -622,3 +622,76 @@ spec 沒給公式或前後不一致、由實作決定的部分（未經使用者
 - 免費路線中不在任何計畫第一步上的船，接近分數仍只看島嶼與部落計畫（探索計畫沒有目標路口，`vertex: null`）；影響沒有量測。
 - 切片計畫 §3：第 13 列沒有新鉤子可移除；第 14 列的敘述在 SB1 已改成只指尚未開放的劇本，不需再改。
 - 待辦：開 PR 前的雙審與最新 head 的 `pnpm verify`。
+
+## SB4：開放世外部落（S5）
+
+分支 `feat/sf-bots-forgotten-tribe`，基準 `42f7ebf`（含 SB0a–SB0c、SB1、SB2、SB5、SB3：#247–#253）。實作 commit `8ba1289`。
+
+### 內容
+
+| 位置 | 內容 |
+|---|---|
+| `seafarers/scenarios/tribe.ts`（新） | `siteBlocked`（沒有碰到有圓片格的路口）；禮物估值 `giftValue`、`portGain`、`hasHarborSite`；航線 `giftRoutes`；計畫 `seafarers.gift` 與它的下一步；移船候選 `tribeGiftMoves` 與保護 `lengthensRoute`；`harbor.place` 策略。都以 `scenario === 'forgotten-tribe'` 為條件（航線與港口只在有禮物或港口 frame 時有作用） |
+| `seafarers/plan.ts` | 掛上 `siteBlocked`、禮物計畫（排在其他模組計畫之後）與 `planStep` |
+| `seafarers/actions.ts` | 移船分成島嶼與禮物兩部分：easy 的「不移船」只在本劇本放寬到禮物移船；島嶼移船另外不拖長禮物航線；免費路線照禮物計畫的下一艘船，接近分數把禮物邊算進目標 |
+| `seafarers/frames.ts` | `seafarers.harbor` frame 由 `responders[0]` 以策略作答 |
+| `seafarers/index.ts` | `SUPPORTED_SCENARIOS` 加 `forgotten-tribe` |
+| bots 測試 | `sf-forgotten-tribe.test.ts`（新）；`modules/seafarers.ts` 的 `hideDifferently` 把邊上的禮物牌與對手的 `newDevCards` 和 `devDeck` 互換；`sf-fair.test.ts` 加 S5（必取樣：moveRobber、freeRoads、海盜在海上、待放港口、邊上有發展牌禮物、對手剛拿到禮物牌）；`families.ts`、`support.test.ts`、`sf-duty.test.ts` 同步 |
+| server 測試 | `seafarers-scenario-bots.test.ts` 的 S5 改成可加入；`bots.test.ts`、`seafarers-scenarios-registry.test.ts`、`seafarers-forgotten-tribe.test.ts` 同步 |
+| 文件 | `docs/SPEC.md` §4.9、§5.7（含矩陣 S5 列）、`docs/API.md`、`docs/FIDELITY.md`（S5 與 S10b）、spec §5.4 加實作註記 |
+
+策略與參數（實作值，沒有依對局調校；spec 沒給公式的部分見下面的「偏離與待辦」）：
+
+- 禮物價值（勝利分當量）：VP 標記 1；發展牌 0.55（投影沒有身分）；港口 0.14 × Σ 長期產能 ×（1/新匯率 − 1/現在匯率），現在沒有可放的海岸邊時乘 0.5。現在匯率讀 `hints.bankRates`。價值 0 的港口不規劃、不移船。
+- 航線：`searchShips` 到禮物邊任一端點再加禮物邊；不放在海盜旁或已占用的邊。接續條件與規則端的 `canPlaceShip` 相同，接不回建築的自己的船本來就是起點，所以不需要 `detached`。
+- 計畫：船 ≤ 4 艘（easy ≤ 3），不超過存量；只有船的成本，eta 每艘 +0.35；下一艘就拿到 VP 標記時算立即得分；依分數保留前 3 名（同分先取船數少的，再取 edge 較小者）。
+- 移船：`movableShips` 的 targets 含禮物邊就產生候選，分數是禮物價值。略過兩種：拖長其他保護中的船計畫（以移動後的盤面算；島嶼聚落計畫與禮物計畫，容量都以「存量 + 1」計）；自己持有最長道路、移完不足 5 段或比別人短。
+- `harbor.place`：先比匯率改善量，再比放下後其他可放的邊數（港口要隔一條邊），同分取 edge 較小者；easy 在前 3 名裡挑。
+
+### 實測（`8ba1289`）
+
+- `sf-golden`、`golden-base` 0 差異，fixture 未重錄。
+- 其他 Seafarers 劇本行為不變：以不提交的暫存腳本在 `42f7ebf` 的 bot 原始碼與提交前的工作樹（bot 原始碼同 `8ba1289`）各跑四島群島、穿越荒漠、新世界、布匹產地、未知海域、New Shores、海盜巢穴、喀坦奇觀 × 3、4 人 × 各 setup mode × 種子 1–4（`mixedLevels`，最多 700 步），104 局的決策雜湊逐局相同。
+- 測試（工作樹的 bot 與 server 程式碼同 `8ba1289`）：`sf-golden`、`golden-base`、`sf-forgotten-tribe`、`sf-fair`（83 passed、1 skipped）；`sf-duty`、`support`、`matrix`、劇本保底／固定盤面／fuzz、`sf-islands-parity`、`sf-frames`、`sf-fuzz`、`sf-sea`、`sf-decisions`、`policy-instrument`、`history-invariance`（13 檔 312 passed）；其他五個已開放劇本、`sf-game`、`sfck-fair`（7 檔 144 passed、5 skipped）；server 的劇本 bot 座位、世外部落、registry、`bots`、variable setup（81 passed）；bots 與 server 的型別檢查。提交後在 `8ba1289` 重跑 `sf-forgotten-tribe`、`sf-golden`、`golden-base`、`sf-fair`、`sf-duty`、`support`、`matrix`（7 檔 156 passed、1 skipped）與 bots 型別檢查。沒有跑整個套件、`pnpm verify` 與 `BOTS_SEEDS=10`。
+- CI 種子數（種子 1）的 Q1 與 B-POLICY-SEA 通過：
+
+| 人數／setup | 步數 | 最長無創新高 | `tribe.gift` | 拿到禮物的造船或移船 std／easy | 策略 `harbor.place` |
+|---|---|---|---|---|---|
+| 3p fixed | 405 | 22 | 0 | 0／0 | 0 |
+| 3p variable | 342 | 11 | 0 | 0／0 | 0 |
+| 4p fixed | 561 | 13 | 4 | 4／0 | 1 |
+| 4p variable | 549 | 8 | 2 | 2／0 | 1 |
+
+- 暫存腳本（不提交）：3、4 人 × fixed／variable（`mixedLevels`）的種子 1–5（20 局，與發版局相同的組合）與種子 1–30（120 局）。對照組是同一份 tree 只把 easy 的上限改回 2。這不是發版閘門；閘門、Q3 與 `PROFILE_LIMITS` 定稿由校準步驟做。
+
+| 指標 | 20 局 | 20 局（easy ≤ 2） | 120 局 | 120 局（easy ≤ 2） |
+|---|---|---|---|---|
+| 終局／拒絕或卡死／策略閒置的保底 | 20／0／0 | 20／0／0 | 120／0／0 | 120／0／0 |
+| `tribe.gift`（平均每局） | 44（2.2） | 37（1.85） | 186（1.55） | 151（1.26） |
+| 有禮物的局 | 11 | 11 | 52 | 48 |
+| VP／發展牌／港口 | 17／12／15 | 17／8／12 | 76／51／59 | 67／36／48 |
+| 拿到禮物的造船 std／easy | 31／8 | 32／0 | 138／41 | 141／0 |
+| 拿到禮物的移船 std／easy | 5／0 | 5／0 | 6／1 | 10／0 |
+| `harbor.place`（策略／總數） | 15／15 | 12／12 | 58／58 | 46／46 |
+| 付費與免費造船 std／easy | 104／20 | 102／1 | 475／105 | 488／11 |
+| 步數 中位數／p95／最多 | 468／617／617 | 468／586／586 | 435／635／856 | 440／642／856 |
+| 最長無創新高 中位數／p95／最多 | 12／22／22 | 12／22／22 | 13／24／35 | 13／24／35 |
+
+- spec §7.2 的基線是平均每局 0.7 次、而且一拿到港口就卡死。120 局的 1.55 只比門檻 1.5 高一點，68 局完全沒有禮物。
+- 移船（120 局，easy ≤ 3）：拿禮物 7 次、其他 7 次。把剛移到的船移回原位 0 次；同一艘船再次被移動，兩類各 1 次。移完讓某份禮物（4 艘以內、含沒保留成計畫的與價值 0 的）要多造船：拿禮物 2 次、其他 1 次；讓最近的那份變遠：各 1 次。另一支暫存腳本確認這 3 次變長的禮物都不在移動前保留的禮物計畫裡，保留的計畫被拖長 0 次。因移船丟掉最長道路 0 次。
+- Mutation 確認（暫存腳本逐一破壞、跑對應測試、還原）：`siteBlocked`（失效、不看劇本、沒掛上）；三種估值、港口改善量的各項與無海岸折扣；航線（深度、占用、海盜、端點）；計畫（兩種難度的上限、存量、價值 0、eta、立即得分、排序、前 3 名、劇本條件、掛載）；`planStep`；免費路線與接近目標；移船候選（easy 例外、easy 不做島嶼移船、分數、targets、價值 0、島嶼與禮物兩種保護、島嶼移船的禮物保護、存量 + 1、最長道路的四個條件）；`harbor.place`（掛載、responder、排序各鍵）；B-FAIR 的禮物牌互換（邊上、`newDevCards`、沒呼叫、換到自己的牌）。第一輪的存活項：前 3 名與 responder 補了測試；三個是等價寫法（2:1 匯率取 min、多餘的 easy 提前返回、以 open 數當分數），前兩個改掉多餘的寫法。
+
+### 偏離與待辦
+
+spec 沒給公式或前後不一致、由實作決定的部分（未經使用者確認）：
+
+- **easy 的禮物航線上限 3 艘，不是 §4.5 世外部落列的 2 艘。** 單一主島聚落到最近的禮物邊至少 3 艘（固定盤面測試），而 easy 設置時只放路；上限 2 艘時 120 局 easy 造船 11 次、拿到禮物 0 次，過不了 §7.2 的共同門檻。3 艘是 §4.5 一般列的上限。要維持 2 艘就得放掉共同門檻或讓 easy 在設置放船，都需要使用者決定。
+- 港口估值的公式、0.14 與 0.5 是實作決定；「沒有海岸村落」讀成「現在沒有可放港口的邊」（有海岸村落但旁邊已有港口也打折）。暫存中、還沒放下的港口不算進現在匯率。
+- `harbor.place` 的邊：同一種港口放哪裡匯率都一樣，改以保留之後可放的位置決定。
+- 「easy 解除移船限制」只解除到禮物移船；easy 在世外部落仍不為島嶼計畫移船。
+- 移船保護與最長道路的檢查不在切片計畫內。保護只看目前保留的計畫（各前 3 名），排在後面、超過上限或價值 0 的禮物航線不受保護（上面的 2＋1 次）。
+- 禮物計畫的價值只算目標禮物；路徑經過其他禮物邊時順路拿到的不加分。
+- 海盜評分與打騎士移海盜仍只看島嶼聚落計畫，沒有算禮物航線；影響沒有量測。
+- 設置沒有改：起始村落與開局船不看禮物（`islandSetupBonus` 在本劇本恆為 0，因為其他島都不能蓋）。沒有離禮物夠近的建築時不會去拿，這是 68／120 局沒有禮物的可能原因之一，沒有分析。
+- 切片計畫 §3：第 13 列沒有新鉤子可移除；第 14 列的敘述在 SB1 已改成只指尚未開放的劇本，不需再改。
+- 待辦：`BOTS_SEEDS=10` 的發版閘門、`PROFILE_LIMITS` 定稿、Q3，開 PR 前的雙審與最新 head 的 `pnpm verify`。
