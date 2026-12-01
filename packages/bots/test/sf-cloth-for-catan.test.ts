@@ -37,6 +37,7 @@ import {
   clothAnswerPending,
   clothSiteBlocked,
   clothTribePlans,
+  onTribeRoute,
   expectedCloth,
   roundsLeft,
 } from '../src/modules/seafarers/scenarios/cloth.ts';
@@ -357,6 +358,47 @@ describe('Cloth for Catan: the tribe plan', { timeout: GAME_TIMEOUT }, () => {
     expect(topo.edges[second!]!.vertices).toContain(joint);
     settle(state, 'p2', joint);
     // 切斷之後，第二艘船接不回自己的建築：從它的末端再造一艘不會建立關係。
+    for (const plan of tribePlans(turnFor(state))) expect(plan.ships!.length).toBeGreaterThan(1);
+  });
+
+  for (const cut of [1, 2]) {
+    it(`sails over ${cut} cut-off ship(s) once a new ship reaches them`, () => {
+      const { state, vertex, tribe } = tribeBoard(3);
+      for (const entry of tribesOf(state)) if (entry.vertex !== vertex) entry.cloth = 0;
+      const route = tribePlans(turnFor(state))[0]!.ships!;
+      // 只放路徑後段：這些船接不回自己的建築，第一艘接上之後整段又算進通路。
+      const detached = route.slice(1, 1 + cut);
+      for (const edge of detached) ship(state, SELF, edge);
+      const plan = tribePlans(turnFor(state))[0]!;
+      expect(plan.ships).toHaveLength(3 - cut);
+      for (const edge of detached) {
+        expect(plan.ships).not.toContain(edge);
+        expect(onTribeRoute(turnFor(state).model, [plan], edge)).toBe(true);
+      }
+      // 規則端依序接受計畫的每一艘，造完最後一艘才建立關係。
+      let current = state;
+      for (const edge of plan.ships!) {
+        expect(clothSlot(current).links[SELF] ?? []).not.toContain(tribe);
+        setHand(current, SELF, { lumber: 1, wool: 1 });
+        const built = applyCommand(current, SELF, { type: 'build.ship', edge }, seededRng(7));
+        expect(built.ok).toBe(true);
+        if (!built.ok) return;
+        current = built.state;
+      }
+      expect(clothSlot(current).links[SELF]).toContain(tribe);
+    });
+  }
+
+  it('does not sail past an opponent building between cut-off ships', () => {
+    const { state, vertex } = tribeBoard(3);
+    for (const entry of tribesOf(state)) if (entry.vertex !== vertex) entry.cloth = 0;
+    const [, second, third] = tribePlans(turnFor(state))[0]!.ships!;
+    ship(state, SELF, second!);
+    ship(state, SELF, third!);
+    const { topo } = turnFor(state).model;
+    const joint = topo.edges[second!]!.vertices.find((candidate) => topo.edges[third!]!.vertices.includes(candidate))!;
+    settle(state, 'p2', joint);
+    // 接上第二艘也走不到第三艘後面的部落：不能只造一艘。
     for (const plan of tribePlans(turnFor(state))) expect(plan.ships!.length).toBeGreaterThan(1);
   });
 

@@ -31,9 +31,6 @@ export const CLOTH_PER_VP = 2;
 export const ROUNDS_PER_VP = 2;
 export const MIN_ROUNDS_LEFT = 2;
 
-/** 不屬於任何座位的 id：沒有連到自己建築的船仍占著邊，但不當作船路徑的起點。 */
-const DETACHED = '';
-
 export function isClothScenario(model: BoardModel): boolean {
   return model.profile.scenario === 'cloth-for-catan';
 }
@@ -44,12 +41,11 @@ export function clothSiteBlocked(model: BoardModel, vertex: number): boolean {
 }
 
 /**
- * 貿易關係只認「從自己的建築沿自己的船」的通路（不穿過別人的建築）。被對手建築切斷、接不回自己建築的船
- * 改成不屬於任何人，船路徑就不會從那裡出發。
+ * 接不回自己建築的船。貿易關係只認「從自己的建築沿自己的船」的通路（不穿過別人的建築），所以被對手建築
+ * 切斷的船不能當船路徑的起點；新船一接上它，整段又算進通路（`searchShips` 的 `detached`）。
  */
-function tradeNetwork(model: BoardModel): BoardModel {
-  const { topo, selfId } = model;
-  const { buildings, roads } = model.view.board;
+function detachedShips({ topo, selfId, view }: BoardModel): ReadonlySet<number> {
+  const { buildings, roads } = view.board;
   const ownShip = (edge: number): boolean => !!roads[edge]?.ship && roads[edge]!.player === selfId;
   const connected = new Set<number>();
   const queue = buildings.flatMap((building, vertex) => (building?.player === selfId ? [vertex] : []));
@@ -66,9 +62,7 @@ function tradeNetwork(model: BoardModel): BoardModel {
       }
     }
   }
-  if (roads.every((_, edge) => !ownShip(edge) || connected.has(edge))) return model;
-  const kept = roads.map((road, edge) => (road && ownShip(edge) && !connected.has(edge) ? { ...road, player: DETACHED } : road));
-  return { ...model, view: { ...model.view, board: { ...model.view.board, roads: kept } } };
+  return new Set(roads.flatMap((_, edge) => (ownShip(edge) && !connected.has(edge) ? [edge] : [])));
 }
 
 /** 估計還剩幾輪：只看公開分數（領先者離目標多遠）。 */
@@ -96,7 +90,7 @@ export function clothTribePlans({ model, level, base }: PlanInput): Plan[] {
   if (!cloth) return [];
   const cap = Math.min(level === 'easy' ? EASY_MAX_PLAN_SHIPS : MAX_PLAN_SHIPS, Math.max(0, base.left.ships));
   if (cap === 0) return [];
-  const search = searchShips(tradeNetwork(model), selfId, cap);
+  const search = searchShips(model, selfId, cap, { detached: detachedShips(model) });
   const linked = new Set(cloth.links[selfId] ?? []);
   const held = cloth.cloth[selfId] ?? 0;
   const players = view.players.length;
@@ -115,7 +109,8 @@ export function clothTribePlans({ model, level, base }: PlanInput): Plan[] {
       kind: CLOTH_TRIBE,
       vertex: tribe.vertex,
       roads: [],
-      ships: roadPath(search, tribe.vertex),
+      // 路徑沿接不回建築的舊船走時，只列出要新造的那些邊。
+      ships: roadPath(search, tribe.vertex).filter((edge) => !view.board.roads[edge]),
       cost,
       nextCost: SHIP_COST,
       value,
@@ -136,7 +131,7 @@ export function onTribeRoute(model: BoardModel, plans: readonly Plan[], edge: nu
   const routes = plans.filter((plan) => plan.kind === CLOTH_TRIBE);
   if (routes.length === 0) return false;
   const depth = Math.max(...routes.map((plan) => plan.ships!.length));
-  const lifted = searchShips(tradeNetwork(model), model.selfId, depth, { moving: edge });
+  const lifted = searchShips(model, model.selfId, depth, { moving: edge, detached: detachedShips(model) });
   return routes.some((plan) => lifted.distance[plan.vertex!]! > plan.ships!.length);
 }
 
