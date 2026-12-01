@@ -23,11 +23,12 @@ import {
   type HarborType,
   type SetupMode,
 } from '@katan/rules';
+import { pirateTargets } from '../../rules/src/modules/seafarers/pirate.ts';
 import { legalShipEdges } from '../../rules/src/modules/seafarers/ships.ts';
 import { legalHarborEdges } from '../../rules/src/modules/seafarers/tribe.ts';
 import { forceTurn, setHand } from '../../rules/test/helpers.ts';
 import { emptySeafarersGame, settle, ship } from '../../rules/test/seafarers-helpers.ts';
-import { isFreeSpot, playerYield, routeLength } from '../src/board.ts';
+import { isFreeSpot, isLandHex, playerYield, roadPath, routeLength } from '../src/board.ts';
 import { etaRounds, type KindTable, type Plan } from '../src/economy.ts';
 import { fallbackPolicy } from '../src/fallback.ts';
 import { turnContext } from '../src/heuristic.ts';
@@ -47,11 +48,12 @@ import {
   tribeGiftMoves,
   tribeGiftPlans,
   tribeSiteBlocked,
+  tribeWinningMove,
 } from '../src/modules/seafarers/scenarios/tribe.ts';
 import { moduleHints } from '../src/modules/view.ts';
 import { createBotPolicy } from '../src/policy.ts';
 import { islandsAt, searchShips } from '../src/sea.ts';
-import type { BotCommand, BotLevel } from '../src/types.ts';
+import type { BotCommand, BotLevel, OfferPhase } from '../src/types.ts';
 import { cloneState, GAME_TIMEOUT, SCENARIO_RELEASE_SEED_COUNT, seedsFor, viewFor } from './harness.ts';
 import type { ModuleTestKit } from './modules/types.ts';
 import { createPolicyInstrument } from './policy-instrument.ts';
@@ -96,6 +98,17 @@ const giftKit: ModuleTestKit = {
 /** 實際核對過的禮物計畫下一步與移船候選，避免取樣空轉。 */
 const checked = { steps: 0, moves: 0 };
 
+/** `seat` 強制成行動者的投影，hints 才會給他。 */
+function forcedView(state: GameState, seat: number) {
+  const player = state.players[seat]!;
+  const forced = cloneState(state);
+  forced.result = null;
+  forceTurn(forced, seat, 'action');
+  forced.windowId += 1;
+  const view = projectGame(forced, player.id, { hints: actionHints(forced, player.id) });
+  return { view, hints: moduleHints(view.hints, 'seafarers')! };
+}
+
 /**
  * B-POLICY-SEA（劇本 bot spec §7.1）：每個座位強制成行動者，劇本船路計畫的下一步依指令類型核對——造船在
  * `legalShips`，移船候選的 `to` 在該船的 `movableShips` 目標內。
@@ -103,12 +116,7 @@ const checked = { steps: 0, moves: 0 };
 function planProblems(state: GameState): string[] {
   const problems: string[] = [];
   for (const [seat, player] of state.players.entries()) {
-    const forced = cloneState(state);
-    forced.result = null;
-    forceTurn(forced, seat, 'action');
-    forced.windowId += 1;
-    const view = projectGame(forced, player.id, { hints: actionHints(forced, player.id) });
-    const hints = moduleHints(view.hints, 'seafarers')!;
+    const { view, hints } = forcedView(state, seat);
     for (const level of LEVELS) {
       const turn = turnContext(view, { ...contextOf(player.id), level }, level);
       for (const plan of turn.economy.plans) {
@@ -120,6 +128,22 @@ function planProblems(state: GameState): string[] {
         if (next !== undefined && !hints.legalShips.includes(next)) problems.push(`${where}: ship ${next}`);
         if (plan.kind === TRIBE_GIFT) checked.steps += 1;
       }
+    }
+  }
+  return problems;
+}
+
+/**
+ * 移船候選的核對。移船候選很少出現（CI 種子的取樣點上一個也沒有），所以每一步都跑，只看盤面上有船的座位。
+ */
+function moveProblems(state: GameState): string[] {
+  const problems: string[] = [];
+  for (const [seat, player] of state.players.entries()) {
+    if (!state.board.roads.some((piece) => piece?.ship && piece.player === player.id)) continue;
+    const { view, hints } = forcedView(state, seat);
+    if (hints.movableShips.length === 0) continue;
+    for (const level of LEVELS) {
+      const turn = turnContext(view, { ...contextOf(player.id), level }, level);
       for (const { item } of seafarersActions(turn)) {
         if (item.type !== 'ship.move') continue;
         const { from, to } = item as unknown as { from: number; to: number };
@@ -134,7 +158,12 @@ function planProblems(state: GameState): string[] {
 }
 
 describe('Forgotten Tribe B-GAME', () => {
-  const games = scenarioBGame(PROFILE, [undefined], { countStrategy: true, kits: [giftKit], sampleProblems: planProblems });
+  const games = scenarioBGame(PROFILE, [undefined], {
+    countStrategy: true,
+    kits: [giftKit],
+    sampleProblems: planProblems,
+    stepProblems: moveProblems,
+  });
   const release = seedsFor(requireProfile(PROFILE)).length === SCENARIO_RELEASE_SEED_COUNT;
   const of = (game: ScenarioGame, key: string): number => game.run.mechanics[`ft.${key}`] ?? 0;
   const counts = () => {
@@ -156,6 +185,7 @@ describe('Forgotten Tribe B-GAME', () => {
   it('prints the Q2 counts', () => {
     expect(games).toHaveLength(scenarioGameCount(PROFILE));
     expect(checked.steps).toBeGreaterThan(0);
+    expect(checked.moves).toBeGreaterThan(0);
     console.table(
       games.map((game) => ({
         game: `${PROFILE} ${game.players}p ${game.setupMode} s${game.seed}`,
@@ -304,6 +334,32 @@ function sailRoute(state: GameState, playerId: string, ships: readonly number[],
     expect(took, `${label} step ${index}`).toBe(index === ships.length - 1);
     current = outcome.state;
   });
+}
+
+/**
+ * p2 在不碰 p1 航線 `route` 的合法路口蓋聚落，再沿規則端的合法邊造到 `target`；其餘的船都不放在航線上。
+ * 找不到 3 艘以內的造法時回 null。
+ */
+function opponentShipOn(state: GameState, target: number, route: readonly number[]): GameState | null {
+  const topo = topologyOf(state);
+  const onRoute = new Set(route.flatMap((edge) => [...topo.edges[edge]!.vertices]));
+  for (const start of topo.vertices.map((_, vertex) => vertex)) {
+    if (onRoute.has(start) || !isFreeSpot(turnFor(state, 'p2').model, start)) continue;
+    const base = cloneState(state);
+    settle(base, 'p2', start);
+    const search = searchShips(turnFor(base, 'p2').model, 'p2', 2);
+    const [a, b] = topo.edges[target]!.vertices;
+    const from = search.distance[b]! < search.distance[a]! ? b : a;
+    if (search.distance[from]! === Infinity) continue;
+    const path = [...roadPath(search, from), target];
+    if (path.slice(0, -1).some((edge) => route.includes(edge))) continue;
+    for (const edge of path) {
+      expect(legalShipEdges(base, 'p2')).toContain(edge);
+      ship(base, 'p2', edge);
+    }
+    return base;
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -463,7 +519,7 @@ describe('Forgotten Tribe: gift routes', { timeout: GAME_TIMEOUT }, () => {
     expect(longer).toBeGreaterThan(0);
   });
 
-  it('reuses own ships that no longer reach a building, and stops at an opponent building between them', () => {
+  it('reuses own ships that no longer reach a building', () => {
     const { state, route, edge } = giftBoard(3);
     // 只放中間那艘：它接不回建築，但第一艘接上之後可以沿著它走。
     ship(state, SELF, route[1]!);
@@ -472,25 +528,90 @@ describe('Forgotten Tribe: gift routes', { timeout: GAME_TIMEOUT }, () => {
     expect(plan.ships).not.toContain(route[1]);
     expect(sortedEntries(botDistances(state, SELF, 3))).toEqual(sortedEntries(rulesDistances(state, SELF, 3)));
     sailRoute(cloneState(state), SELF, plan.ships!, 'detached');
-    // 對手在第二艘船的兩端蓋建築：那艘船幫不上忙，答案仍和規則端相同。
-    const topo = topologyOf(state);
-    for (const end of topo.edges[route[1]!]!.vertices) {
-      const walled = cloneState(state);
-      settle(walled, 'p2', end);
-      expect(sortedEntries(botDistances(walled, SELF, 4))).toEqual(sortedEntries(rulesDistances(walled, SELF, 4)));
-    }
     expect(giftTarget(plan)).toBe(edge);
   });
 
-  it('does not end on a gift edge next to the pirate or one that is occupied', () => {
-    const { state, edge } = giftBoard(1);
-    expect(giftPlans(turnFor(state)).map(giftTarget)).toEqual([edge]);
-    const pirate = cloneState(state);
-    pirate.board.pirate = topologyOf(pirate).edges[edge]!.hexes[0]!;
-    expect(botDistances(pirate, SELF, 4).has(edge)).toBe(false);
-    expect(rulesDistances(pirate, SELF, 4).has(edge)).toBe(false);
-    ship(state, 'p2', edge);
-    expect(botDistances(state, SELF, 4).has(edge)).toBe(false);
+  it('needs more ships, or cannot get there, when an opponent builds on the route', () => {
+    let blocked = 0;
+    let built = 0;
+    const empty = emptyBoard();
+    const topo = topologyOf(empty);
+    for (const start of mainVertices(empty)) {
+      const settled = cloneState(empty);
+      settle(settled, SELF, start);
+      for (const { gift, ships } of giftRoutes(turnFor(settled).model, 6)) {
+        // 開頭的路口離自己的聚落太近、中段多半在外海：先造好前段的船，合法的擋點才在剩下的路上。
+        for (let prefix = Math.max(0, ships.length - 4); prefix < ships.length; prefix++) {
+          const state = cloneState(settled);
+          for (const edge of ships.slice(0, prefix)) ship(state, SELF, edge);
+          const route = giftRoutes(turnFor(state).model, 4).find((entry) => entry.gift.edge === gift.edge);
+          if (!route) continue;
+          const line = [...ships.slice(0, prefix), ...route.ships];
+          for (let index = 0; index + 1 < line.length; index++) {
+            const ends: readonly number[] = topo.edges[line[index + 1]!]!.vertices;
+            const vertex = topo.edges[line[index]!]!.vertices.find((end) => ends.includes(end))!;
+            // 對手只能在合法的聚落位置蓋：陸地、有圓片、符合距離規則。
+            if (!isFreeSpot(turnFor(state).model, vertex)) continue;
+            const walled = cloneState(state);
+            settle(walled, 'p2', vertex);
+            const after = botDistances(walled, SELF, 4);
+            expect(sortedEntries(after)).toEqual(sortedEntries(rulesDistances(walled, SELF, 4)));
+            expect(after.get(gift.edge) ?? Infinity).toBeGreaterThanOrEqual(route.ships.length);
+            if ((after.get(gift.edge) ?? Infinity) > route.ships.length) {
+              blocked += 1;
+              if (prefix > 0) built += 1;
+            }
+          }
+        }
+      }
+      if (blocked >= 3 && built > 0) break;
+    }
+    expect(blocked).toBeGreaterThanOrEqual(3);
+    expect(built).toBeGreaterThan(0);
+  });
+
+  it('goes around the pirate and opponent ships in the middle of a route', () => {
+    const empty = emptyBoard();
+    const hit = { pirate: 0, ship: 0 };
+    for (const start of mainVertices(empty)) {
+      const state = cloneState(empty);
+      settle(state, SELF, start);
+      const topo = topologyOf(state);
+      for (const { gift, ships } of giftRoutes(turnFor(state).model, 4)) {
+        const middle = ships.slice(1, -1);
+        const check = (changed: GameState, closed: (edge: number) => boolean, kind: keyof typeof hit): void => {
+          const after = botDistances(changed, SELF, 4);
+          expect(sortedEntries(after)).toEqual(sortedEntries(rulesDistances(changed, SELF, 4)));
+          const route = giftRoutes(turnFor(changed).model, 4).find((entry) => entry.gift.edge === gift.edge);
+          expect(route?.ships.filter(closed) ?? []).toEqual([]);
+          if ((after.get(gift.edge) ?? Infinity) > ships.length) hit[kind] += 1;
+        };
+        for (const edge of middle) {
+          // 海盜只能停在海格（`pirateTargets`）。
+          for (const hex of topo.edges[edge]!.hexes.filter((hex) => pirateTargets(state).includes(hex))) {
+            const pirate = cloneState(state);
+            pirate.board.pirate = hex;
+            check(pirate, (at) => topo.edges[at]!.hexes.includes(hex), 'pirate');
+          }
+          // 對手的船要接得回自己的建築：從別處的合法聚落沿合法邊一艘艘造到這條邊。
+          const occupied = opponentShipOn(state, edge, ships);
+          if (occupied) check(occupied, (at) => occupied.board.roads[at]?.player === 'p2', 'ship');
+        }
+      }
+      if (hit.pirate > 0 && hit.ship > 0) break;
+    }
+    expect(hit.pirate).toBeGreaterThan(0);
+    expect(hit.ship).toBeGreaterThan(0);
+  });
+
+  it('has no gift edge the pirate can touch', () => {
+    // 禮物邊都夾在陸地格與框之間，海盜（只停海格）碰不到；放上禮物邊就拿走禮物，所以禮物邊也不會被占用。
+    // `giftRoutes` 對這兩種情況的檢查因此是不可達的防禦性檢查，這裡不用不可能的盤面去測。
+    const state = emptyBoard();
+    const { model } = turnFor(state);
+    for (const { edge } of giftsOf(state)) {
+      expect(topologyOf(state).edges[edge]!.hexes.map((hex) => isLandHex(model, hex))).toEqual([true]);
+    }
   });
 
   it('costs only ships and scores the gift value over the rounds needed', () => {
@@ -751,6 +872,81 @@ function looseShipBoard(kind: 'vp' | 'devcard' = 'vp'): { state: GameState; loos
   throw new Error('no board with a loose ship that can reach a gift');
 }
 
+const TARGET = 13;
+
+/** 以其他來源的分數把 p1 的總分（含獎勵）調成 `score`。 */
+function atScore(state: GameState, score: number): GameState {
+  const out = cloneState(state);
+  const player = out.players[0]!;
+  player.bonusPoints += score - turnFor(out).me.ownScore!;
+  expect(turnFor(out).me.ownScore).toBe(score);
+  return out;
+}
+
+const protectedBy = (turn: TurnContext): Plan[] => [...islandSettlementPlans(inputOf(turn)), ...tribeGiftPlans(inputOf(turn))];
+
+const markersOf = (state: GameState): Set<number> =>
+  new Set(giftsOf(state).filter((gift) => gift.kind === 'vp').map((gift) => gift.edge));
+
+/**
+ * 固定盤面：p1 在路口 26、86 各一座聚落，兩條航線各差一艘到禮物（邊 3 的港口、邊 164 的 VP 標記）。把港口航線
+ * 末端的船（邊 2）移到 164，港口計畫從 1 艘變 2 艘；這一步沒有拖長任何價值高於 1 的計畫。
+ */
+function lowPortBoard(): { state: GameState; move: Move; plan: Plan } {
+  const state = emptyBoard();
+  settle(state, SELF, 26);
+  settle(state, SELF, 86);
+  for (const edge of [35, 1, 2, 140, 142, 162]) ship(state, SELF, edge);
+  expect(giftsOf(state).find((gift) => gift.edge === 3)?.kind).toBe('port');
+  expect(giftsOf(state).find((gift) => gift.edge === 164)?.kind).toBe('vp');
+  const plan = giftPlans(turnFor(state)).find((entry) => giftTarget(entry) === 3)!;
+  expect(plan.ships).toEqual([3]);
+  expect(plan.value).toBeGreaterThan(0);
+  expect(plan.value).toBeLessThan(1);
+  return { state, move: { from: 2, to: 164, score: 1 }, plan };
+}
+
+/** VP 移船拖長了價值高於 1 的計畫。 */
+function dearPlanBoard(): { state: GameState; move: Move } {
+  for (const state of shipBoards(PROFILE, 600)) {
+    const turn = turnFor(state);
+    const markers = markersOf(state);
+    for (const move of movesOf(tribeGiftMoves(turn, []))) {
+      if (!markers.has(move.to)) continue;
+      if (protectedBy(turn).some((plan) => plan.value > 1 && lengthensRoute(turn.model, [plan], move.from, move.to))) {
+        return { state, move };
+      }
+    }
+  }
+  throw new Error('no board where a marker move lengthens a dearer route');
+}
+
+/** VP 標記差一艘就到，自己的路線有 5 段以上；把其中一艘移到標記之後不足 5 段。 */
+function longRoadBoard(): { state: GameState; move: Move } {
+  const board = giftBoard(1, 'vp');
+  const search = (state: GameState, left: number): { state: GameState; move: Move } | null => {
+    const turn = turnFor(state);
+    if (routeLength(turn.model, SELF) >= 5) {
+      const move = movesOf(tribeGiftMoves(turn, [])).find(
+        (entry) => routeLength(turnFor(movedState(state, entry)).model, SELF) < 5,
+      );
+      if (move) return { state, move };
+    }
+    if (left === 0) return null;
+    for (const edge of legalShipEdges(state, SELF)) {
+      if (edge === board.edge) continue;
+      const next = cloneState(state);
+      ship(next, SELF, edge);
+      const found = search(next, left - 1);
+      if (found) return found;
+    }
+    return null;
+  };
+  const found = search(board.state, 4);
+  if (!found) throw new Error('no board where a marker move breaks a five segment route');
+  return found;
+}
+
 describe('Forgotten Tribe: moving a ship onto a gift', { timeout: GAME_TIMEOUT }, () => {
   for (const level of LEVELS) {
     for (const [kind, value] of [['vp', 1], ['devcard', 0.55]] as const) {
@@ -798,24 +994,29 @@ describe('Forgotten Tribe: moving a ship onto a gift', { timeout: GAME_TIMEOUT }
     expect(standard).toBeGreaterThan(0);
   });
 
-  it('does not take a ship off another gift route', () => {
+  it('does not take a ship off a dearer gift route', () => {
     let dropped = 0;
-    for (const state of shipBoards(PROFILE, 120)) {
+    let allowed = 0;
+    for (const state of shipBoards(PROFILE, 300)) {
       const turn = turnFor(state);
+      const open = movesOf(tribeGiftMoves(turn, []));
+      if (open.length === 0) continue;
       const before = rulesDistances(state, SELF, 4);
       const plans = giftPlans(turn);
-      const open = movesOf(tribeGiftMoves(turn, []));
       const kept = movesOf(tribeGiftMoves(turn, plans));
-      // 以規則端核對：保留的移法不拖長任何一條保護中的禮物航線；擋掉的移法確實拖長了某一條。
-      const lengthens = (move: Move): boolean => {
+      // 以規則端核對：保留的移法不拖長任何一條價值更高的禮物航線；擋掉的移法確實拖長了某一條。
+      const lengthened = (move: Move): Plan[] => {
         const after = rulesDistances(movedState(state, move), SELF, 4);
-        return plans.some((plan) => {
+        return plans.filter((plan) => {
           const target = giftTarget(plan);
           return target !== move.to && (after.get(target) ?? Infinity) > before.get(target)!;
         });
       };
       for (const move of open) {
-        expect(kept.some(sameMove(move)), `${move.from} -> ${move.to}`).toBe(!lengthens(move));
+        const longer = lengthened(move);
+        const dearer = longer.some((plan) => plan.value > move.score);
+        expect(kept.some(sameMove(move)), `${move.from} -> ${move.to}`).toBe(!dearer);
+        if (!dearer && longer.length > 0) allowed += 1;
       }
       dropped += open.length - kept.length;
       // `seafarersActions` 套用同一份保護。
@@ -823,9 +1024,10 @@ describe('Forgotten Tribe: moving a ship onto a gift', { timeout: GAME_TIMEOUT }
       for (const move of open.filter((entry) => !kept.some(sameMove(entry)))) expect(offered.some(sameMove(move))).toBe(false);
     }
     expect(dropped).toBeGreaterThan(0);
+    expect(allowed).toBeGreaterThan(0);
   });
 
-  it('does not take a ship off an island plan for a gift', () => {
+  it('does not take a ship off a dearer island plan for a gift', () => {
     let dropped = 0;
     for (const state of shipBoards(PROFILE, 600)) {
       const turn = turnFor(state);
@@ -836,9 +1038,10 @@ describe('Forgotten Tribe: moving a ship onto a gift', { timeout: GAME_TIMEOUT }
       for (const move of movesOf(tribeGiftMoves(turn, giftPlans(turn)))) {
         expect(gifts.has(move.to)).toBe(true);
         const after = searchShips(turnFor(movedState(state, move)).model, SELF, 4).distance;
-        const lengthens = islands.some((plan) => after[plan.vertex!]! > plan.ships!.length);
-        expect(offered.some(sameMove(move)), `${move.from} -> ${move.to}`).toBe(!lengthens);
-        if (lengthens) dropped += 1;
+        const longer = islands.filter((plan) => after[plan.vertex!]! > plan.ships!.length);
+        const dearer = longer.some((plan) => plan.value > move.score);
+        expect(offered.some(sameMove(move)), `${move.from} -> ${move.to}`).toBe(!dearer);
+        if (dearer) dropped += 1;
       }
     }
     expect(dropped).toBeGreaterThan(0);
@@ -858,7 +1061,8 @@ describe('Forgotten Tribe: moving a ship onto a gift', { timeout: GAME_TIMEOUT }
       const near = tribeGiftPlans({ ...inputOf(stuck), base: { ...economy, left: { ...economy.left, ships: 1 } } });
       const offered = movesOf(seafarersActions(stuck));
       for (const move of movesOf(tribeGiftMoves(stuck, []))) {
-        if (!lengthensRoute(turn.model, near, move.from, move.to)) continue;
+        const dearer = near.filter((plan) => plan.value > move.score);
+        if (!lengthensRoute(turn.model, dearer, move.from, move.to)) continue;
         dropped += 1;
         expect(offered.some(sameMove(move))).toBe(false);
       }
@@ -889,6 +1093,28 @@ describe('Forgotten Tribe: moving a ship onto a gift', { timeout: GAME_TIMEOUT }
     }
     expect(dropped).toBeGreaterThan(0);
   });
+
+  it('protects only the plans worth strictly more than the gift', () => {
+    const { state, move, plan } = lowPortBoard();
+    const turn = turnFor(state);
+    const offered = (value: number) =>
+      movesOf(tribeGiftMoves(turn, [{ ...plan, value }])).some(sameMove(move));
+    expect(lengthensRoute(turn.model, [plan], move.from, move.to)).toBe(true);
+    expect(offered(plan.value)).toBe(true);
+    expect(offered(1)).toBe(true);
+    expect(offered(1.01)).toBe(false);
+  });
+
+  for (const level of LEVELS) {
+    it(`takes the marker although a cheaper port plan gets longer (${level})`, () => {
+      const { state, move } = lowPortBoard();
+      const turn = turnFor(state, SELF, level);
+      expect(protectedBy(turn).filter((plan) => plan.value > 1 && lengthensRoute(turn.model, [plan], move.from, move.to))).toEqual([]);
+      expect(movesOf(seafarersActions(turn)).some(sameMove(move))).toBe(true);
+      const outcome = applyCommand(state, SELF, { type: 'ship.move', from: move.from, to: move.to } as BotCommand, seededRng(1));
+      expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
+    });
+  }
 
   it('keeps the longest road it holds', () => {
     const board = looseShipBoard();
@@ -941,6 +1167,86 @@ describe('Forgotten Tribe: moving a ship onto a gift', { timeout: GAME_TIMEOUT }
     expect(movesOf(tribeGiftMoves(holding, [])).filter((move) => move.from === loose && move.to === edge)).toEqual([]);
   });
 
+  for (const level of LEVELS) {
+    it(`wins with the move before anything else, past a dearer plan (${level})`, () => {
+      const { state, move } = dearPlanBoard();
+      // 差 2 分：這是一般的禮物移船，價值更高的計畫擋掉它。
+      const behind = atScore(state, TARGET - 2);
+      expect(tribeWinningMove(turnFor(behind, SELF, level))).toBeNull();
+      expect(movesOf(seafarersActions(turnFor(behind, SELF, level))).some(sameMove(move))).toBe(false);
+      // 差 1 分（含一張沒公開的分數卡）：同一步直接獲勝，不受保護。手上有付得起的牌與可先打出的發展卡。
+      const cards = cloneState(state);
+      setHand(cards, SELF, { lumber: 2, brick: 2, wool: 2, grain: 2, ore: 2 });
+      cards.players[0]!.devCards = ['roadBuilding', 'yearOfPlenty', 'knight', 'victoryPoint'];
+      const close = atScore(cards, TARGET - 1);
+      expect(turnFor(close).me.publicScore).toBe(TARGET - 2);
+      const expected = { type: 'ship.move', from: move.from, to: move.to };
+      const turn = turnFor(close, SELF, level);
+      expect(movesOf(seafarersActions(turn)).some(sameMove(move))).toBe(true);
+      expect(tribeWinningMove(turn)).toEqual(expected);
+      // easy 抽籤的種子不影響。
+      for (let seed = 1; seed <= 20; seed++) {
+        const command = createBotPolicy(level).decide(viewFor(close, SELF), { ...contextOf(SELF), level, seed });
+        expect(command, `seed ${seed}`).toEqual(expected);
+      }
+      const outcome = applyCommand(close, SELF, expected as BotCommand, seededRng(1));
+      expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
+      if (outcome.ok) expect(outcome.state.result).toMatchObject({ playerId: SELF, reason: 'victory' });
+    });
+
+    it(`wins with the move instead of waiting on its own offer (${level})`, () => {
+      const close = atScore(dearPlanBoard().state, TARGET - 1);
+      setHand(close, SELF, { wool: 1 });
+      const offered = applyCommand(
+        close,
+        SELF,
+        { type: 'trade.offer', to: 'all', give: { wool: 1 }, want: { lumber: 1 } },
+        seededRng(1),
+      );
+      expect(offered.ok, JSON.stringify(offered)).toBe(true);
+      if (!offered.ok) return;
+      const view = viewFor(offered.state, SELF);
+      const offerPhases = Object.fromEntries(view.offers.map((offer): [string, OfferPhase] => [offer.id, 'collecting']));
+      expect(view.offers).toHaveLength(1);
+      const command = createBotPolicy(level).decide(view, { ...contextOf(SELF), level, offerPhases });
+      expect(command).toMatchObject({ type: 'ship.move' });
+      const outcome = applyCommand(offered.state, SELF, command!, seededRng(1));
+      expect(outcome.ok && outcome.state.result?.playerId, JSON.stringify(outcome)).toBe(SELF);
+    });
+  }
+
+  it('never counts a development card gift as the winning point', () => {
+    const { state, move } = dearPlanBoard();
+    const close = atScore(state, TARGET - 1);
+    setGifts(close, giftsOf(close).map((gift) => (gift.edge === move.to ? { edge: gift.edge, kind: 'devcard', card: 'victoryPoint' } : gift)));
+    expect(tribeWinningMove(turnFor(close))).toBeNull();
+    expect(movesOf(seafarersActions(turnFor(close))).some(sameMove(move))).toBe(false);
+  });
+
+  it('does not count a move that loses the longest road as winning', () => {
+    const { state, move } = longRoadBoard();
+    // 沒有獎勵時差 1 分：這一步獲勝。
+    const free = atScore(state, TARGET - 1);
+    expect(tribeWinningMove(turnFor(free))).toMatchObject({ type: 'ship.move', from: move.from, to: move.to });
+    // 差 1 分但其中 2 分是最長道路，移完就丟掉：淨分反而少 1 分，不能當成致勝。
+    const holding = cloneState(state);
+    holding.awards.longestRoad = SELF;
+    const close = atScore(holding, TARGET - 1);
+    const turn = turnFor(close);
+    expect(turn.me.ownScore).toBe(TARGET - 1);
+    expect(tribeWinningMove(turn)).not.toEqual({ type: 'ship.move', from: move.from, to: move.to });
+    expect(movesOf(tribeGiftMoves(turn, [])).some(sameMove(move))).toBe(false);
+    for (const level of LEVELS) {
+      const command = createBotPolicy(level).decide(viewFor(close, SELF), { ...contextOf(SELF), level });
+      expect(command).not.toEqual({ type: 'ship.move', from: move.from, to: move.to });
+    }
+    const outcome = applyCommand(close, SELF, { type: 'ship.move', from: move.from, to: move.to } as BotCommand, seededRng(1));
+    expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
+    if (!outcome.ok) return;
+    expect(outcome.state.result).toBeNull();
+    expect(outcome.state.awards.longestRoad).not.toBe(SELF);
+  });
+
   it('does not move for a port that improves no rate, and belongs to the Forgotten Tribe only', () => {
     const { state, edge } = looseShipBoard();
     const made = playerYield(turnFor(state).model, SELF, true);
@@ -953,6 +1259,9 @@ describe('Forgotten Tribe: moving a ship onto a gift', { timeout: GAME_TIMEOUT }
     expect(movesOf(tribeGiftMoves(turn, [])).length).toBeGreaterThan(0);
     const other = { ...turn.model, profile: { ...turn.model.profile, scenario: 'new-shores' as const } };
     expect(tribeGiftMoves(Object.create(turn, { model: { value: other } }) as TurnContext, [])).toEqual([]);
+    const close = atScore(looseShipBoard().state, TARGET - 1);
+    expect(tribeWinningMove(turnFor(close))).not.toBeNull();
+    expect(tribeWinningMove(Object.create(turnFor(close), { model: { value: other } }) as TurnContext)).toBeNull();
   });
 });
 

@@ -2,7 +2,7 @@
  * Seafarers 的 BotModule（SF 計畫 §4）。SF-1 註冊模組並接上全部 0.4.1 鉤子：保底與節奏已完成，
  * 其餘鉤子先接到 stub 檔，後續切片只改各自的檔案，不必再改這裡：
  * - `plan.ts`（SF-2a）：economy 鉤子與 `planStep`
- * - `actions.ts`（SF-2a）：`actions` 與 `freeRouteCandidates`
+ * - `actions.ts`（SF-2a）：`actions` 與 `freeRouteCandidates`；`phase`（劇本 bot SB4：世外部落的致勝移船）
  * - `frames.ts`（SF-2b）：`answerFrame`
  * - `bandit.ts`（SF-2b）：`banditCandidates` 與 `preroll`
  * - `setup.ts`（SF-2b）：`setup`
@@ -12,7 +12,7 @@
  */
 
 import type { BotModule } from '../types.ts';
-import { seafarersActions, seafarersFreeRouteCandidates } from './actions.ts';
+import { seafarersActions, seafarersFreeRouteCandidates, seafarersPhase } from './actions.ts';
 import { seafarersBanditCandidates, seafarersPreroll } from './bandit.ts';
 import { seafarersDuty } from './duty.ts';
 import { seafarersAnswerFrame } from './frames.ts';
@@ -62,6 +62,7 @@ export const seafarersBotModule: BotModule = {
   answerFrame: seafarersAnswerFrame,
   answerPending: clothAnswerPending,
   setup: seafarersSetup,
+  phase: seafarersPhase,
   preroll: seafarersPreroll,
   actions: seafarersActions,
   freeRouteCandidates: seafarersFreeRouteCandidates,

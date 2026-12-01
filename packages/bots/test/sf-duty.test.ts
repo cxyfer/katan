@@ -616,7 +616,7 @@ describe('module registration (SF-1)', () => {
 
   it('hooks nothing the skeleton never calls', () => {
     const module = BOT_MODULES.get('seafarers')!;
-    for (const hook of ['phase', 'endWindow', 'rescore', 'trade'] as const) expect(hook in module).toBe(false);
+    for (const hook of ['endWindow', 'rescore', 'trade'] as const) expect(hook in module).toBe(false);
     for (const hook of ['cardKinds', 'rates', 'weights', 'hexYield', 'vertexBlocker', 'routeEdge']) {
       expect(module.economy && hook in module.economy).toBeFalsy();
     }
@@ -626,6 +626,8 @@ describe('module registration (SF-1)', () => {
     // 布匹產地（SB5）起提供：小島不能蓋、海盜偷牌改偷布匹。
     expect(typeof module.economy?.siteBlocked).toBe('function');
     expect(typeof module.answerPending).toBe('function');
+    // 世外部落（SB4）起提供：致勝移船接管行動階段。
+    expect(typeof module.phase).toBe('function');
   });
 
   it('keeps the gold frame resolvable in every resource order', () => {

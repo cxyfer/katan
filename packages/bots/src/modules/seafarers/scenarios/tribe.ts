@@ -6,7 +6,8 @@
  *   「放下之後匯率改善」的估值，現在沒有可放的海岸邊時打折。
  * - 禮物計畫 `seafarers.gift`：沿船路徑造到有禮物的邊，最後一艘放上去就拿走禮物。
  * - 移船拿禮物（`tribeGiftMoves`）：可移動的船能直接移到禮物邊時另外回傳 `ship.move`（easy 也做，SB-D3）。
- *   會拖長別的船計畫、或讓自己丟掉最長道路的移法不回傳。
+ *   會拖長價值高於這份禮物的船計畫、或讓自己丟掉最長道路的移法不回傳；拿到就達到目標分的移法不受這兩項限制，
+ *   並由行動階段接管直接送出（`tribeWinningMove`）。
  * - `harbor.place`：選匯率改善最多的港口，邊則選放下後還剩最多可放港口位置的那條。
  *
  * 合法性一律取自 hints（`legalShips`、`movableShips`、`harborChoices`），這裡的模型只用來估值。
@@ -14,7 +15,16 @@
  */
 
 import { RESOURCES, SHIP_COST, type HarborType, type ModuleViewMap } from '@katan/rules';
-import { isLandHex, isSeaEdge, playerYield, roadPath, routeLength, type BoardModel, type Yield } from '../../../board.ts';
+import {
+  isLandHex,
+  isSeaEdge,
+  playerYield,
+  roadPath,
+  routeLength,
+  targetOf,
+  type BoardModel,
+  type Yield,
+} from '../../../board.ts';
 import { etaRounds, PIP_VALUE, scaleCost, type KindTable, type Plan } from '../../../economy.ts';
 import { searchShips, touchesPirate } from '../../../sea.ts';
 import type { BotCommand, PlanInput, Scored, TurnContext } from '../../types.ts';
@@ -206,26 +216,71 @@ function losesLongestRoad(turn: TurnContext, from: number, to: number): boolean 
 }
 
 /**
- * 移船拿禮物的候選：`movableShips` 中 targets 含禮物邊的船，分數＝禮物價值。`protectedPlans` 是不能被這次移船
- * 拖長的船計畫。價值 0 的港口不回傳。候選依投影的禮物順序、再依船的 edge 遞增。
+ * 移船拿到 `gift` 之後是否就達到目標分。只有 VP 標記確定得 1 分（發展牌是不是分數牌不知道，不算）；
+ * 這次移船丟掉最長道路時要扣掉那 2 分。
  */
-export function tribeGiftMoves(turn: TurnContext, protectedPlans: readonly Plan[]): Scored<BotCommand>[] {
-  const { view, model, economy } = turn;
+function winsWithGift(turn: TurnContext, gift: Gift, losesRoad: boolean): boolean {
+  if (gift.kind !== 'vp') return false;
+  const { view, me } = turn;
+  return (me.ownScore ?? me.publicScore) + 1 - (losesRoad ? 2 : 0) >= targetOf(view, me.id);
+}
+
+/** 一個直接移到禮物邊的移法。 */
+interface GiftMove {
+  readonly command: BotCommand;
+  readonly gift: Gift;
+  readonly from: number;
+  readonly losesRoad: boolean;
+  readonly wins: boolean;
+}
+
+/** `movableShips` 中 targets 含禮物邊的所有移法；依投影的禮物順序、再依船的 edge 遞增。非世外部落時為空。 */
+function giftMoves(turn: TurnContext): GiftMove[] {
+  const { view, model } = turn;
   if (!isTribeScenario(model)) return [];
   const movable = moduleHints(view.hints, 'seafarers')?.movableShips ?? [];
+  return giftsOf(model).flatMap((gift) =>
+    movable
+      .filter((ship) => ship.targets.includes(gift.edge))
+      .map((ship): GiftMove => {
+        const losesRoad = losesLongestRoad(turn, ship.edge, gift.edge);
+        return {
+          command: { type: 'ship.move', from: ship.edge, to: gift.edge },
+          gift,
+          from: ship.edge,
+          losesRoad,
+          wins: winsWithGift(turn, gift, losesRoad),
+        };
+      }),
+  );
+}
+
+/**
+ * 移船拿禮物的候選，分數＝禮物價值；價值 0 的港口不回傳。`protectedPlans` 之中價值高於這份禮物的船計畫不能被
+ * 這次移船拖長，丟掉最長道路的移法也不回傳；拿到就達到目標分的移法不受這兩項限制。
+ */
+export function tribeGiftMoves(turn: TurnContext, protectedPlans: readonly Plan[]): Scored<BotCommand>[] {
+  const { model, economy } = turn;
+  const moves = giftMoves(turn);
+  if (moves.length === 0) return [];
   const longTerm = playerYield(model, model.selfId, true);
   const out: Scored<BotCommand>[] = [];
-  for (const gift of giftsOf(model)) {
+  for (const { command, gift, from, losesRoad, wins } of moves) {
     const value = giftValue(model, gift, economy.rates, longTerm);
     if (value <= 0) continue;
-    for (const ship of movable) {
-      if (!ship.targets.includes(gift.edge)) continue;
-      if (lengthensRoute(model, protectedPlans, ship.edge, gift.edge)) continue;
-      if (losesLongestRoad(turn, ship.edge, gift.edge)) continue;
-      out.push({ item: { type: 'ship.move', from: ship.edge, to: gift.edge }, score: value });
+    if (!wins) {
+      if (losesRoad) continue;
+      const dearer = protectedPlans.filter((plan) => plan.value > value);
+      if (lengthensRoute(model, dearer, from, gift.edge)) continue;
     }
+    out.push({ item: command, score: value });
   }
   return out;
+}
+
+/** 拿到就達到目標分的移船（取第一個）；沒有時回 null。 */
+export function tribeWinningMove(turn: TurnContext): BotCommand | null {
+  return giftMoves(turn).find((move) => move.wins)?.command ?? null;
 }
 
 /**

@@ -16,6 +16,7 @@
  *     沒有計畫，但一次合法的移船仍能推進登島。
  *   - 移船拿禮物（只在世外部落，`scenarios/tribe.ts` 的 `tribeGiftMoves`）：可移動的船能直接移到禮物邊時回傳
  *     候選，分數是禮物價值；easy 也做（SB-D3），但 easy 仍不為島嶼計畫移船。
+ * - `phase`（只在世外部落）：拿到就達到目標分的移船直接送出（`tribeWinningMove`），不和其他候選比分數。
  * - `freeRouteCandidates`：免費路線（Road Building）。船計畫（島嶼聚落、布匹產地的連到部落、未知海域走船的
  *   探索、世外部落的拿禮物）路徑的下一步在 `legalShips` 就造船，下一步是路（道路存量 > 0 而且在 `legalRoads` 中；base 的聚落、
  *   最長道路、沿海聚落、修路拿加分與走路的探索計畫）就造路，否則挑最能延伸計畫的一步。候選非空時會取代 base 的選路，所以道路候選也由這裡提供。行動階段（還沒打出
@@ -51,6 +52,7 @@ import {
   TRIBE_GIFT,
   tribeGiftMoves,
   tribeGiftPlans,
+  tribeWinningMove,
 } from './scenarios/tribe.ts';
 
 /** 移船是免費的，分數低於 base 的立即建造（城市、聚落 ≥ 1），所以建造先做、移船隨後；兩者都在同一個視窗內完成。 */
@@ -73,6 +75,12 @@ export const seafarersActions: NonNullable<BotModule['actions']> = (turn) => [
   ...coastSettlements(turn),
   ...shipMoves(turn),
 ];
+
+/**
+ * 行動階段接管：只有世外部落的致勝移船。排在報價與發展卡之前，也不進 `buildDecision` 的 `turn.pick`：easy 的
+ * topK 可能挑到別的候選，先打出的騎士（移海盜）或免費造船也可能讓這次移船不再合法。其他情況回 undefined。
+ */
+export const seafarersPhase: NonNullable<BotModule['phase']> = (turn) => tribeWinningMove(turn) ?? undefined;
 
 /**
  * 立即蓋沿海聚落（海路通達，#171）：沒有船的出發點時，base 的立即建造只看產能，可能把資源花在城市或內陸的

@@ -10,7 +10,8 @@
  *   累計放在 `ScenarioGame.strategy`。
  * - B-POLICY-SEA（比照 `sf-sea.test.ts` 與 `sf-game.test.ts`）：每 5 步取樣一次，`sea.ts` 算出的船位、道路位置
  *   與移船目標等於 hints，含船的路線長度等於規則端的 `longestRouteLength`。劇本有自己的船路計畫時傳
- *   `sampleProblems`，在同樣的取樣點另外核對（例如計畫的下一步在 hints 裡）。
+ *   `sampleProblems`，在同樣的取樣點另外核對（例如計畫的下一步在 hints 裡）；取樣點上太少出現的指令用
+ *   `stepProblems`，每一步都核對。
  * - 劇本自己的 Q2 計數以 `kits` 傳入只有 `mechanics` 的 kit。
  */
 
@@ -95,11 +96,14 @@ export function scenarioBGame(
     countStrategy = false,
     kits = [],
     sampleProblems,
+    stepProblems,
   }: {
     readonly countStrategy?: boolean;
     readonly kits?: readonly ModuleTestKit[];
     /** 取樣點上的額外核對；回傳不一致的描述。 */
     readonly sampleProblems?: (state: GameState) => readonly string[];
+    /** 每一步之後的額外核對；回傳不一致的描述。 */
+    readonly stepProblems?: (state: GameState) => readonly string[];
   } = {},
 ): ScenarioGame[] {
   const profile = requireProfile(profileId);
@@ -140,6 +144,7 @@ export function scenarioBGame(
                 }
               },
               onStep: ({ after }) => {
+                for (const problem of stepProblems?.(after) ?? []) seaProblems.push(`seq ${after.seq} ${problem}`);
                 if (step++ % 5 !== 0) return;
                 samples += 1;
                 for (const problem of [...seaMismatches(after, after.turn.seat), ...(sampleProblems?.(after) ?? [])]) {
