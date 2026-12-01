@@ -472,3 +472,87 @@ Q3（只報告）：`bench/survey.mjs 30 --profile sf-cloth-for-catan-2025 --pla
     兩個變體的拒絕、卡死、看門狗、守恆問題與保底代打都是 0，全部終局。1,200 局有 902 局的步數與各座位結果相同。B 的 339 次是照 A 的公式回算的，不是 B 自己的估值。前兩列的信賴區間是用保存的逐局資料重抽重算的值（顧問的重抽腳本沒有保存）。
   - 限制：easy 也用同一份評分，雙方同時受影響；「新 standard 對舊 standard」的頭對頭沒有跑；約 1.5 pp 以下的勝率差這個樣本量不出來。
   - 沒有做：改成「只要有布匹就偷」（選項 C）。顧問量到每次移海盜實拿 +1.44 點、勝率同樣沒有可量測的差異，但它推翻 §4.3，要做需另開 follow-up 請使用者決定。
+
+## SB3：開放未知海域（S3）
+
+分支 `feat/sf-bots-fog-islands`，基準 `138b641`（含 SB0a–SB0c、SB1、SB2、SB5：#247–#252）。實作 commit `4ed2934`。
+
+### 內容
+
+| 位置 | 內容 |
+|---|---|
+| `packages/rules/src/index.ts` | N6：只補匯出 `FOG_TILES`、`fogIslandsMap` 與型別 `FogTile`，規則行為不變 |
+| `seafarers/scenarios/fog.ts`（新） | 剩餘組成推算 `fogRemaining`；探索期望值 `fogHexValue`；探索路徑 `explorePaths`；計畫 `seafarers.explore` 與它的下一步；`fog.choose` 策略。計畫以 `scenario === 'fog-islands'` 為條件 |
+| `seafarers/plan.ts`、`actions.ts` | 掛上探索計畫（排在其他模組計畫之後）與 `planStep`；免費路線照探索計畫的下一條路或下一艘船 |
+| `seafarers/frames.ts` | `seafarers.fog` frame 由 `responders[0]` 以策略作答 |
+| `seafarers/index.ts` | `SUPPORTED_SCENARIOS` 加 `fog-islands` |
+| `sea.ts` | `searchShips` 加可選的 `passable`（只有探索路徑傳入）；匯出 `touchesPirate` |
+| bots 測試 | `sf-fog-islands.test.ts`（新）；`sf-fair.test.ts` 加 S3，必取樣清單改成依 profile 定義；`modules/seafarers.ts` 的 `hideDifferently` 改寫面朝下的板塊計數、輪轉圓片；`history-invariance.test.ts` 加 S3 整局案例與固定盤面；`families.ts`、`support.test.ts`、`sf-duty.test.ts` 同步 |
+| server 測試 | `seafarers-scenario-bots.test.ts` 的 S3 改成可加入；`bots.test.ts`、`seafarers-scenarios-registry.test.ts`、`seafarers-fog-islands.test.ts` 同步 |
+| 文件 | `docs/SPEC.md` §4.9、§5.7（含矩陣 S3 列）、`docs/API.md`、`docs/FIDELITY.md`（S3）、spec §5.3 加實作註記 |
+
+策略與參數（實作值，沒有依對局調校；spec 沒給公式的部分見下面的「偏離與待辦」）：
+
+- 剩餘組成：原始空格（`fogIslandsMap(人數).fog`）扣掉投影的 `modules.seafarers.fog` 就是已翻開的格；`FOG_TILES` 扣掉它們的地形，該人數的圓片表扣掉它們的圓片。不讀 `view.events`。
+- 期望值（勝利分當量）＝ Σ P(地形) × 即時獎勵 ＋ P(陸地) × 開拓點值。
+  - 即時獎勵：一般陸地 0.18（`EXPLORE_CARD_VP`：發展卡基準值 0.55 ÷ 3 張成本）× 該資源權重，銀行沒有該資源時為 0；金礦 0.18 × 最高的資源權重，銀行全空時為 0；海 0。
+  - 開拓點值：`PIP_VALUE` × 剩餘圓片的平均點數 × 剩餘陸地板塊的平均權重；那一格旁邊依距離規則已經蓋不了聚落時為 0。
+- 探索路徑：只走兩端都不碰空格的邊，最後一步是緊鄰空格交叉點的邊（放下就翻開）。道路 ≤ 3 條（`MAX_PLAN_ROADS`），船 ≤ 4 艘（easy ≤ 2），都不超過存量。每條終點邊取最短路徑。
+- 計畫：價值＝終點邊碰到的空格中最高的期望值；成本、eta（每個棋子 +0.35）與分數的算法同其他船計畫；不算立即得分；依分數保留前 3 名（同分先取步數少的，再取 edge 較小者）。
+- `fog.choose`：先比期望值（各格剩餘組成相同，差別只在旁邊還能不能蓋聚落），再比自己的建築、路、船碰到幾個交叉點，再比相鄰的已知陸地格數，同分取 hex 較小者；easy 由 `turn.pick` 的 topK 3 挑。
+
+### 實測（`4ed2934`）
+
+- `sf-golden`、`golden-base` 0 差異，fixture 未重錄。
+- 其他 Seafarers 劇本行為不變：以不提交的暫存腳本在 `138b641` 與 `4ed2934` 各跑四島群島、穿越荒漠、新世界、布匹產地、New Shores、世外部落、海盜巢穴、喀坦奇觀 × 3、4 人 × 各 setup mode × 種子 1–4（`mixedLevels`，最多 700 步），104 局的決策雜湊逐局相同。
+- CI 種子數（種子 1）的 Q1、B-POLICY-SEA、決定性（4 人、種子 1）通過：
+
+| 人數／setup | 步數 | 最長無創新高 | `fog.revealed` | 策略翻開的指令數 std／easy | `fog.choose` |
+|---|---|---|---|---|---|
+| 3p fixed | 266 | 17 | 4 | 4／0 | 0 |
+| 3p variable | 324 | 13 | 1 | 1／0 | 0 |
+| 4p fixed | 387 | 13 | 1 | 1／0 | 0 |
+| 4p variable | 597 | 21 | 8 | 4／4 | 0 |
+
+- 暫存腳本（不提交）：3、4 人 × fixed／variable × 種子 1–30 共 120 局（`mixedLevels`）。對照組是同一份 tree 只拿掉 `scoreExtras` 裡的探索計畫那一行。這不是發版閘門（`BOTS_SEEDS=10`），閘門、Q3 與 `PROFILE_LIMITS` 定稿尚未執行。
+
+| 指標 | `4ed2934` | 拿掉探索計畫 |
+|---|---|---|
+| 終局／拒絕或卡死／策略閒置的保底 | 120／0／0 | 120／0／0 |
+| 有 `fog.revealed` 的局 | 107（89%） | 2 |
+| `fog.revealed` 總次數 | 583（平均 4.9） | 7 |
+| 造路／造船直接翻開的指令數 std／easy | 261／322 | 7／0 |
+| 其中道路／船 | 90／493 | 2／5 |
+| 其中免費路線（Road Building） | 36 | 1 |
+| 步數 中位數／p95／最多 | 385.5／551／650 | 404／572／696 |
+| 最長無創新高 中位數／p95／最多 | 14／23／33 | 14／23／33 |
+| 單視窗最多指令 | 14 | 15 |
+
+| 人數／setup（各 30 局） | 有翻開的局 | 翻開次數 |
+|---|---|---|
+| 3p fixed | 27 | 155 |
+| 3p variable | 27 | 136 |
+| 4p fixed | 29 | 174 |
+| 4p variable | 24 | 118 |
+
+- `PROFILE_LIMITS` 仍是暫訂值（5,000 步、N=60）；上面 120 局最多 650 步、最長無創新高 33 次擲骰，沒有觸發。
+- 同一個 commit 另跑通過：`sf-fog-islands`、`sf-fair`、`history-invariance`、`sf-golden`、`golden-base`（83 passed、1 skipped）；`sf-duty`、`support`、`matrix`、劇本保底／固定盤面／fuzz、`sf-islands-parity`、`sf-frames`、`sf-fuzz`、`sf-sea`、其他四個已開放劇本、`sfck-fair`、`policy-instrument`（356 passed、4 skipped）；server 的劇本 bot 座位、未知海域、registry、`bots`（68 passed）；rules 的 `seafarers-exports`、`seafarers-fog-islands`（57 passed）；rules、server、bots 的型別檢查。沒有跑整個套件與 `pnpm verify`。
+- **`fog.choose` 在 bot 對局裡沒有出現**（上面 120 局 0 次）。另一支暫存腳本（3、4 人 × 兩種 setup × 種子 1–8，逐步檢查行動者的 `legalRoads`／`legalShips`）看到的緊鄰空格的合法邊都只碰到 1 個空格（路 481、船 2,068 次取樣；碰到 2 個以上 0 次）。幾何上，從不碰空格的交叉點出發的第一條邊只會碰到 1 個空格；要碰到 2 個，起點必須已經緊鄰空格（例如設置時放下的棋子）。所以策略只由固定盤面驗證（含一個由真實放置開出 frame 的案例），整局的「`fog.choose` 全由策略作答」目前是 0／0。
+- 移船：120 局中 27 次 `ship.move`，其中 4 次讓該座位到空格的最短船路變長（以 4 艘為上限量）。
+- 與規則端的比對（提交在 `sf-fog-islands.test.ts`）：取樣局面的每個座位與固定盤面上，`explorePaths`（深度 3）的終點邊與最少步數等於用規則端合法邊暴力搜尋的結果；取樣到的探索計畫逐步 `applyCommand`，每步都被接受，只在最後一步翻開或開出選格 frame。含：對手建築在終點遠端／路徑中間、海盜旁的邊、已有棋子的邊、接不回建築的自己的船（規則端允許從它續建，`searchShips` 預設即如此，不需要 `detached`）。
+- Mutation 確認（暫存腳本逐一破壞、跑對應測試、還原）：剩餘組成的各項（板塊、圓片、未翻開格、翻開的海、兩張配件表）；期望值的各項（bank = 0、金礦的空銀行與權重、牌值、資源權重、海、開拓點值與機率、圓片平均、陸地權重、距離規則、封鎖點）；路徑停在第一條碰空格的邊（道路、船、`passable`）、海盜、搜尋深度、兩端、已占用的邊；道路與船兩種目標、easy 船路上限、standard 上限、道路上限、存量、劇本條件、eta、`planStep`、免費路線；`fog.choose` 的掛載、各項評分與順序、輪到誰作答；讀 `view.events`（歷史不變性）；B-FAIR 的 `hideDifferently`（不擾動、不改板塊、不輪轉圓片）。第一輪有三個存活：已占用的邊與 eta 沒有測到（補測試後會失敗）；`>= cap` 的判斷是多餘的（搜尋深度已限制），改成只排除到不了的邊。
+
+### 偏離與待辦
+
+spec 沒給公式或前後不一致、由實作決定的部分（未經使用者確認）：
+
+- 即時獎勵與開拓點值的公式、常數 0.18 是實作決定（見上）。開拓點值不依距離打折，距離只反映在成本與 eta。
+- 金礦在銀行全空時獎勵為 0（規則端會跳過選牌）；spec 只寫「金礦 1 張自選」。
+- `fog.choose`：§4.3 寫「期望值最高」，§5.3 寫「之後最容易開拓」。實作先比期望值、再比開拓難易。§5.3 的「船路末端」放寬成自己的建築、路與船碰到的任何交叉點。
+- easy 的探索船路上限依 §5.3 與 §4.5 的 S3 列取 2 艘（§4.5 一般列的 3 艘是其他劇本的上限）。道路上限 spec 沒寫，兩種難度都沿用 base 的 3 條。
+- 「目標是最近的、能碰到空格的邊」：每條終點邊取最短路徑，再依分數保留 3 個候選；距離相同價值時，近的靠 eta 排前面，但不保證主要候選一定是步數最少的那條（資源較容易湊齊的種類可能排前面）。
+- 剩下的板塊全是海時不產生探索計畫。
+- 沒有加移船保護，也沒有探索用的 `ship.move` 候選（移船不翻開）。島嶼計畫的移船可能拆掉朝空格造到一半的船路（上面的 4／27）。
+- 免費路線中不在任何計畫第一步上的船，接近分數仍只看島嶼與部落計畫（探索計畫沒有目標路口，`vertex: null`）；影響沒有量測。
+- 切片計畫 §3：第 4 列（`PROFILE_LIMITS`）未定稿；第 13 列沒有新鉤子可移除；第 14 列的敘述在 SB1 已改成只指尚未開放的劇本，不需再改。
+- 待辦：`BOTS_SEEDS=10` 的 Q1／Q2、Q3 量測、`PROFILE_LIMITS` 定稿；開 PR 前的雙審與最新 head 的 `pnpm verify`。
