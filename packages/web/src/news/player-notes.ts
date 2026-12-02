@@ -35,8 +35,8 @@ export const PLAYER_NOTES: readonly PlayerNote[] = [
     },
     items: [
       {
-        'zh-Hant': '四島群島、未知海域、穿越荒漠、世外部落、布匹產地、海盜巢穴、喀坦奇觀與新世界開放「簡單」與「標準」電腦對手入座，3–4 人都可以，固定與隨機地圖開局皆適用。「困難」仍只在基本版提供。',
-        en: 'Easy and standard computer opponents can now take seats in The Four Islands, The Fog Islands, Through the Desert, The Forgotten Tribe, Cloth for Katan, The Pirate Islands, The Wonders of Katan and New World at 3–4 players, in the fixed and variable setups alike. Hard remains base-game only.',
+        'zh-Hant': '四島群島、未知海域、穿越荒漠、世外部落、布匹產地、海盜巢穴、喀坦奇觀與新世界開放「簡單」與「標準」電腦對手入座，3–4 人都可以：海盜巢穴只有固定地圖、新世界只有隨機地圖，其餘六個劇本兩種開局皆適用。「困難」仍只在基本版提供。',
+        en: 'Easy and standard computer opponents can now take seats in The Four Islands, The Fog Islands, Through the Desert, The Forgotten Tribe, Cloth for Katan, The Pirate Islands, The Wonders of Katan and New World at 3–4 players. The Pirate Islands is fixed-map only and New World is variable-map only; the other six scenarios take both setups. Hard remains base-game only.',
       },
       {
         'zh-Hant': '在四島群島、穿越荒漠與新世界，它們會出海搶下新島嶼與未探索區域的加分村莊，新世界的港口也由它們自己挑位置；在未知海域，它們會沿迷霧造路造船、翻開新地塊。',
