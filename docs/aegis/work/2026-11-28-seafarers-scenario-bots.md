@@ -1738,4 +1738,16 @@ node bench/survey.mjs 30 --profile <id> --players <n> --roles standard:easy --se
 
 ### 瀏覽器證據
 
-待補。
+在 `release/v0.4.7` @ `b584640` 的 `pnpm build` 產物上，起一個伺服器（暫存 SQLite、`BOTS_ENABLED=1`、`BOT_DELAY_SCALE=0.15`），headless Chromium（Playwright），zh-Hant、SVG 棋盤；桌面 1440×900、手機 390×844（touch、DPR 2）。截圖 10 張在 `docs/screenshots/seafarers-scenario-bots/`（README 逐張說明），`check-duplicates.py` 對 463 張 PNG 為 0 組重複。八個劇本全部開放，所以「未開放劇本不能加 bot」的案例改測「劇本房要求 hard bot 被拒」。
+
+| 案例 | 桌面 | 手機 | UI 操作 | 腳本驅動 |
+|---|---|---|---|---|
+| 大廳：四島群島房加 standard 與 easy bot；難度只有 easy、standard，並提示困難只支援基本版；API 要求 hard 回 400 `E_INVALID_BOT`（`profileLevel`） | 通過 | 通過 | 建房、選難度、加入 | hard 的拒絕用 API |
+| 海盜巢穴 1 真人 + 2 bot，到 bot 改裝戰船 | 通過（seq 57 `warship.converted`，接 seq 58 `dev.knight`，`hex: null`） | 通過（seq 77、78） | 開局放置（2 聚落 + 2 路）、前 2–3 個真人回合 | 之後少數指令：桌面 3 條、手機 2 條，以 standard 策略 |
+| 四島群島一桌打到結束 | 通過（standard bot 15／13，`victory`，revision 313、seq 478、77 次擲骰） | 通過（standard bot 13／13，`victory`，revision 252、seq 395、68 次擲骰） | 建房、加 bot、開局放置、前 2–3 個真人回合 | 其餘真人座位：桌面 76 條、手機 70 條指令 |
+
+- bot 沒有卡住，沒有被拒的指令，保底代打 0 次。
+- 腳本驅動的真人座位很被動（四島群島桌面局最終只有 2 分），所以這兩局不能用來評估 bot 對真人的強度；用途只是證明整條路徑（大廳、開局、bot 作答、結算畫面）在瀏覽器裡跑得通。海盜巢穴沒有打到結束，按計畫只到 bot 第一次改裝戰船。
+- console 只有一種錯誤：還沒輸入暱稱（未登入）時載入首頁，WebSocket 連線失敗 `HTTP Authentication failed`；登入後連線成功，與本版改動無關。
+- 手機版觀察（非本版改動，只記錄）：開局放置時聚落點密集，點一次會先跳出「選擇目標」清單；右側行動欄蓋住部分棋盤；沒有水平溢出。
+- 沒有推送 `pr-assets`；截圖只放在 repo 的 `docs/screenshots/`。
