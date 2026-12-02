@@ -77,6 +77,9 @@ export const BOT_FAMILIES: readonly BotTestFamily[] = [
       'sf-fog-islands.test.ts',
       'sf-forgotten-tribe.test.ts',
       'sf-wonders-of-catan.test.ts',
+      'sf-pirate-line.test.ts',
+      'sf-pirate-line-parity.test.ts',
+      'sf-pirate-islands.test.ts',
     ],
   },
   {

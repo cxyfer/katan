@@ -1,20 +1,27 @@
 /**
- * 海盜巢穴（劇本 bot spec §5.6）：西島船線、堡壘與兩個劇本 frame。只在 `pirate-islands` 生效（SB-D7）。
+ * 海盜巢穴（劇本 bot spec §5.6）：西島船線、堡壘、戰船與進攻時機，以及兩個劇本 frame。只在 `pirate-islands`
+ * 生效（SB-D7）。
  *
  * - 船線模型（`lineContext`、`lineShip`）：用投影重算規則端的同名函式（rules 的 `pirateIslands.ts`）。hints 沒有
  *   距離表，`legalShips` 也混著自由沿岸邊，所以哪一艘船算延伸要自己判定；`sf-pirate-line-parity.test.ts` 逐分支
  *   比對兩邊。分支：一般延伸、空線起步、重開（只有放置）、移船後延伸（移出的邊視為空，移出末端船時先截短）。
  * - 放置的共用入口（`admitShip`）：付費、免費（Road Building）與移船都經它。自由沿岸船要花存量時，只在存量比
- *   完成船線還需要的船多 `SPARE_SHIPS` 艘以上才列出。
- * - 計畫 `seafarers.line`：到過 beachhead 而且現在能蓋就先蓋村落，否則沿船線造下一艘。
+ *   完成船線還需要的船多 `SPARE_SHIPS` 艘以上才列出；戰船不到進攻門檻時，會讓船線接上堡壘的放置一律不列出。
+ *   保底（`duty.ts`）不受這兩項限制。
+ * - 計畫 `seafarers.line`：到過 beachhead 而且現在能蓋就先蓋村落，否則沿船線造下一艘；戰船不到門檻時只規劃到
+ *   接上堡壘的前一格。
+ * - 進攻門檻（`warshipOutlook`）：`W_eff = max(2, min(W, 船線戰船 + 手上的騎士 + 牌堆可能剩下的騎士))`，`W` 是
+ *   `W_STD`／`W_EASY`。
+ * - 戰船：能改裝就打騎士（`pirateWarshipPlay`，`hex: null`）；計畫 `seafarers.warship` 買發展卡補足門檻。
+ * - 做了就獲勝的一步（`pirateWinningStep`）由行動階段接管直接送出。
  * - 移船（`pirateLineMoves`）：自由船能移成延伸時移過去；被圍死（`stuck`）時退回末端船（端點停在自己的
  *   beachhead 時不退），端點接著自己的自由船（`attached`）時先把那艘移開，下一回合再處理船線。
  * - `siteBlocked`：東島以外一律不能蓋，自己的 beachhead 也算（計畫不以它為目標；到達後它進 `legalSettlements`）。
  * - `vertexLocked`：還沒收復的堡壘不產出、不能升級。
  * - `seven.steal`、`pirate.gift`。
  *
- * 合法性一律取自 hints（`legalShips`、`movableShips`、`legalSettlements`、`sevenSteal`、`pirateGift`），這裡的模型
- * 只用來規劃與估值。決定性（P4）：不讀事件；亂數只經 `turn.pick`。戰船與進攻時機尚未處理（SB7b）。
+ * 合法性一律取自 hints（`legalShips`、`movableShips`、`legalSettlements`、`legalCities`、`pirateLine`、
+ * `sevenSteal`、`pirateGift`），這裡的模型只用來規劃與估值。決定性（P4）：不讀事件；亂數只經 `turn.pick`。
  */
 
 import {
@@ -27,10 +34,11 @@ import {
   type ModuleViewMap,
   type Resource,
 } from '@katan/rules';
-import { plentyPick } from '../../../base/cards.ts';
-import { isLandHex, isSeaEdge, playerYield, type BoardModel } from '../../../board.ts';
+import { canPlay, plentyPick } from '../../../base/cards.ts';
+import { isLandHex, isSeaEdge, playerYield, targetOf, type BoardModel } from '../../../board.ts';
 import { addCosts, canAfford, etaRounds, PIP_VALUE, scaleCost, settlementSpotValue, type Plan } from '../../../economy.ts';
 import { islandsAt, shipsLeft } from '../../../sea.ts';
+import type { BotLevel } from '../../../types.ts';
 import type { BotCommand, PlanInput, Scored, TurnContext } from '../../types.ts';
 import { moduleHints, moduleView } from '../../view.ts';
 import { ETA_PER_SHIP } from '../plan.ts';
@@ -38,11 +46,32 @@ import { ETA_PER_SHIP } from '../plan.ts';
 /** 沿西島船線前進（以及在 beachhead 蓋村落）的計畫種類。 */
 export const PIRATE_LINE = 'seafarers.line' as const;
 
+/** 買發展卡補戰船的計畫種類。 */
+export const PIRATE_WARSHIP = 'seafarers.warship' as const;
+
 /**
- * 往堡壘前進的計畫價值（勝利分當量）：收復堡壘是勝利的必要條件，收復後它也是一座計分的村落。未經對局調校，
- * SB7b 與戰船計畫一起校準。
+ * 往堡壘前進的計畫價值（勝利分當量）：收復堡壘是勝利的必要條件，收復後它也是一座計分的村落。未經對局調校。
  */
 export const LINE_VALUE = 2;
+
+/**
+ * 戰船計畫的價值上限（勝利分當量）：船線停在接上堡壘的前一格時取全額，也就是被它取代的船線計畫的價值；還沒停下
+ * 來時打折（見 `pirateWarshipPlans`）。未經對局調校。
+ */
+export const WARSHIP_VALUE = LINE_VALUE;
+
+/** 接上堡壘前想要的戰船數（劇本 bot spec §5.6）；easy 較低，比較早、也比較常打輸。 */
+export const W_STD = 4;
+export const W_EASY = 3;
+
+/** 門檻的下限：一艘戰船永遠打不贏（要大於骰值才贏）。 */
+export const MIN_WARSHIPS = 2;
+
+/** 打騎士改裝戰船的候選分數：不花資源，排在立即建造（≥ 1）之後、移船（0.9）之前，移船判定時戰船已經算進去。 */
+const WARSHIP_PLAY_SCORE = 0.95;
+
+/** 戰船數比任何骰值都大：進攻必勝。 */
+const SURE_WARSHIPS = 7;
 
 /** 造自由沿岸船之後，存量要比完成船線還需要的船多幾艘以上（劇本 bot spec §5.6）。 */
 export const SPARE_SHIPS = 2;
@@ -271,15 +300,82 @@ export function lineRemaining(model: BoardModel, playerId: string = model.selfId
 /**
  * 付費、免費與移船三個入口共用的判定：自己的船放到（`moving` 時是移到）`edge` 要不要列出；不列出回 null。
  * 規則不收的邊一律不列出；花存量的自由沿岸船（不是移船）另外要有多餘的船。移船不花存量，而且退回與解圍
- * 只有自由落點可選時擋掉會讓船線永遠卡住，所以不受存量限制。合法性仍以 hints 為準。
+ * 只有自由落點可選時擋掉會讓船線永遠卡住，所以不受存量限制。戰船不到 `level` 的進攻門檻時，會讓船線接上堡壘的
+ * 放置（三個入口都算）不列出：只壓低分數不夠，全部候選都是 0 分時 `turn.pick` 仍會挑一個。合法性仍以 hints 為準。
  */
-export function admitShip(model: BoardModel, edge: number, moving?: number): LineShip | null {
+export function admitShip(model: BoardModel, level: BotLevel, edge: number, moving?: number): LineShip | null {
   const ship = lineShip(model, model.selfId, edge, moving === undefined ? {} : { moving });
   if (ship.kind === 'refused') return null;
   if (ship.kind === 'free' && moving === undefined && !(shipsLeft(model) > lineRemaining(model) + SPARE_SHIPS)) {
     return null;
   }
+  if (ship.kind === 'line' && reachesFortress(model, ship, moving) && holdsShort(model, level)) return null;
   return ship;
+}
+
+/** 這一步延伸放下之後，船線是不是接上了堡壘（重開的船線要重新先到 beachhead，不會直接接上）。 */
+function reachesFortress(model: BoardModel, ship: Extract<LineShip, { kind: 'line' }>, moving?: number): boolean {
+  const ctx = lineContext(model, model.selfId, moving)!;
+  return !ship.restart && ctx.next === 'fortress' && ship.to === ctx.targetVertex;
+}
+
+// ---------------------------------------------------------------------------
+// 戰船與進攻門檻
+// ---------------------------------------------------------------------------
+
+export interface WarshipOutlook {
+  /** 自己船線上的戰船數（進攻堡壘的戰力）。 */
+  readonly lineWarships: number;
+  /** 船線上還沒改裝的船數。 */
+  readonly convertible: number;
+  /** 自己手上的騎士牌，含本回合剛買、下回合才能打的。 */
+  readonly handKnights: number;
+  /** 牌堆可能剩下的騎士：配件表騎士數扣掉所有人打過的與自己手上的，不超過牌堆張數。 */
+  readonly deckKnights: number;
+  /** 接上堡壘需要的戰船數（`W_eff`）。 */
+  readonly threshold: number;
+}
+
+/**
+ * 配件表的騎士牌數（公開資訊，SB-D6）：3 人局移除分數牌，4 人局的分數牌換成騎士（rules 的 `initPirateIslands`）。
+ */
+function knightSupply(model: BoardModel): number {
+  const four = model.view.players.length > 3;
+  return model.profile.devDeck.filter((card) => card === 'knight' || (four && card === 'victoryPoint')).length;
+}
+
+/**
+ * 自己的戰船現況與進攻門檻：`W_eff = max(2, min(W, 船線戰船 + 手上的騎士 + 牌堆可能剩下的騎士))`。湊得到的戰船
+ * 比 `W` 少時門檻跟著降低，免得永遠等不到。戰船讀投影（與 hints 的 `lineWarships` 相同，不是自己的回合也算得出）。
+ * 不是海盜巢穴時回 null。
+ */
+export function warshipOutlook(model: BoardModel, level: BotLevel): WarshipOutlook | null {
+  const slot = pirateView(model);
+  if (!slot) return null;
+  const edges = (slot.lines[model.selfId] ?? EMPTY_LINE).edges;
+  const warships = slot.warships[model.selfId] ?? [];
+  const lineWarships = edges.filter((edge) => warships.includes(edge)).length;
+  const me = model.view.players.find((player) => player.id === model.selfId);
+  const handKnights = [...(me?.devCards ?? []), ...(me?.newDevCards ?? [])].filter((card) => card === 'knight').length;
+  const played = model.view.players.reduce((sum, player) => sum + player.playedKnights, 0);
+  const deckKnights = Math.min(
+    model.view.devDeckSize,
+    Math.max(0, knightSupply(model) - played - handKnights),
+  );
+  const wanted = level === 'easy' ? W_EASY : W_STD;
+  const threshold = Math.max(MIN_WARSHIPS, Math.min(wanted, lineWarships + handKnights + deckKnights));
+  return { lineWarships, convertible: edges.length - lineWarships, handKnights, deckKnights, threshold };
+}
+
+/** 自己的堡壘還沒收復。 */
+function fortressStanding(model: BoardModel): boolean {
+  return pirateView(model)?.fortresses.some((entry) => entry.player === model.selfId && entry.lairs > 0) ?? false;
+}
+
+/** 戰船還不夠、船線不該接上堡壘。 */
+function holdsShort(model: BoardModel, level: BotLevel): boolean {
+  const outlook = warshipOutlook(model, level);
+  return outlook !== null && fortressStanding(model) && outlook.lineWarships < outlook.threshold;
 }
 
 // ---------------------------------------------------------------------------
@@ -319,13 +415,13 @@ function pathToTarget(model: BoardModel, dist: readonly number[], vertex: number
  * 現在能延伸船線的空海邊（不看海盜與費用）：離目標近的在前，同距離時一般延伸先於重開（重開會把原來那艘
  * 變成自由船），再取 edge 較小者。
  */
-function lineSteps(model: BoardModel): LineStep[] {
+function lineSteps(model: BoardModel, level: BotLevel): LineStep[] {
   const ctx = lineContext(model);
   if (!ctx || ctx.next === 'done') return [];
   const out: LineStep[] = [];
   for (let edge = 0; edge < model.topo.edges.length; edge++) {
     if (model.view.board.roads[edge] || !isSeaEdge(model, edge)) continue;
-    const ship = admitShip(model, edge);
+    const ship = admitShip(model, level, edge);
     if (ship?.kind !== 'line') continue;
     const restart = ship.restart === true;
     const dist = restart ? lineContext(model, model.selfId, undefined, EMPTY_RESTART)!.dist : ctx.dist;
@@ -357,9 +453,10 @@ function openBeachhead(model: BoardModel, settlementsLeft: number): number | nul
 /**
  * 船線計畫（最多一個）。船線到過 beachhead、而且那裡可以蓋時是蓋村落（`siteBlocked` 擋掉了其他以它為目標的
  * 計畫）；否則是沿最短路徑造船到目前的目標，成本是這一段的船。自己的行動階段只考慮 `legalShips` 裡的第一步，
- * 這一刻放不了（海盜擋住）就不產生，免得為做不了的一步存牌。
+ * 這一刻放不了（海盜擋住）就不產生，免得為做不了的一步存牌。戰船不到門檻時只規劃到接上堡壘的前一格；已經停在
+ * 前一格就沒有造船計畫：否則它排上主要計畫，換牌與保留的資源會擋掉同樣要羊毛的戰船計畫。
  */
-export function pirateLinePlans({ model, base }: PlanInput): Plan[] {
+export function pirateLinePlans({ model, level, base }: PlanInput): Plan[] {
   if (!isPirateScenario(model)) return [];
   const players = model.view.players.length;
   const eta = (cost: Plan['cost']): number => etaRounds(base.hand, cost, base.yield, base.rates, players, base.kinds);
@@ -386,15 +483,19 @@ export function pirateLinePlans({ model, base }: PlanInput): Plan[] {
   }
   if (base.left.ships <= 0) return [];
   const legal = acting(model) ? (moduleHints(model.view.hints, 'seafarers')?.legalShips ?? []) : null;
-  const step = lineSteps(model).find((entry) => legal === null || legal.includes(entry.edge));
+  // 會接上堡壘的那一艘在戰船不夠時不在 `lineSteps` 裡，所以停在前一格時這裡找不到下一步。
+  const step = lineSteps(model, level).find((entry) => legal === null || legal.includes(entry.edge));
   if (!step) return [];
+  const ctx = lineContext(model)!;
   const ships = [step.edge, ...step.rest()];
+  // 往堡壘的路徑最後一艘就是接上堡壘的那一艘（重開的路徑是往 beachhead，不在此列）。
+  if (!step.restart && ctx.next === 'fortress' && holdsShort(model, level)) ships.pop();
   const cost = scaleCost(SHIP_COST, ships.length);
   const rounds = eta(cost) + ships.length * ETA_PER_SHIP;
   return [
     {
       kind: PIRATE_LINE,
-      vertex: lineContext(model)!.targetVertex,
+      vertex: ctx.targetVertex,
       roads: [],
       ships,
       cost,
@@ -412,11 +513,99 @@ export function pirateLineStep(turn: TurnContext, plan: Plan): BotCommand | null
   const edge = plan.ships?.[0];
   if (edge !== undefined) {
     const legal = moduleHints(turn.view.hints, 'seafarers')?.legalShips ?? [];
-    return legal.includes(edge) && admitShip(turn.model, edge)?.kind === 'line' ? { type: 'build.ship', edge } : null;
+    return legal.includes(edge) && admitShip(turn.model, turn.level, edge)?.kind === 'line'
+      ? { type: 'build.ship', edge }
+      : null;
   }
   const vertex = plan.vertex;
   if (vertex === null || !(turn.view.hints?.legalSettlements ?? []).includes(vertex)) return null;
   return turn.economy.left.settlements > 0 ? { type: 'build.settlement', vertex } : null;
+}
+
+// ---------------------------------------------------------------------------
+// 戰船計畫、打騎士與致勝步
+// ---------------------------------------------------------------------------
+
+/**
+ * 戰船計畫（最多一個）：自己的堡壘還沒收復、手上的騎士湊不到門檻、而且船線上還有手上騎士改裝不完的船時，
+ * 買一張發展卡。這次補得上的戰船數是「距門檻的差」與「多出來可改裝的船」取小。
+ *
+ * 價值：船線已經停在接上堡壘的前一格（只差戰船就能前進）時是 `WARSHIP_VALUE`；否則是
+ * `WARSHIP_VALUE × 補得上的戰船數 / 門檻 / (1 + 停下來之前還要造的船數)`，離得遠時很低，免得它排上主要計畫、
+ * 保留的羊毛擋掉造船。船線走不通時沒有這個計畫。base 的發展卡計畫照舊，兩者的下一步相同。
+ */
+export function pirateWarshipPlans({ model, level, base }: PlanInput): Plan[] {
+  const outlook = warshipOutlook(model, level);
+  if (!outlook || !fortressStanding(model) || model.view.devDeckSize <= 0) return [];
+  const gap = outlook.threshold - outlook.lineWarships - outlook.handKnights;
+  const usable = Math.min(gap, outlook.convertible - outlook.handKnights);
+  const remaining = lineRemaining(model);
+  if (usable <= 0 || !Number.isFinite(remaining)) return [];
+  const waiting = lineContext(model)!.next === 'fortress' && remaining === 1;
+  const ahead = Math.max(0, remaining - 1);
+  const value = waiting ? WARSHIP_VALUE : (WARSHIP_VALUE * usable) / outlook.threshold / (1 + ahead);
+  const cost = addCosts(COSTS.devCard);
+  const rounds = etaRounds(base.hand, cost, base.yield, base.rates, model.view.players.length, base.kinds);
+  return [
+    {
+      kind: PIRATE_WARSHIP,
+      vertex: null,
+      roads: [],
+      ships: [],
+      cost,
+      nextCost: COSTS.devCard,
+      value,
+      eta: rounds,
+      score: value / (1 + rounds),
+      immediate: false,
+    },
+  ];
+}
+
+/** 戰船計畫的下一步：牌堆還有牌就買（費用由骨架先確認）。 */
+export function pirateWarshipStep(turn: TurnContext): BotCommand | null {
+  return turn.view.devDeckSize > 0 ? { type: 'build.devCard' } : null;
+}
+
+/**
+ * 打騎士改裝戰船，擲骰前與行動階段都用：手上有能打的騎士、而且 hints 說船線上有可改的船。海盜巢穴沒有強盜，
+ * 指令不帶目標格（`hex: null`）。戰船同時是海盜攻擊時的戰力，所以能打就打；海盜移出遊戲後（沒有任何堡壘還有 lair）不打。
+ */
+export function pirateWarshipPlay(turn: TurnContext): Scored<BotCommand>[] {
+  if (!isPirateScenario(turn.model) || !canPlay(turn, 'knight')) return [];
+  // 所有堡壘都收復後海盜移出遊戲，戰船既不能防禦也不能進攻；打騎士只會占掉當回合的發展卡額度。
+  if (!pirateView(turn.model)?.fortresses.some((fortress) => fortress.lairs > 0)) return [];
+  const target = moduleHints(turn.view.hints, 'seafarers')?.pirateLine?.warshipTarget;
+  if (target === undefined || target === null) return [];
+  return [{ item: { type: 'dev.playKnight', hex: null }, score: WARSHIP_PLAY_SCORE }];
+}
+
+/**
+ * 做了就獲勝的一步（行動階段接管，兩種難度都直接送：easy 的 topK 可能挑到別的候選，自己的報價也會讓骨架先
+ * 等回應）。海盜巢穴要收復自己的堡壘而且達到目標分：
+ * - 已經收復、差 1 分時，付得起的城市或聚落（沒有最長道路與最大軍隊，一步最多加 1 分）；
+ * - 只剩 1 枚 lair、戰船數大過任何骰值、收復加的 1 分就夠時，直接結束回合讓進攻發生。
+ */
+export function pirateWinningStep(turn: TurnContext): BotCommand | null {
+  const { model, view, economy, me } = turn;
+  const fortress = pirateView(model)?.fortresses.find((entry) => entry.player === model.selfId);
+  if (!fortress) return null;
+  if ((me.ownScore ?? me.publicScore) + 1 < targetOf(view, model.selfId)) return null;
+  const hints = view.hints!;
+  if (fortress.lairs > 0) {
+    const line = moduleHints(hints, 'seafarers')?.pirateLine;
+    const sure = fortress.lairs === 1 && line?.attackOnEnd === true && line.lineWarships >= SURE_WARSHIPS;
+    return sure ? { type: 'turn.end' } : null;
+  }
+  const city = hints.legalCities[0];
+  if (city !== undefined && economy.left.cities > 0 && canAfford(economy.hand, COSTS.city)) {
+    return { type: 'build.city', vertex: city };
+  }
+  const settlement = hints.legalSettlements[0];
+  if (settlement !== undefined && economy.left.settlements > 0 && canAfford(economy.hand, COSTS.settlement)) {
+    return { type: 'build.settlement', vertex: settlement };
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -435,10 +624,10 @@ function touches(model: BoardModel, edge: number, vertex: number | null): boolea
 }
 
 /** 退回末端船：能直接成為延伸的落點優先，沒有時取 edge 最小的自由落點。 */
-function backtrackMove(model: BoardModel, ship: Movable): Scored<BotCommand>[] {
+function backtrackMove(model: BoardModel, level: BotLevel, ship: Movable): Scored<BotCommand>[] {
   const ranked = ship.targets
     .flatMap((target) => {
-      const placed = admitShip(model, target, ship.edge);
+      const placed = admitShip(model, level, target, ship.edge);
       return placed ? [{ target, rank: placed.kind === 'line' ? 0 : 1 }] : [];
     })
     .sort((a, b) => a.rank - b.rank || a.target - b.target);
@@ -451,6 +640,7 @@ function backtrackMove(model: BoardModel, ship: Movable): Scored<BotCommand>[] {
  */
 function detachMove(
   model: BoardModel,
+  level: BotLevel,
   line: { readonly end: number | null; readonly edges: readonly number[] },
   movable: readonly Movable[],
 ): Scored<BotCommand>[] {
@@ -458,7 +648,7 @@ function detachMove(
   for (const ship of movable) {
     if (line.edges.includes(ship.edge) || !touches(model, ship.edge, line.end)) continue;
     const ranked = ship.targets
-      .filter((target) => !touches(model, target, line.end) && admitShip(model, target, ship.edge) !== null)
+      .filter((target) => !touches(model, target, line.end) && admitShip(model, level, target, ship.edge) !== null)
       .map((target) => ({ target, near: Number(vertices.some((vertex) => touches(model, target, vertex))) }))
       .sort((a, b) => a.near - b.near || a.target - b.target);
     if (ranked.length > 0) return [move(ship.edge, ranked[0]!.target)];
@@ -505,14 +695,14 @@ export function pirateLineMoves(turn: TurnContext): Scored<BotCommand>[] {
       const beachhead = pirateView(model)?.beachheads.find((entry) => entry.player === model.selfId)?.vertex;
       if (line.next === 'fortress' && line.end === beachhead) return [];
       const last = movable.find((ship) => ship.edge === line.edges[line.edges.length - 1]);
-      return last ? backtrackMove(model, last) : [];
+      return last ? backtrackMove(model, turn.level, last) : [];
     }
-    return line.backtrackBlocked === 'attached' ? detachMove(model, line, movable) : [];
+    return line.backtrackBlocked === 'attached' ? detachMove(model, turn.level, line, movable) : [];
   }
   return movable
     .flatMap((ship) =>
       ship.targets.flatMap((target) => {
-        const placed = admitShip(model, target, ship.edge);
+        const placed = admitShip(model, turn.level, target, ship.edge);
         if (placed?.kind !== 'line') return [];
         const after = lineContext(model, model.selfId, ship.edge)!.dist[placed.to]!;
         return [{ from: ship.edge, target, after }];

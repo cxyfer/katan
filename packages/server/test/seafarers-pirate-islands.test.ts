@@ -1,5 +1,5 @@
 /**
- * The Pirate Islands（S7）經由服務：房間建立（只有 3、4 人，bot 座位被拒）、開局（49 格圖、預置、4 個堡壘各 3 枚 lair）、
+ * The Pirate Islands（S7）經由服務：房間建立（只有 3、4 人，bot 座位只有 easy 與 standard）、開局（49 格圖、預置、4 個堡壘各 3 枚 lair）、
  * 中途重啟後還原待答的 `pirateGift` 與 `sevenSteal`（S7b 延後到這裡的項目），以及一局從船線到收復堡壘、10 分獲勝。
  */
 
@@ -57,13 +57,15 @@ interface Receipt {
 const snapshot = async (client: TestClient, gameId: string): Promise<Snapshot> => client.expectOk<Snapshot>(await client.get(`/api/games/${gameId}`));
 
 describe('The Pirate Islands over the API', () => {
-  it('is listed as enabled and selectable for 3–4 players, without bot seats', async () => {
+  it('is listed as enabled and selectable for 3–4 players, with easy and standard bot seats', async () => {
     const host = await harness.client('PiLister');
     const data = host.expectOk<{
-      profiles: { id: string; enabled: boolean; botSeats: boolean; playerCounts: number[] }[];
+      profiles: { id: string; enabled: boolean; botSeats: boolean; botLevels: string[]; playerCounts: number[] }[];
       selectable: string[];
     }>(await host.get('/api/profiles'));
-    expect(data.profiles.find((profile) => profile.id === PROFILE)).toMatchObject({ enabled: true, botSeats: false, playerCounts: [3, 4] });
+    expect(data.profiles.find((profile) => profile.id === PROFILE)).toMatchObject({
+      enabled: true, botSeats: true, botLevels: ['easy', 'standard'], playerCounts: [3, 4],
+    });
     expect(data.selectable).toContain(PROFILE);
   });
 
@@ -86,14 +88,17 @@ describe('The Pirate Islands over the API', () => {
     }
   });
 
-  it('refuses a bot seat with reason profile', async () => {
+  it('accepts easy and standard bot seats and refuses hard', async () => {
     const host = await harness.client('PiBotHost');
     const room = host.expectOk<{ id: string }>(await host.post('/api/rooms', {
       visibility: 'private', capacity: 4, setupMode: 'fixed', profileId: PROFILE,
     }));
-    const refused = await host.post(`/api/rooms/${room.id}/bots`, { level: 'standard' });
+    for (const level of ['easy', 'standard']) {
+      host.expectOk(await host.post(`/api/rooms/${room.id}/bots`, { level }));
+    }
+    const refused = await host.post(`/api/rooms/${room.id}/bots`, { level: 'hard' });
     host.expectError(refused, 'E_INVALID_BOT');
-    expect(refused.body.ok ? null : refused.body.error.params).toMatchObject({ reason: 'profile' });
+    expect(refused.body.ok ? null : refused.body.error.params).toMatchObject({ reason: 'profileLevel', level: 'hard' });
   });
 
   it('starts 3 and 4 players on the one 49-hex map with the preset fortresses, beachheads and the pirate on its route', async () => {

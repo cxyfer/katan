@@ -1,11 +1,9 @@
 /**
  * 海盜巢穴的船線策略與兩個劇本 frame（劇本 bot spec §5.6、切片計畫 SB7a）。船線模型與規則端的比對在
- * `sf-pirate-line-parity.test.ts`；戰船與進攻時機在 SB7b，劇本尚未開放給 bot。
+ * `sf-pirate-line-parity.test.ts`；戰船、進攻時機與整局（B-GAME、B-POLICY-SEA）在 `sf-pirate-islands.test.ts`。
  *
  * - 固定盤面（I9）：計畫與 beachhead、空線起步、重開、`siteBlocked`、`vertexLocked`、自由沿岸船的存量限制、
  *   移船延伸、退回（含停在 beachhead 的例外）、解圍、`seven.steal`、`pirate.gift`。指令都要被 `applyCommand` 接受。
- * - B-POLICY-SEA：真實對局的每一步，船線計畫的下一步、移船與免費路線的候選依指令類型都在 hints 裡。沒有戰船
- *   的船線打不下堡壘，所以對局只跑固定步數、不要求終局。
  *
  * 涵蓋 profile：'sf-pirate-islands-2025'。
  */
@@ -31,7 +29,7 @@ import { boardModel, isFreeSpot, searchRoads, vertexYield } from '../src/board.t
 import { economyOf, goldPipsAt, productionValue, type Plan } from '../src/economy.ts';
 import { fallbackPolicy } from '../src/fallback.ts';
 import { turnContext } from '../src/heuristic.ts';
-import { botCommandLimit, createBotPolicy } from '../src/index.ts';
+import { createBotPolicy } from '../src/index.ts';
 import { botModulesOf } from '../src/modules/registry.ts';
 import type { BotModule, Scored, TurnContext } from '../src/modules/types.ts';
 import { moduleHints } from '../src/modules/view.ts';
@@ -40,17 +38,7 @@ import { ISLAND_SETTLEMENT, seafarersPlanStep } from '../src/modules/seafarers/p
 import { lineRemaining, PIRATE_LINE } from '../src/modules/seafarers/scenarios/pirateIslands.ts';
 import { shipsLeft } from '../src/sea.ts';
 import type { BotCommand, BotLevel } from '../src/types.ts';
-import {
-  BOT_WINDOW_COMMAND_LIMIT,
-  botSeats,
-  cloneState,
-  GAME_TIMEOUT,
-  mixedLevels,
-  runBotGame,
-  seedsFor,
-  viewFor,
-} from './harness.ts';
-import { seafarersKit } from './modules/seafarers.ts';
+import { cloneState, GAME_TIMEOUT, viewFor } from './harness.ts';
 import { createPolicyInstrument } from './policy-instrument.ts';
 import {
   attachedBeachheadBoard,
@@ -810,89 +798,4 @@ describe('pirate islands frames', { timeout: GAME_TIMEOUT }, () => {
       expect(createBotPolicy(level).decide(viewFor(state, 'p3'), contextOf('p3')), level).toBeNull();
     }
   });
-});
-
-declare const console: { log(...args: unknown[]): void };
-
-/** B-POLICY-SEA：行動者此刻的計畫下一步與候選，依指令類型核對 hints。回傳問題描述與核對過的指令數。 */
-function seaProblems(state: GameState, level: BotLevel, checked: Record<string, number>): string[] {
-  if (state.result) return [];
-  const pending = state.pending;
-  const id = pending?.kind === 'freeRoads' ? pending.actor : state.players[state.turn.seat]!.id;
-  if (state.turn.phase !== 'action' || (pending && pending.kind !== 'freeRoads')) return [];
-  const turn = turnOf(state, id, level);
-  const hints = moduleHints(turn.view.hints, 'seafarers')!;
-  const commands: BotCommand[] = [
-    ...(pending ? [] : linePlans(turn).flatMap((plan) => seafarersPlanStep(turn, plan) ?? [])),
-    ...(pending ? [] : seafarersActions(turn).map((candidate) => candidate.item)),
-    ...seafarersFreeRouteCandidates(turn).map((candidate) => candidate.item),
-  ];
-  const problems: string[] = [];
-  // 行動階段有船線計畫時，它的下一步一定做得了（`legalShips`、`legalSettlements`）。
-  if (!pending) {
-    for (const plan of linePlans(turn)) {
-      if (!seafarersPlanStep(turn, plan)) problems.push(`${id}: plan without a legal step ${JSON.stringify(plan)}`);
-    }
-  }
-  for (const command of commands) {
-    const { edge, from, to } = command as unknown as { edge: number; from: number; to: number };
-    let legal = true;
-    if (command.type === 'build.ship') legal = hints.legalShips.includes(edge);
-    else if (command.type === 'ship.move') {
-      legal = hints.movableShips.some((entry) => entry.edge === from && entry.targets.includes(to));
-    } else continue;
-    checked[command.type] = (checked[command.type] ?? 0) + 1;
-    if (!legal) problems.push(`${id}: illegal ${JSON.stringify(command)}`);
-  }
-  return problems;
-}
-
-describe('pirate islands games before the warships (B-POLICY-SEA)', () => {
-  const profile = requireProfile(PROFILE);
-  const STEPS = 600;
-  for (const players of profile.playerCounts) {
-    for (const seed of seedsFor(profile)) {
-      it(
-        `only proposes legal line commands (${players} players, seed ${seed})`,
-        () => {
-          const instrument = createPolicyInstrument();
-          const wrapped = instrument.wrap(modules());
-          const problems: string[] = [];
-          const checked: Record<string, number> = {};
-          const beachheads = new Set<string>();
-          const run = runBotGame({
-            seats: botSeats(mixedLevels(players, seed), (level) => createBotPolicy(level, { modules: wrapped })),
-            seed,
-            profileId: PROFILE,
-            maxSteps: STEPS,
-            watchdogRolls: null,
-            kits: [seafarersKit],
-            onDecision: (_state, decision) => void instrument.observe(decision),
-            onStep: ({ after, level }) => {
-              problems.push(...seaProblems(after, level, checked).map((problem) => `seq ${after.seq} ${problem}`));
-              for (const entry of pirateIslandsView(after)!.beachheads) {
-                if (after.board.buildings[entry.vertex]) beachheads.add(entry.player);
-              }
-            },
-          });
-          const label = `${players}p seed ${seed}`;
-          expect(run.failure, `${label}: ${JSON.stringify(run.failure)}`).toBeNull();
-          expect(run.stuck, label).toBeNull();
-          expect(run.idleFallbacks, label).toEqual([]);
-          expect(run.conservation, label).toEqual([]);
-          expect(run.maxWindowCommands, label).toBeLessThanOrEqual(botCommandLimit(profile, BOT_WINDOW_COMMAND_LIMIT));
-          expect(run.steps, label).toBe(STEPS);
-          expect(problems.slice(0, 5), label).toEqual([]);
-          console.log(`B-POLICY-SEA ${PROFILE} ${label}: ${JSON.stringify(checked)}`);
-          expect(checked['build.ship'], label).toBeGreaterThan(0);
-          // bot 沿船線到得了 beachhead 並在那裡蓋村落。
-          expect(beachheads.size, label).toBeGreaterThan(0);
-          const steals = instrument.tally()['seven.steal'];
-          expect(steals?.total, label).toBeGreaterThan(0);
-          expect(steals?.strategy, label).toBe(steals?.total);
-        },
-        GAME_TIMEOUT,
-      );
-    }
-  }
 });
