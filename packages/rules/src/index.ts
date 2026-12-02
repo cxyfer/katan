@@ -39,8 +39,17 @@ export { CARGO_SIZE as EP_CARGO_SIZE, HOLD_CAPACITY as EP_HOLD_CAPACITY } from '
 export type { Cargo as EpCargo, SpiceAbility as EpSpiceAbility, EpSite } from './modules/explorersPirates/state.ts';
 export { SHIP_COST } from './modules/seafarers/ships.ts';
 export { GOLD_FRAME } from './modules/seafarers/gold.ts';
+// Seafarers 劇本 bot 用：島嶼獎勵判定、frame 的 kind 與指令常數（SF 的 HARBOR_FRAME 與 C&K 同名，匯出時改名）。
+export { bonusIslands } from './modules/seafarers/islands.ts';
+export { FOG_FRAME } from './modules/seafarers/fog.ts';
+export { PIRATE_GIFT_FRAME, SEVEN_STEAL_FRAME, PIRATE_GIFT_COMMAND, SEVEN_STEAL_COMMAND } from './modules/seafarers/pirateCruise.ts';
+export { HARBOR_FRAME as SF_HARBOR_FRAME } from './modules/seafarers/tribe.ts';
+export { CLOTH_ROBBER_COMMAND } from './modules/seafarers/robber-choice.ts';
+export { canRegenerate, WORLD_HARBOR_COMMAND } from './modules/seafarers/world.ts';
 export { WONDERS, WONDER_IDS, WONDER_LEVELS } from './modules/seafarers/wonders.ts';
-export { FT_VARIABLE_RESTRICTED, WC_VARIABLE_NO_RED } from './seafarers-scenario-boards.ts';
+export { CFC_SMALL_ISLANDS, FT_VARIABLE_RESTRICTED, WC_VARIABLE_NO_RED } from './seafarers-scenario-boards.ts';
+// 未知海域的公開配件表（規則書的板塊與圓片組成；哪一格是什麼不在其中）。
+export { FOG_TILES, fogIslandsMap, type FogTile } from './seafarers-fog-islands-boards.ts';
 export type { WonderDef, WonderId, WonderCondition } from './modules/seafarers/wonders.ts';
 export type { CitiesKnightsView, CitiesKnightsHints } from './modules/citiesKnights/index.ts';
 export {

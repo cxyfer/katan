@@ -125,9 +125,11 @@ export function weightedPips(value: Yield, weights: KindTable): number {
 
 /**
  * 路口鄰接的金礦點數總和（Seafarers）。金礦的資源由擲出時的玩家任選，不在 `hexResource` 內，所以
- * `vertexYield` 看不到它。沒有金礦的盤面（base）恆為 0，下面所有依它加分的估值都不會變動。
+ * `vertexYield` 看不到它。沒有金礦的盤面（base）恆為 0，下面所有依它加分的估值都不會變動。模組鎖住的路口
+ * （`vertexLocked`）拿不到金礦的資源，也是 0。
  */
 export function goldPipsAt(model: BoardModel, vertex: number): number {
+  if (model.vertexLocked?.(model, vertex)) return 0;
   let pips = 0;
   for (const hex of model.topo.vertices[vertex]!.hexes) {
     if (model.hexGold[hex]) pips += model.hexPips[hex]!;
@@ -227,6 +229,14 @@ export function settlementSpotValue(model: BoardModel, vertex: number, weights: 
   if (harbor === 'generic') value += 1.5;
   else if (harbor && mine[harbor as Resource] + spot[harbor as Resource] >= 4) value += 2.5;
   return value;
+}
+
+/** 付完 `spend` 後，主要計畫（`primary`）已持有的牌是否減少（張數類，含 commodity）。 */
+export function hurts(economy: Economy, primary: Cost, spend: Cost): boolean {
+  return CARD_KINDS.some((kind) => {
+    const held = economy.hand[kind] ?? 0;
+    return held - (spend[kind] ?? 0) < Math.min(held, primary[kind] ?? 0);
+  });
 }
 
 /**
@@ -373,6 +383,7 @@ function baseEconomyOf(model: BoardModel, modules: readonly BotModule[]): Econom
 
   // 城市：選產能最高的聚落升級。輪到自己的行動階段（沒有待決效果）時只在 `hints.legalCities` 裡選：
   // 模組可能限制哪座聚落能升級（C&K：被掠奪而倒下的城市要先升級）。base 的 legalCities 就是全部聚落。
+  // 模組鎖住的聚落（`vertexLocked`）在任何階段都不列入。
   if (left.cities > 0) {
     const acting = view.hints !== undefined && view.turn.playerId === selfId && view.turn.phase === 'action' && !view.pending;
     const legalCities = acting ? new Set(view.hints!.legalCities) : null;
@@ -381,6 +392,7 @@ function baseEconomyOf(model: BoardModel, modules: readonly BotModule[]): Econom
     view.board.buildings.forEach((building, vertex) => {
       if (!building || building.player !== selfId || building.city) return;
       if (legalCities && !legalCities.has(vertex)) return;
+      if (model.vertexLocked?.(model, vertex)) return;
       const value = productionValue(model, vertex, weights);
       if (value > bestValue) {
         bestValue = value;

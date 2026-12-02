@@ -27,7 +27,7 @@
 範圍外：
 
 - 5–6 人版本、與 Cities & Knights 或 Traders & Barbarians 的組合（沿用 `docs/SPEC.md` §5.2「不推論組合」）。
-- 這些劇本的電腦對手。新 profile 一律拒絕 bot 座位（§7.4），之後各劇本另開 bot 切片。
+- 這些劇本的電腦對手。本 spec 交付時新 profile 一律拒絕 bot 座位，之後各劇本另開 bot 切片開放（§7.4；v0.4.7 起八個劇本都已開放 easy 與 standard）。
 - 自訂目標分數、玩家自己的地圖編輯器。
 - 各劇本的 Variable Setup（隨機版圖）：除了新世界本來就是隨機版圖，其餘放在最後一個切片（S10），規則先記在各節。
 
@@ -436,7 +436,9 @@ SFCN-20 的分區表（檢查和）：
 
 ### 7.4 電腦對手
 
-新 profile 沒有任何 bot 策略。`docs/SPEC.md` §4.9 已規定服務拒絕不在支援清單的 profile 的 bot 座位，所以只要**不**把這八個 profile 加進 bot 支援清單就自然成立。測試要有一條：在新 profile 的房間加 bot 座位被拒絕並顯示原因（`E_INVALID_BOT`，reason `profile`，見 `packages/server/src/rooms.ts`）。電腦對手另開切片，不在本 spec。
+本 spec 交付時八個劇本都沒有 bot 策略：`docs/SPEC.md` §4.9 規定服務拒絕不在支援清單的 profile 的 bot 座位（`E_INVALID_BOT`，reason `profile`，見 `packages/server/src/rooms.ts`），只要**不**加進支援清單就自然成立。電腦對手另開切片，不在本 spec。v0.4.7 起八個劇本都已開放 easy 與 standard 的 bot 座位。
+
+電腦對手見 `docs/aegis/specs/2026-11-28-seafarers-scenario-bots.md`；已開放的劇本以 `docs/SPEC.md` §4.9 的支援清單為準。
 
 ### 7.5 前端
 

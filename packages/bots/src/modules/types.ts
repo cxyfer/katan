@@ -16,6 +16,7 @@ import type {
   MoveRobberPending,
   ProfileDefinition,
   PublicModulePendingView,
+  PublicPendingView,
   PublicPlayerView,
   Rng,
 } from '@katan/rules';
@@ -34,6 +35,9 @@ export interface Scored<T> {
 
 /** 與 rules 的 MoveRobberPending.cause 同步（view 的 cause 只是 string）。 */
 export type RobberCause = MoveRobberPending['cause'];
+
+/** 非模組的待決效果（base 的 discard、moveRobber、steal 等）。 */
+export type BasePending = Exclude<NonNullable<PublicPendingView>, PublicModulePendingView>;
 
 /** 盜賊目標：hex index；null 是外框（SF 海盜離場）。 */
 export type BanditTarget = number | null;
@@ -119,6 +123,14 @@ export interface BotEconomyHooks {
    */
   discardLimit?(model: BoardModel, base: number): number;
 
+  // ---- 0.4.7 實作（劇本 bot SB7a）----
+  /**
+   * `vertex` 上的建築目前不產出、也不能升級（海盜巢穴還沒收復的堡壘）；任一模組為 true 就算（OR）。組合進
+   * `BoardModel`：`vertexYield` 回空產能、`goldPipsAt` 回 0，城市計畫在所有階段略過它（`legalCities` 只在自己的
+   * 行動階段過濾）。沒有模組提供時不呼叫。只讀 model，不得 throw、不得消耗亂數。
+   */
+  vertexLocked?(model: BoardModel, vertex: number): boolean;
+
   // ---- 0.4.4 實作（T&B；S1 接上骨架）----
   /**
    * 這個 profile 有哪些 base 的獎勵（T&B 的 Traders：沒有最長道路）。任一模組回 `longestRoad: false`，骨架就不推動
@@ -167,6 +179,12 @@ export interface BotModule {
    * gold）由模組自行檢查 `responders[0] === self`。
    */
   answerFrame?(turn: TurnContext, frame: PublicModulePendingView): BotCommand | null | undefined;
+  /**
+   * 搶先回應 base 的待決效果（例如布匹產地以 `cloth.steal` 取代 `pending.steal`）。骨架在 base 的決定之前依模組順序
+   * 詢問，第一個非 undefined 勝出：undefined 表示沒意見、照舊走 base；null 改走保底。模組要自己檢查是不是輪到自己。
+   * 沒有模組提供時不呼叫。
+   */
+  answerPending?(turn: TurnContext, pending: BasePending): BotCommand | null | undefined;
   setup?(turn: TurnContext): BotCommand | null | undefined;
   preroll?(turn: TurnContext): readonly Scored<BotCommand>[];
   actions?(turn: TurnContext): readonly Scored<BotCommand>[];
@@ -197,6 +215,14 @@ export interface BotModule {
    * 不得以 −∞ 表達排除（R-SC9）。（SFCK-2 起，D2）C&K 的 `recruitSite` 也以它為各招募點排序（同分保留既有順序）。
    */
   rescore?(turn: TurnContext, command: BotCommand): number;
+  /**
+   * 策略上的資源保留（劇本 bot spec §6 的 N7）：回 false 的指令這次不送。任一模組回 false 就擋掉。骨架套用在
+   * `buildDecision` 與 `handRelief` 會送出的指令：立即建造的候選（`rescore` 之後、挑選之前）、主要計畫（目標指令
+   * city／settlement 或 `planStep` 的結果被擋時略過整個計畫，不換牌，由下一個遞補；主動開價與 `handRelief` 也讀
+   * 遞補後的主要計畫）、其他計畫的步驟、銀行交易、發展卡與道路。不是合法性（合法性只看 hints，P2）；沒有模組
+   * 提供時完全不呼叫。必須是純函式、不得消耗亂數；不認識的指令回 true。
+   */
+  keepCandidate?(turn: TurnContext, command: BotCommand): boolean;
 
   // ---- 0.4.5 實作（E&P；E0 接上骨架）----
   /**

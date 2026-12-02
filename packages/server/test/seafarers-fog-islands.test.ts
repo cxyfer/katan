@@ -1,7 +1,7 @@
 /**
  * The Fog Islands（S3）經由服務：大廳選擇鏈、房間建立、3/4 人開局、設置、
  * 含未翻開格與一個 pending 選擇 frame 的重啟還原，以及一局到結束（用合法命令觸發
- * 翻開與勝利）；bot 座位仍被拒絕。
+ * 翻開與勝利）；可以加入 easy／standard bot 座位。
  */
 
 import { rmSync } from 'node:fs';
@@ -51,13 +51,15 @@ const snapshot = async (client: TestClient, gameId: string): Promise<FogSnapshot
   client.expectOk<FogSnapshot>(await client.get(`/api/games/${gameId}`));
 
 describe('The Fog Islands over the API', () => {
-  it('is listed as enabled and selectable, without bot seats', async () => {
+  it('is listed as enabled and selectable, with easy and standard bot seats', async () => {
     const host = await harness.client('FogLister');
     const data = host.expectOk<{
-      profiles: { id: string; enabled: boolean; botSeats: boolean; playerCounts: number[] }[];
+      profiles: { id: string; enabled: boolean; botSeats: boolean; botLevels: string[]; playerCounts: number[] }[];
       selectable: string[];
     }>(await host.get('/api/profiles'));
-    expect(data.profiles.find((profile) => profile.id === PROFILE)).toMatchObject({ enabled: true, botSeats: false, playerCounts: [3, 4] });
+    expect(data.profiles.find((profile) => profile.id === PROFILE)).toMatchObject({
+      enabled: true, botSeats: true, botLevels: ['easy', 'standard'], playerCounts: [3, 4],
+    });
     expect(data.selectable).toContain(PROFILE);
   });
 
@@ -80,14 +82,15 @@ describe('The Fog Islands over the API', () => {
     }
   });
 
-  it('refuses a bot seat with reason profile', async () => {
+  it('accepts easy and standard bot seats and refuses hard', async () => {
     const host = await harness.client('FogBotHost');
     const room = host.expectOk<{ id: string }>(await host.post('/api/rooms', {
       visibility: 'private', capacity: 4, setupMode: 'fixed', profileId: PROFILE,
     }));
-    const refused = await host.post(`/api/rooms/${room.id}/bots`, { level: 'standard' });
-    host.expectError(refused, 'E_INVALID_BOT');
-    expect(refused.body.ok ? null : refused.body.error.params).toMatchObject({ reason: 'profile' });
+    for (const level of ['easy', 'standard']) {
+      host.expectOk(await host.post(`/api/rooms/${room.id}/bots`, { level }));
+    }
+    host.expectError(await host.post(`/api/rooms/${room.id}/bots`, { level: 'hard' }), 'E_INVALID_BOT');
   });
 
   it('starts the 3- and 4-player maps with 12 VP, 12 unrevealed hexes and no deck in the view', async () => {

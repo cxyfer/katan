@@ -46,6 +46,13 @@ export interface ShipOptions {
    * 仍然是連接點。
    */
   readonly moving?: number;
+  /**
+   * 自己已經放在盤面上、但目前接不回網路的船：兩端不當起點；從別處接到它時可以沿著它走，不花新船
+   * （布匹產地的貿易通路）。只影響 `searchShips`。
+   */
+  readonly detached?: ReadonlySet<number>;
+  /** 回 false 的空邊不走（未知海域：探索路徑停在第一條碰到空格的邊）。只影響 `searchShips`。 */
+  readonly passable?: (edge: number) => boolean;
 }
 
 /** 道路只有 `blocker` 會影響：移船不改變道路。 */
@@ -101,7 +108,8 @@ export function shipsLeft(model: BoardModel, playerId: string = model.selfId): n
 // 船位模擬
 // ---------------------------------------------------------------------------
 
-function touchesPirate(model: BoardModel, edge: number): boolean {
+/** 邊是否貼著海盜所在的格（不能放船）。 */
+export function touchesPirate(model: BoardModel, edge: number): boolean {
   const pirate = model.view.board.pirate;
   return pirate !== null && model.topo.edges[edge]!.hexes.includes(pirate);
 }
@@ -215,7 +223,9 @@ export function roadEdgesFrom(
  *
  * - 起點：自己的建築，與自己的船的兩端；被對手建築或 blocker 擋住的路口不是起點，也不會被走到
  *   （船不能穿越它）。
- * - 只走空的海邊，避開海盜所在 hex 的邊。
+ * - 只走空的海邊，避開海盜所在 hex 的邊。`options.detached` 的船例外：它們不是起點，走到端點後可以沿著
+ *   它們走而不增加船數（不受海盜影響，仍不穿越別人的建築）。這種路徑的 `roadPath` 會含那些邊，要新造的
+ *   船是其中的空邊。
  * - `options.moving`（評估移船）：與 `canPlaceShip` 相同，那艘船視為不在。它的兩端不會因為它而成為
  *   起點（若另有自己的建築或其他船相連，仍會因那些棋子成為起點）；那條邊本身不能放船，所以也不會被走過去
  *   （它在盤面上本來就有棋子，這裡再明確排除）。沒有 `moving` 時結果與先前相同。
@@ -230,7 +240,7 @@ export function searchShips(
 ): RoadSearch {
   const { topo } = model;
   const { buildings, roads } = model.view.board;
-  const { moving } = options;
+  const { moving, detached, passable } = options;
   const blocker = options.blocker ?? defaultBlocker(model);
   const distance = topo.vertices.map(() => Infinity);
   const viaEdge = topo.vertices.map(() => -1);
@@ -240,18 +250,39 @@ export function searchShips(
     if (building && building.player === playerId) starts.add(vertex);
   });
   roads.forEach((road, edge) => {
-    if (edge === moving || !road || !road.ship || road.player !== playerId) return;
+    if (edge === moving || detached?.has(edge) || !road || !road.ship || road.player !== playerId) return;
     for (const vertex of topo.edges[edge]!.vertices) {
       if (!blockedFor(model, vertex, playerId, blocker)) starts.add(vertex);
     }
   });
   let frontier = [...starts].sort((a, b) => a - b);
   for (const vertex of frontier) distance[vertex] = 0;
+  /** 沿 `detached` 的船把同一層擴到底；回傳含新到達路口的這一層（由小到大）。 */
+  const withDetached = (layer: number[], depth: number): number[] => {
+    if (!detached || detached.size === 0) return layer;
+    const out = [...layer];
+    for (let head = 0; head < out.length; head++) {
+      const vertex = out[head]!;
+      for (const edge of topo.vertices[vertex]!.edges) {
+        if (edge === moving || !detached.has(edge)) continue;
+        const [a, b] = topo.edges[edge]!.vertices;
+        const next = a === vertex ? b : a;
+        if (distance[next] !== Infinity || blockedFor(model, next, playerId, blocker)) continue;
+        distance[next] = depth;
+        viaEdge[next] = edge;
+        viaVertex[next] = vertex;
+        out.push(next);
+      }
+    }
+    return out.sort((a, b) => a - b);
+  };
+  frontier = withDetached(frontier, 0);
   for (let depth = 0; frontier.length > 0 && depth < maxDepth; depth++) {
     const reached = new Map<number, { edge: number; from: number }>();
     for (const vertex of frontier) {
       for (const edge of topo.vertices[vertex]!.edges) {
         if (edge === moving || roads[edge] || !isSeaEdge(model, edge) || touchesPirate(model, edge)) continue;
+        if (passable && !passable(edge)) continue;
         const [a, b] = topo.edges[edge]!.vertices;
         const next = a === vertex ? b : a;
         if (distance[next] !== Infinity || blockedFor(model, next, playerId, blocker)) continue;
@@ -266,6 +297,7 @@ export function searchShips(
       viaEdge[vertex] = edge;
       viaVertex[vertex] = from;
     }
+    frontier = withDetached(frontier, depth + 1);
   }
   return { distance, viaEdge, viaVertex };
 }

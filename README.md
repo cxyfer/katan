@@ -159,6 +159,12 @@ TEST_POSTGRES_URL=postgres://user:pass@host:5432/db pnpm --filter @katan/server 
   main island, ships (build, move, Road Building), the pirate, gold fields,
   the per-player small-island bonus, Longest Trade Route and a 14-point goal,
   in both the 3D and SVG boards, with easy and standard computer opponents.
+- **Seafarers scenarios** for 3–4 players (SF25 2025 edition), each its own
+  profile: The Four Islands, The Fog Islands, Through the Desert, The Forgotten
+  Tribe, Cloth for Katan, The Pirate Islands, The Wonders of Katan and New
+  World, with the printed maps (fixed setup, all but New World) or a variable
+  setup (all but The Pirate Islands), in both the 3D and SVG boards. All eight
+  have easy and standard computer opponents (hard plays only the base game).
 - **Explorers & Pirates** for 3–4 players (CN3085 2025 edition), one profile
   per mission set in book order — Land Ho!, Pirate Lairs, Fish for Katan,
   Spices for Katan and the full game: fog over unexplored hexes, harbour

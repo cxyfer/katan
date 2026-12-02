@@ -11,8 +11,6 @@ import {
   type CardKind,
   type Command,
   type GameView,
-  type PublicModulePendingView,
-  type PublicPendingView,
   type Resource,
 } from '@katan/rules';
 import { bankHas } from './bank.ts';
@@ -25,19 +23,19 @@ import {
   canAfford,
   deficitOf,
   handSize,
+  hurts,
   isImmediate,
   PIP_VALUE,
   productionValue,
   settlementSpotValue,
   type Cost,
-  type Economy,
   type Plan,
 } from './economy.ts';
 import { LEVEL_PARAMS, type LevelParams } from './level.ts';
 import { fallbackDecision } from './fallback.ts';
 import { collectScored, firstAnswer, isModuleFrame, rescoreDelta } from './modules/compose.ts';
 import { botModulesOf } from './modules/registry.ts';
-import type { BotModule, Scored, TurnContext } from './modules/types.ts';
+import type { BasePending, BotModule, Scored, TurnContext } from './modules/types.ts';
 import { Turn } from './turn.ts';
 import {
   acceptMargin,
@@ -75,7 +73,8 @@ function decide(
       if (!pending.responders.includes(ctx.selfId)) return null;
       return firstAnswer(turn.modules, (module) => module.answerFrame?.(turn, pending)) ?? duty();
     }
-    return basePendingDecision(turn, pending) ?? duty();
+    const answer = firstAnswer(turn.modules, (module) => module.answerPending?.(turn, pending));
+    return (answer !== undefined ? answer : basePendingDecision(turn, pending)) ?? duty();
   }
   if (view.turn.phase === 'setup') {
     if (view.turn.playerId !== ctx.selfId) return null;
@@ -113,8 +112,6 @@ export function turnContext(
 // ---------------------------------------------------------------------------
 // 待決效果
 // ---------------------------------------------------------------------------
-
-type BasePending = Exclude<NonNullable<PublicPendingView>, PublicModulePendingView>;
 
 function basePendingDecision(turn: TurnContext, pending: BasePending): BotCommand | null {
   const { ctx } = turn;
@@ -175,10 +172,12 @@ function discardDecision(turn: TurnContext, count: number): Command | null {
   return { type: 'pending.discard', resources: out };
 }
 
+/** 偷牌對象；沒有手牌的候選（布匹產地海盜：只有布匹）不能用 `pending.steal` 偷，先濾掉。 */
 function stealVictim(turn: TurnContext, candidates: readonly string[]): string | null {
-  const scored = candidates.map((id) => {
+  const scored = candidates.flatMap((id) => {
     const player = turn.view.players.find((candidate) => candidate.id === id);
-    return { item: id, score: (player?.handSize ?? 0) * 10 + (player?.publicScore ?? 0) };
+    const cards = player?.handSize ?? 0;
+    return cards > 0 ? [{ item: id, score: cards * 10 + (player?.publicScore ?? 0) }] : [];
   });
   return turn.pick(scored);
 }
@@ -294,7 +293,7 @@ function actionDecision(turn: TurnContext, duty: () => BotCommand | null): BotCo
 
   // 5. 主動開價。
   if (params.proposeOffers && !turn.pairedSecond) {
-    const plan = turn.economy.plans[0];
+    const plan = primaryPlan(turn);
     // 只為了立即得分的建造開價，避免每回合都拿小事打擾其他玩家。
     if (plan && isImmediate(plan)) {
       const offer = proposeOffer(view, turn.economy, ctx.selfId, plan.nextCost, 1);
@@ -370,12 +369,42 @@ function monopolyChoice(turn: TurnContext): Resource | null {
   return bestValue >= params.monopolyMin ? best : null;
 }
 
-/** 付完 `spend` 後，主要計畫已持有的牌是否減少（張數類，含 commodity）。 */
-function hurts(economy: Economy, primary: Cost, spend: Cost): boolean {
-  return CARD_KINDS.some((kind) => {
-    const held = economy.hand[kind] ?? 0;
-    return held - (spend[kind] ?? 0) < Math.min(held, primary[kind] ?? 0);
+/** 組合後的保留過濾（各模組的 `keepCandidate` 全部同意才留下）。 */
+type Keep = (command: BotCommand) => boolean;
+
+/** 沒有任何模組提供 `keepCandidate` 時回 null：骨架完全不呼叫，候選、計畫、順序與亂數消耗不變。 */
+function keeperOf(turn: TurnContext): Keep | null {
+  const hooks = turn.modules.filter((module) => module.keepCandidate);
+  if (hooks.length === 0) return null;
+  return (command) => hooks.every((module) => module.keepCandidate!(turn, command));
+}
+
+/** city／settlement 計畫最後要送的指令；其他計畫種類沒有。 */
+function targetCommand(plan: Plan): BotCommand | null {
+  if (plan.vertex === null) return null;
+  if (plan.kind === 'city') return { type: 'build.city', vertex: plan.vertex };
+  return plan.kind === 'settlement' ? { type: 'build.settlement', vertex: plan.vertex } : null;
+}
+
+/**
+ * 主要計畫在 `economy.plans` 的位置：第一個沒有被保留規則略過的計畫。目標指令或下一步（`planStep`）被
+ * `keep` 回 false 的計畫略過，由下一個遞補；全部略過時回傳 `plans.length`。`keep` 為 null 時是 0。
+ */
+function primaryIndex(turn: TurnContext, keep: Keep | null): number {
+  if (!keep) return 0;
+  const { plans } = turn.economy;
+  const index = plans.findIndex((plan) => {
+    const target = targetCommand(plan);
+    if (target && !keep(target)) return false;
+    const step = planStep(turn, plan);
+    return !step || keep(step);
   });
+  return index < 0 ? plans.length : index;
+}
+
+/** 遞補後的主要計畫；`buildDecision`、主動開價與 `handRelief` 共用。 */
+function primaryPlan(turn: TurnContext, keep: Keep | null = keeperOf(turn)): Plan | undefined {
+  return turn.economy.plans[primaryIndex(turn, keep)];
 }
 
 function buildDecision(turn: TurnContext): BotCommand | null {
@@ -402,33 +431,36 @@ function buildDecision(turn: TurnContext): BotCommand | null {
   }
   // 模組的「現在就該做」候選接在 base 之後，一起評分；合併、去重之後再套用各模組的 rescore 差值。
   const extra = collectScored(turn.modules, (module) => module.actions?.(turn));
-  const scoringPick = turn.pick(
-    rescoreCandidates(turn, extra.length === 0 ? scoring : dedupeCandidates([...scoring, ...extra])),
-  );
+  const scored = rescoreCandidates(turn, extra.length === 0 ? scoring : dedupeCandidates([...scoring, ...extra]));
+  // 模組的保留規則（`keepCandidate`）在挑選之前丟掉候選；之後每個要送出的指令也都經過它。
+  const keep = keeperOf(turn);
+  const scoringPick = turn.pick(keep ? scored.filter((candidate) => keep(candidate.item)) : scored);
   if (scoringPick) return scoringPick;
+  const kept: Keep = keep ?? (() => true);
 
-  // b) 主要計畫：付得起就做下一步，否則看銀行交易能否在這回合補齊。
-  const primary = economy.plans[0];
+  // b) 主要計畫：付得起就做下一步，否則看銀行交易能否在這回合補齊。被保留規則略過的計畫不做步驟也不換牌。
+  const index = primaryIndex(turn, keep);
+  const primary = economy.plans[index];
   if (primary) {
     const step = planStep(turn, primary);
     if (step) return step;
     const trade = primaryBankTrade(turn, primary);
-    if (trade) return trade;
+    if (trade && kept(trade)) return trade;
   }
 
   // c) 其他付得起、且不動用主要計畫資源的建造。
   const reserve = primary?.cost ?? {};
-  for (const plan of economy.plans.slice(1)) {
+  for (const plan of economy.plans.slice(index + 1)) {
     if (!canAfford(hand, plan.nextCost) || hurts(economy, reserve, plan.nextCost)) continue;
     const step = planStep(turn, plan);
-    if (step) return step;
+    if (step && kept(step)) return step;
   }
   if (view.devDeckSize > 0 && canAfford(hand, COSTS.devCard) && !hurts(economy, reserve, COSTS.devCard)) {
-    return { type: 'build.devCard' };
+    if (kept({ type: 'build.devCard' })) return { type: 'build.devCard' };
   }
   if (left.roads > 0 && canAfford(hand, COSTS.road) && !hurts(economy, reserve, COSTS.road)) {
     const edge = usefulRoad(turn, false);
-    if (edge !== null) return { type: 'build.road', edge };
+    if (edge !== null && kept({ type: 'build.road', edge })) return { type: 'build.road', edge };
   }
   return null;
 }
@@ -543,37 +575,43 @@ export function handRelief(turn: TurnContext): Command | null {
   const economy = turn.economy;
   const hand = economy.hand;
   if (handSize(hand) <= economy.handLimit) return null;
-  if (view.devDeckSize > 0 && canAfford(hand, COSTS.devCard)) return { type: 'build.devCard' };
+  const keep = keeperOf(turn);
+  const kept: Keep = keep ?? (() => true);
+  if (view.devDeckSize > 0 && canAfford(hand, COSTS.devCard) && kept({ type: 'build.devCard' })) {
+    return { type: 'build.devCard' };
+  }
   if (economy.left.roads > 0 && canAfford(hand, COSTS.road)) {
     const edge = usefulRoad(turn, economy.left.roads > 3);
-    if (edge !== null) return { type: 'build.road', edge };
+    if (edge !== null && kept({ type: 'build.road', edge })) return { type: 'build.road', edge };
   }
-  const target = economy.plans[0]?.cost ?? {};
+  const target = primaryPlan(turn, keep)?.cost ?? {};
   const missing = deficitOf(hand, target);
   const { kinds, rates } = economy;
   const traded = bankTradesThisTurn(view, turn.ctx.selfId);
-  let give: CardKind | null = null;
-  for (const kind of kinds) {
-    const rate = rates[kind];
-    if (rate === undefined || traded.received.has(kind)) continue;
-    const extra = (hand[kind] ?? 0) - (target[kind] ?? 0);
-    if (extra < rate) continue;
-    if (!give || extra - rate > (hand[give] ?? 0) - (target[give] ?? 0) - rates[give]!) give = kind;
-  }
-  if (!give) return null;
+  const spare = (kind: CardKind): number => (hand[kind] ?? 0) - (target[kind] ?? 0) - rates[kind]!;
+  // 換掉之後剩最多的排前面；同分依卡種順序（穩定排序）。
+  const gives = kinds
+    .filter((kind) => rates[kind] !== undefined && !traded.received.has(kind) && spare(kind) >= 0)
+    .sort((a, b) => spare(b) - spare(a));
   // 收下去馬上又夠格當 give 的牌（超出計畫所需的張數 ≥ 匯率）排後面：不然下一步就會把它換回去，
   // 或者換掉剛收到的牌（計畫空了、或已經湊齊時，`missing` 全是 0，只剩權重決定收什麼）。
   const recyclable = (kind: CardKind): number => {
     const rate = rates[kind];
     return rate !== undefined && (hand[kind] ?? 0) + 1 - (target[kind] ?? 0) >= rate ? 1 : 0;
   };
-  const receive = kinds
-    .filter((kind) => kind !== give && !traded.gave.has(kind) && bankHas(view, kind))
-    .sort(
-      (a, b) =>
-        (missing[b] ?? 0) - (missing[a] ?? 0) ||
-        recyclable(a) - recyclable(b) ||
-        (economy.weights[b] ?? 0) - (economy.weights[a] ?? 0),
-    )[0];
-  return receive ? { type: 'trade.bank', give, receive } : null;
+  // 只有保留規則擋掉較前面的 give 時才往下試；沒有人擋時就是第一個。
+  for (const give of gives) {
+    const receive = kinds
+      .filter((kind) => kind !== give && !traded.gave.has(kind) && bankHas(view, kind))
+      .sort(
+        (a, b) =>
+          (missing[b] ?? 0) - (missing[a] ?? 0) ||
+          recyclable(a) - recyclable(b) ||
+          (economy.weights[b] ?? 0) - (economy.weights[a] ?? 0),
+      )[0];
+    if (!receive) return null;
+    const trade: Command = { type: 'trade.bank', give, receive };
+    if (kept(trade)) return trade;
+  }
+  return null;
 }

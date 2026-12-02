@@ -184,6 +184,32 @@ describe('parseShard', () => {
     }
   });
 
+  it('validates the optional scenario fields', () => {
+    const parse = (gameExtra: Json, seatExtra: Json = {}, metaExtra: Json = {}) =>
+      parseShard(
+        'sf.jsonl',
+        text({ ...META, games: 1, ...metaExtra }, [game(0, { seats: [0, 1, 2].map((index) => ({ ...seat(index, 'standard', 0), ...seatExtra })), ...gameExtra })]),
+      );
+    const gameFields = { cause: 'target', decideCount: 10, decideTotalMs: 1.5, decideMaxMs: 0.4, idleFallbacks: 0 };
+    const seatFields = { scenarioEvents: { 'fog.revealed': 2 }, commandTotals: { 'turn.end': 3 }, policyAnswers: {} };
+    const parsed = parse(gameFields, seatFields, { setupMode: 'fixed' });
+    expect(parsed.meta.setupMode).toBe('fixed');
+    expect(parsed.games[0]).toMatchObject(gameFields);
+    expect(parsed.games[0]!.seats[0]).toMatchObject(seatFields);
+    for (const [key, value] of Object.entries({ cause: 1, decideCount: 1.5, decideTotalMs: '1', decideMaxMs: null, idleFallbacks: [] })) {
+      expect(() => parse({ ...gameFields, [key]: value }), key).toThrow(`needs ${key}`);
+    }
+    for (const key of ['decideCount', 'decideTotalMs', 'decideMaxMs', 'idleFallbacks']) {
+      expect(() => parse({ ...gameFields, [key]: -1 }), key).toThrow(`needs ${key}`);
+    }
+    for (const key of ['scenarioEvents', 'commandTotals', 'policyAnswers']) {
+      for (const value of [[], null, { a: 1.5 }, { a: '1' }, { a: -1 }]) expect(() => parse({}, { [key]: value }), key).toThrow(`needs ${key}`);
+    }
+    expect(() => parse({}, {}, { setupMode: 1 })).toThrow('meta.setupMode must be a string');
+    // New Shores 只支援 fixed。
+    expect(() => parse({}, {}, { setupMode: 'variable' })).toThrow('is not a setup mode of');
+  });
+
   it('requires and types the meta fields', () => {
     const body = [game(0), game(1)];
     for (const key of ['profile', 'players', 'roles', 'from', 'games']) {
@@ -249,5 +275,27 @@ describe('survey report with a shared victory', () => {
     // 座位勝利數：0.5、0、0.5（合計仍是 1 局）。
     expect(run.stdout).toMatch(/\| 1 \| 1 \| 0\.5 \|/);
     expect(run.stdout).toMatch(/\| 3 \| 1 \| 0\.5 \|/);
+  }, 60_000);
+});
+
+describe('survey run on a Seafarers profile', () => {
+  it('records decide timing and fallbacks, and does not credit naive setup decisions to the strategy', async () => {
+    const { mkdtempSync, readFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { spawnSync } = await import('node:child_process');
+    const file = join(mkdtempSync(join(tmpdir(), 'katan-survey-sf-')), 'shard.jsonl');
+    const args = ['1', '--profile', PROFILE, '--players', '3', '--roles', 'standard', '--setup-from', 'naive', '--jsonl', file];
+    const run = spawnSync(process.execPath, [join(import.meta.dirname, 'survey.mjs'), ...args], { encoding: 'utf8' });
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stdout).toContain('Decide time over 1 games, all seats');
+    const [record] = parseShard('sf.jsonl', readFileSync(file, 'utf8')).games;
+    expect(record!.decideCount).toBeGreaterThan(0);
+    expect(record!.idleFallbacks).toBe(0);
+    for (const entry of record!.seats) {
+      const setup = Object.keys(entry.commandTotals!).filter((type) => type.startsWith('setup.'));
+      expect(setup).not.toEqual([]);
+      expect(setup.map((type) => entry.policyAnswers![type] ?? 0)).toEqual(setup.map(() => 0));
+    }
   }, 60_000);
 });

@@ -49,7 +49,38 @@ export const BOT_FAMILIES: readonly BotTestFamily[] = [
   {
     id: 'seafarers',
     profiles: ['sf-new-shores-2025', 'sf-new-shores-paired-2025'],
-    files: ['sf-game.test.ts', 'sf-fair.test.ts', 'sf-fuzz.test.ts', 'sf-fallback.test.ts'],
+    // `sf-golden.test.ts` 也比對 SF+CK 的 New Shores（劇本 bot spec §4.2）。
+    files: ['sf-game.test.ts', 'sf-fair.test.ts', 'sf-fuzz.test.ts', 'sf-fallback.test.ts', 'sf-golden.test.ts'],
+  },
+  {
+    // 劇本 bot（spec §4.1）：登記在這裡的 profile 不進通用矩陣。各開放切片把自己的測試檔加進 `files`。
+    id: 'seafarersScenarios',
+    profiles: [
+      'sf-four-islands-2025',
+      'sf-through-the-desert-2025',
+      'sf-fog-islands-2025',
+      'sf-forgotten-tribe-2025',
+      'sf-cloth-for-catan-2025',
+      'sf-pirate-islands-2025',
+      'sf-wonders-of-catan-2025',
+      'sf-new-world-2025',
+    ],
+    files: [
+      'sf-scenarios-fallback.test.ts',
+      'sf-scenarios-fixed.test.ts',
+      'sf-scenarios-fuzz.test.ts',
+      'sf-islands-parity.test.ts',
+      'sf-four-islands.test.ts',
+      'sf-through-the-desert.test.ts',
+      'sf-new-world.test.ts',
+      'sf-cloth-for-catan.test.ts',
+      'sf-fog-islands.test.ts',
+      'sf-forgotten-tribe.test.ts',
+      'sf-wonders-of-catan.test.ts',
+      'sf-pirate-line.test.ts',
+      'sf-pirate-line-parity.test.ts',
+      'sf-pirate-islands.test.ts',
+    ],
   },
   {
     id: 'citiesKnights',

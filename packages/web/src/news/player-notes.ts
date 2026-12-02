@@ -27,6 +27,36 @@ export interface PlayerNote {
 
 export const PLAYER_NOTES: readonly PlayerNote[] = [
   {
+    version: '0.4.7',
+    date: '2026-12-02',
+    title: {
+      'zh-Hant': '電腦對手駛向航海家的八個劇本',
+      en: 'Computer opponents sail the eight Seafarers scenarios',
+    },
+    items: [
+      {
+        'zh-Hant': '四島群島、未知海域、穿越荒漠、世外部落、布匹產地、海盜巢穴、喀坦奇觀與新世界開放「簡單」與「標準」電腦對手入座，3–4 人都可以：海盜巢穴只有固定地圖、新世界只有隨機地圖，其餘六個劇本兩種開局皆適用。「困難」仍只在基本版提供。',
+        en: 'Easy and standard computer opponents can now take seats in The Four Islands, The Fog Islands, Through the Desert, The Forgotten Tribe, Cloth for Katan, The Pirate Islands, The Wonders of Katan and New World at 3–4 players. The Pirate Islands is fixed-map only and New World is variable-map only; the other six scenarios take both setups. Hard remains base-game only.',
+      },
+      {
+        'zh-Hant': '在四島群島、穿越荒漠與新世界，它們會出海搶下新島嶼與未探索區域的加分村莊，新世界的港口也由它們自己挑位置；在未知海域，它們會沿迷霧造路造船、翻開新地塊。',
+        en: 'In The Four Islands, Through the Desert and New World they sail for the bonus settlements on new islands and unexplored regions, and in New World they pick their own harbour spots; in The Fog Islands they build roads and ships along the fog to reveal new hexes.',
+      },
+      {
+        'zh-Hant': '在世外部落，它們會派船去拿分數標記、發展卡與港口；在布匹產地，它們會造船連向部落換取布匹、移動海盜，偷牌時會挑能湊成自己一對、或拆掉領先者一對的布匹。',
+        en: 'In The Forgotten Tribe they send ships for victory point tokens, development cards and harbours; in Cloth for Katan they build ship routes to the tribes for cloth, move the pirate, and when stealing pick cloth that completes their own pair or breaks the leader’s.',
+      },
+      {
+        'zh-Hant': '在海盜巢穴，它們會把船線推向自己的堡壘，累積戰船後才發動進攻，戰船不足時不會把船線接上堡壘；在喀坦奇觀，它們會認領奇觀、蓋層，並在下一層快湊齊時保留所需資源；標準電腦還會把強盜放在接近獲勝的對手身上。',
+        en: 'In The Pirate Islands they extend their line toward their fortress and only attack once they have enough warships, holding the line back until then; in The Wonders of Katan they claim a wonder, build its levels, keep the cards for the next level when it is close, and the standard ones also put the robber on an opponent close to winning.',
+      },
+      {
+        'zh-Hant': '新世界由電腦對手先放第一個港口時，它們會多等約 8 秒再放，讓桌上的人先有時間投票重新生成版圖。',
+        en: 'When a computer opponent places the first harbour in New World it waits about 8 seconds first, so the table has time to vote for a new map.',
+      },
+    ],
+  },
+  {
     version: '0.4.6',
     date: '2026-11-29',
     title: {

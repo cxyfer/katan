@@ -6,7 +6,16 @@
  * 整局的事件歷史（hard 規格 §5.1）；快取的歷史只是 `game_events` 的副本，重啟後重新載入。
  */
 
-import { actionHints, getProfile, projectGame, type GameEvent, type GameState, type GameView } from '@katan/rules';
+import {
+  actionHints,
+  canRegenerate,
+  getProfile,
+  projectGame,
+  WORLD_HARBOR_COMMAND,
+  type GameEvent,
+  type GameState,
+  type GameView,
+} from '@katan/rules';
 import {
   BOT_PACING,
   botActingOrder,
@@ -72,6 +81,11 @@ const THINK_MS: Readonly<Record<string, number>> = {
 /** base 加上各 Bot 模組的 `pacing`；同一個指令以模組的值為準。 */
 const PACING_MS: Readonly<Record<string, number>> = { ...THINK_MS, ...BOT_PACING };
 const DEFAULT_THINK_MS = 900;
+/**
+ * 新世界第一個港口的思考延遲（再乘以 `BOT_DELAY_SCALE`）。放下它會關閉重抽版圖的窗口，Bot 當起始玩家時要留時間
+ * 讓真人提出並同意重抽（劇本 bot spec SB-D9）。
+ */
+const FIRST_HARBOR_THINK_MS = 8000;
 /** 客戶端骰子演出約 2.5 秒；擲骰後的 Bot 動作至少等這麼久。 */
 const ROLL_PRESENTATION_MS = 2800;
 /** 從 `game_events` 補齊事件歷史時每次讀取的筆數。 */
@@ -208,7 +222,7 @@ export class BotDriver {
     this.kick(gameId);
   }
 
-  /** 由 `GameCoordinator` 在提交後同步呼叫；只記錄並排程。 */
+  /** 由 `GameCoordinator` 在指令提交或版圖重抽後同步呼叫；只記錄並排程。 */
   onCommitted(notice: CommitNotice): void {
     if (this.closed || this.botless.has(notice.gameId)) return;
     if (notice.finished) {
@@ -315,7 +329,9 @@ export class BotDriver {
     const idle: IdleDuty[] = [];
     const decision = this.decide(gameId, game.revision, state, history, bots, runtime, idle);
     if (decision) {
-      this.schedule(gameId, runtime, this.delayFor(decision.command, runtime), () =>
+      // 先看指令型別：`canRegenerate` 只用在新世界的港口階段。
+      const firstHarbor = decision.command.type === WORLD_HARBOR_COMMAND && canRegenerate(state);
+      this.schedule(gameId, runtime, this.delayFor(decision.command, runtime, { firstHarbor }), () =>
         this.track(this.perform(gameId, decision)),
       );
       return;
@@ -580,10 +596,12 @@ export class BotDriver {
 
   // -- 計時與報價階段 ---------------------------------------------------------
 
-  private delayFor(command: BotCommand, runtime: GameRuntime): number {
+  /** `firstHarbor`：這個指令會放下新世界的第一個港口；指令本身的形狀看不出是第幾個，由呼叫端依狀態判斷。 */
+  private delayFor(command: BotCommand, runtime: GameRuntime, { firstHarbor = false } = {}): number {
     const scale = this.deps.config.bots.delayScale;
     const now = this.deps.now();
-    let due = runtime.changedAt + (PACING_MS[command.type] ?? DEFAULT_THINK_MS) * scale;
+    const think = firstHarbor ? FIRST_HARBOR_THINK_MS : (PACING_MS[command.type] ?? DEFAULT_THINK_MS);
+    let due = runtime.changedAt + think * scale;
     if (runtime.rolledAt !== null) due = Math.max(due, runtime.rolledAt + ROLL_PRESENTATION_MS * scale);
     return Math.max(0, due - now);
   }

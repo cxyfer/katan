@@ -28,6 +28,8 @@ export interface Meta {
   scriptRoles?: string;
   /** `standard` 座位的 setup 階段改用哪個策略的決定（`--setup-from`）；省略表示不改。 */
   setupFrom?: string;
+  /** 指定的開局模式（`--setup-mode`）；省略表示 harness 預設（`defaultSetupMode`）。 */
+  setupMode?: string;
   /** 腳本開局（`--openings`）與位移（`--shift`）；沒有腳本時省略。 */
   openings?: string;
   shift?: number;
@@ -89,6 +91,11 @@ export interface SeatRecord {
   vp15?: number | null;
   /** 終局持有的勝利點卡數。 */
   vpCards?: number;
+  /** 以下三欄只有含 Seafarers 的 profile 記錄。劇本機制事件的次數（`SCENARIO_EVENTS` 的鍵，沒發生的省略）。 */
+  scenarioEvents?: Record<string, number>;
+  /** standard／easy 座位送出的指令數與其中由策略鉤子作答的次數，鍵是指令型別。 */
+  commandTotals?: Record<string, number>;
+  policyAnswers?: Record<string, number>;
 }
 
 export interface GameRecord {
@@ -101,6 +108,14 @@ export interface GameRecord {
   /** 共同勝利時全部勝者的座位（座位序，≥ 2 個；`winner` 是第一個）；單一勝者省略。 */
   coWinners?: number[];
   rounds: number;
+  /** 含 Seafarers 的 profile 的終局原因（`result.cause`，缺省記為 `target`）；沒有終局時省略。 */
+  cause?: string;
+  /** 以下四欄只有含 Seafarers 的 profile 記錄。這一局全部座位的 `decide` 呼叫次數、總耗時與最長耗時（ms）。 */
+  decideCount?: number;
+  decideTotalMs?: number;
+  decideMaxMs?: number;
+  /** 策略閒置、由保底代打的次數（模組鉤子在內部退回 `duty` 不算，見 `policyAnswers`）。 */
+  idleFallbacks?: number;
   seats: SeatRecord[];
 }
 
@@ -129,10 +144,18 @@ export function rolesFor(spec: RoleSpec, players: number, game: number): Role[] 
   );
 }
 
-type FieldKind = 'int' | 'num' | 'bool' | 'int[]' | 'num[]' | 'bool[]' | 'str|null' | 'int|null' | 'num|null' | 'role';
+type FieldKind = 'int' | 'num' | 'bool' | 'int[]' | 'num[]' | 'bool[]' | 'str|null' | 'int|null' | 'num|null' | 'role' | 'count' | 'duration' | 'counts';
+
+/** 只有部分組態寫入的逐局數值欄位；出現時一併驗證（`coWinners` 與 `cause` 另外檢查）。 */
+const OPTIONAL_GAME_SCHEMA = {
+  decideCount: 'count',
+  decideTotalMs: 'duration',
+  decideMaxMs: 'duration',
+  idleFallbacks: 'count',
+} satisfies Partial<Record<keyof GameRecord, FieldKind>>;
 
 /** 逐局與逐座位記錄的欄位型別；`Record<keyof …>` 讓新增欄位時編譯器強迫這裡同步，不會有欄位被略過驗證。 */
-const GAME_SCHEMA: Record<Exclude<keyof GameRecord, 'seats' | 'coWinners'>, FieldKind> = {
+const GAME_SCHEMA: Record<Exclude<keyof GameRecord, 'seats' | 'coWinners' | 'cause' | keyof typeof OPTIONAL_GAME_SCHEMA>, FieldKind> = {
   game: 'int',
   seed: 'int',
   finished: 'bool',
@@ -184,10 +207,15 @@ const OPTIONAL_SEAT_SCHEMA = {
   vp15: 'num|null',
   vpCards: 'int',
   winShare: 'num',
+  scenarioEvents: 'counts',
+  commandTotals: 'counts',
+  policyAnswers: 'counts',
 } satisfies Required<Pick<SeatSchema, Exclude<keyof SeatRecord, keyof typeof SEAT_SCHEMA>>>;
 
 const isInteger = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value);
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+/** 次數：非負整數（負值會在合併時從合計裡扣掉）。 */
+const isCount = (value: unknown): value is number => isInteger(value) && value >= 0;
 
 function matchesKind(kind: FieldKind, value: unknown): boolean {
   switch (kind) {
@@ -211,6 +239,12 @@ function matchesKind(kind: FieldKind, value: unknown): boolean {
       return value === null || isNumber(value);
     case 'role':
       return typeof value === 'string' && ROLES.includes(value as Role);
+    case 'count':
+      return isCount(value);
+    case 'duration':
+      return isNumber(value) && value >= 0;
+    case 'counts':
+      return typeof value === 'object' && value !== null && !Array.isArray(value) && Object.values(value).every(isCount);
   }
 }
 
@@ -223,6 +257,10 @@ function checkGameRecord(file: string, lineNumber: number, raw: unknown, meta: M
     if (!(key in record) || !matchesKind(kind, record[key])) throw new ShardMergeError(`${where} needs ${key} (${kind}), got ${JSON.stringify(record[key])}`);
   }
   if ('coWinners' in record && !matchesKind('int[]', record.coWinners)) throw new ShardMergeError(`${where} needs coWinners (int[]), got ${JSON.stringify(record.coWinners)}`);
+  if ('cause' in record && typeof record.cause !== 'string') throw new ShardMergeError(`${where} needs cause (string), got ${JSON.stringify(record.cause)}`);
+  for (const [key, kind] of Object.entries(OPTIONAL_GAME_SCHEMA)) {
+    if (key in record && !matchesKind(kind, record[key])) throw new ShardMergeError(`${where} needs ${key} (${kind}), got ${JSON.stringify(record[key])}`);
+  }
   const seats = record.seats;
   if (!Array.isArray(seats) || seats.length !== meta.players) {
     throw new ShardMergeError(`${where} needs ${meta.players} seat records, got ${Array.isArray(seats) ? seats.length : JSON.stringify(seats)}`);
@@ -280,7 +318,7 @@ export function parseShard(file: string, text: string): Shard<Meta, GameRecord> 
     if (!isInteger(meta[key]) || (meta[key] as number) < 0) throw new ShardMergeError(`${file} meta.${key} must be a non-negative integer, got ${JSON.stringify(meta[key])}`);
   }
   if (meta.shift !== undefined && (!isInteger(meta.shift) || meta.shift < 0)) throw new ShardMergeError(`${file} meta.shift must be a non-negative integer`);
-  for (const key of ['openings', 'scriptRoles', 'setupFrom'] as const) {
+  for (const key of ['openings', 'scriptRoles', 'setupFrom', 'setupMode'] as const) {
     if (meta[key] !== undefined && typeof meta[key] !== 'string') throw new ShardMergeError(`${file} meta.${key} must be a string`);
   }
   const typed = meta as unknown as Meta;
@@ -293,6 +331,9 @@ export function parseShard(file: string, text: string): Shard<Meta, GameRecord> 
   const profile = getProfile(typed.profile);
   if (!profile) throw new ShardMergeError(`${file} meta.profile "${typed.profile}" is not a known ruleset profile`);
   if (!profile.playerCounts.includes(typed.players)) throw new ShardMergeError(`${file} meta.players ${typed.players} is not supported by ${profile.id}`);
+  if (typed.setupMode !== undefined && !(profile.setupModes as readonly string[]).includes(typed.setupMode)) {
+    throw new ShardMergeError(`${file} meta.setupMode "${typed.setupMode}" is not a setup mode of ${profile.id}`);
+  }
   if (typed.scriptRoles !== undefined) {
     if (!ROLES.includes(typed.scriptRoles as Role)) throw new ShardMergeError(`${file} meta.scriptRoles must be one of ${ROLES.join('|')}`);
     if (typed.openings === undefined) throw new ShardMergeError(`${file} has meta.scriptRoles but no scripted openings`);

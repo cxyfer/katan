@@ -68,6 +68,8 @@ export interface BoardModel {
   readonly siteBlocked?: (model: BoardModel, vertex: number) => boolean;
   /** 道路搜尋能不能經過這條空邊（任一模組回 false 就不行；undefined 視為可以）。 */
   readonly routeEdge?: (model: BoardModel, edge: number) => boolean;
+  /** 路口上的建築目前不產出、不能升級（任一模組為 true）。 */
+  readonly vertexLocked?: (model: BoardModel, vertex: number) => boolean;
   /** 一座建築在 `hex` 擲中時拿到的張數（第一個非 undefined 勝出）；undefined 表示沿用 base。 */
   readonly hexYield?: (
     model: BoardModel,
@@ -149,9 +151,10 @@ export function boardModel(view: GameView, selfId: string, modules: readonly Bot
   const sites = hooks.filter((hook) => hook.siteBlocked);
   const yields = hooks.filter((hook) => hook.hexYield);
   const routes = hooks.filter((hook) => hook.routeEdge);
+  const locks = hooks.filter((hook) => hook.vertexLocked);
   // 模組清單跟著模型走；沒有模組（tracker、hard）時不加欄位，物件形狀與 base 相同。
   const model: BoardModel = modules.length > 0 ? { ...base, modules } : base;
-  if (blockers.length === 0 && sites.length === 0 && yields.length === 0 && routes.length === 0) return model;
+  if ([blockers, sites, yields, routes, locks].every((list) => list.length === 0)) return model;
   // 鉤子拿到的是呼叫端傳入的 model（可能是展開後換了 view 的模型），不是這裡建的那一個。
   return {
     ...model,
@@ -169,6 +172,9 @@ export function boardModel(view: GameView, selfId: string, modules: readonly Bot
     }),
     ...(routes.length > 0 && {
       routeEdge: (at: BoardModel, edge: number) => routes.every((hook) => hook.routeEdge!(at, edge) !== false),
+    }),
+    ...(locks.length > 0 && {
+      vertexLocked: (at: BoardModel, vertex: number) => locks.some((hook) => hook.vertexLocked!(at, vertex)),
     }),
     ...(yields.length > 0 && {
       hexYield: (at: BoardModel, hex: number, vertex: number, city: boolean) => {
@@ -213,10 +219,12 @@ export function isFreeSpot(model: BoardModel, vertex: number): boolean {
 
 /**
  * 單一路口的點數產能；`blockedHex` 指定的格子（強盜）不計。`city` 為 true 時是城市的產能（預設聚落）。
- * 模組的 `hexYield` 回答時，各卡種依它給的張數加總；否則 base：資源 `city ? 2 : 1` 張。
+ * 模組的 `hexYield` 回答時，各卡種依它給的張數加總；否則 base：資源 `city ? 2 : 1` 張。模組鎖住的路口
+ * （`vertexLocked`）沒有任何產能。
  */
 export function vertexYield(model: BoardModel, vertex: number, blockedHex: number | null = null, city = false): Yield {
   const out = emptyYield();
+  if (model.vertexLocked?.(model, vertex)) return out;
   for (const hex of model.topo.vertices[vertex]!.hexes) {
     if (hex === blockedHex) continue;
     const pips = model.hexPips[hex]!;

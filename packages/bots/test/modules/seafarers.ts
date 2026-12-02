@@ -3,11 +3,13 @@
  *
  * 提供：
  * - conservation：資源守恆（19×5 與 24×5）、道路與船各 ≤ 15；
- * - hideDifferently：SF 無額外隱藏資訊；
+ * - hideDifferently：兩個劇本有額外隱藏資訊。未知海域（面朝下的板塊與圓片）：改寫板塊的計數、輪轉圓片。
+ *   世外部落（發展牌禮物）：邊上的禮物牌、以及對手 `newDevCards`（含剛拿到的禮物牌）都與 `devDeck` 互換；
  * - perturb：隨機擾動船、海盜位置、gold frame、freeRoads、moveRobber；並約半數的擲骰前狀態會佈置成
  *   「騎士打海盜」情境（見 `stageKnightPirate`），讓 fuzz 確實走到移動海盜的指令；
- * - responseCommands：宣告 `gold.choose`；
- * - mechanics：造船、移船、setup 放船、小島聚落與加分、gold 張數、強盜與海盜的移動、含船的最長路線。
+ * - responseCommands：宣告 `gold.choose` 與 `pirate.gift`（海盜巢穴打贏的人依序作答）；
+ * - mechanics：造船、移船、setup 放船、小島聚落與加分、gold 張數、強盜與海盜的移動、含船的最長路線；
+ * - progress：海盜巢穴不反映在分數上的進度（移除的 lair 數加上改裝戰船的次數）；其他劇本恆為 0。
  */
 
 import {
@@ -16,12 +18,15 @@ import {
   RESOURCES,
   requireProfile,
   topologyOf,
+  type FogTile,
+  type DevCardType,
   type FreeRoadsPending,
   type GameState,
   type ModulePending,
   type MoveRobberPending,
   type Rng,
 } from '@katan/rules';
+import { PI_LAIRS_PER_FORTRESS } from '../../../rules/src/seafarers-pirate-islands-boards.ts';
 import type { MechanicsStep, MechanicsTally, ModuleTestKit } from './types.ts';
 
 class SeafarersMechanicsTally implements MechanicsTally {
@@ -226,9 +231,70 @@ export function stageKnightPirate(state: GameState, rng: Rng, odds = KNIGHT_PIRA
   return true;
 }
 
+/** `cards[index]` 與牌庫裡第一張不同身分的牌互換；牌庫裡沒有不同的牌時回 false。 */
+function swapWithDeck(state: GameState, cards: DevCardType[], index: number): boolean {
+  const card = cards[index]!;
+  const at = state.devDeck.findIndex((other) => other !== card);
+  if (at < 0) return false;
+  cards[index] = state.devDeck[at]!;
+  state.devDeck[at] = card;
+  return true;
+}
+
+/** 世外部落：換掉每一張 `viewerId` 看不到身分的禮物牌（邊上的，與對手剛拿到的）。 */
+function hideTribeCards(variant: GameState, viewerId: string): boolean {
+  const tribe = (variant.moduleState?.seafarers as { tribe?: { gifts: { kind: string; card?: DevCardType }[] } } | undefined)?.tribe;
+  if (!tribe) return false;
+  let changed = false;
+  for (const gift of tribe.gifts) {
+    if (gift.kind !== 'devcard') continue;
+    const holder = [gift.card!];
+    if (!swapWithDeck(variant, holder, 0)) continue;
+    gift.card = holder[0]!;
+    changed = true;
+  }
+  for (const player of variant.players) {
+    if (player.id === viewerId) continue;
+    for (let index = 0; index < player.newDevCards.length; index++) {
+      changed = swapWithDeck(variant, player.newDevCards, index) || changed;
+    }
+  }
+  return changed;
+}
+
+/** 未知海域：改寫面朝下板塊的計數、輪轉圓片。 */
+function hideFogDeck(variant: GameState): boolean {
+  const fog = (variant.moduleState?.seafarers as { fog?: { hexes: number[]; tiles: Record<FogTile, number>; discs: number[] } } | undefined)?.fog;
+  if (!fog || fog.hexes.length === 0) return false;
+  const before = JSON.stringify([fog.tiles, fog.discs]);
+  // 板塊總數不變，各類型的張數往下一個類型挪一格；圓片順序輪轉一格。
+  const kinds = Object.keys(fog.tiles) as FogTile[];
+  const counts = kinds.map((kind) => fog.tiles[kind]);
+  kinds.forEach((kind, index) => {
+    fog.tiles[kind] = counts[(index + counts.length - 1) % counts.length]!;
+  });
+  // 各類型張數剛好相同時挪一格不會變：改搬一張。
+  if (counts.every((count) => count === counts[0])) {
+    fog.tiles[kinds[0]!] += 1;
+    fog.tiles[kinds[1]!] -= 1;
+  }
+  if (fog.discs.length > 1) fog.discs.push(fog.discs.shift()!);
+  return JSON.stringify([fog.tiles, fog.discs]) !== before;
+}
+
 export const seafarersKit: ModuleTestKit = {
   id: 'seafarers',
-  responseCommands: ['gold.choose'],
+  responseCommands: ['gold.choose', 'pirate.gift'],
+
+  // 海盜巢穴：移除 lair 與改裝戰船都不加分（收復才加 1 分）。每一次騎士牌都改裝一艘（沒有可改的船會被拒絕），
+  // 所以 `warship.converted` 的次數就是所有人的 `playedKnights`。兩者都只增不減、有上限。
+  progress(state: GameState): number {
+    const pirate = (state.moduleState?.seafarers as { pirateIslands?: { fortresses: { lairs: number }[] } } | undefined)
+      ?.pirateIslands;
+    if (!pirate) return 0;
+    const removed = pirate.fortresses.reduce((sum, fortress) => sum + PI_LAIRS_PER_FORTRESS - fortress.lairs, 0);
+    return removed + state.players.reduce((sum, player) => sum + player.playedKnights, 0);
+  },
 
   conservation(state: GameState): readonly string[] {
     const problems: string[] = [];
@@ -264,8 +330,10 @@ export const seafarersKit: ModuleTestKit = {
     return problems;
   },
 
-  hideDifferently(_variant: GameState, _viewerId: string): boolean {
-    return false;
+  hideDifferently(variant: GameState, viewerId: string): boolean {
+    // 兩個劇本互斥：另一個一定回 false。
+    const fog = hideFogDeck(variant);
+    return hideTribeCards(variant, viewerId) || fog;
   },
 
   perturb(state: GameState, rng: Rng): void {

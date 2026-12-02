@@ -15,7 +15,7 @@ import { createBotPolicy } from '../src/index.ts';
 import { handRelief, turnContext } from '../src/heuristic.ts';
 import { bankTradeToward } from '../src/trade.ts';
 import type { BotContext } from '../src/types.ts';
-import { recordHistory, viewFor } from './harness.ts';
+import { GAME_TIMEOUT, recordHistory, viewFor } from './harness.ts';
 
 const ctx: BotContext = { selfId: 'p1', level: 'standard', seed: 1, offerPhases: {} };
 
@@ -178,5 +178,5 @@ describe('a C&K turn does not sell the commodity the module just bought (#180)',
     }
     expect(trades).toBeGreaterThan(150);
     expect(gaveReceived).toBe(0);
-  });
+  }, GAME_TIMEOUT);
 });
