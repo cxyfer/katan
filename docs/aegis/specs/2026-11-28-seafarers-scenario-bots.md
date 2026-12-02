@@ -1,6 +1,6 @@
 # 航海家其餘劇本的電腦對手（easy／standard，v0.4.7）
 
-日期：2026-11-28；2026-11-29 修訂。狀態：**spec 修訂版；尚未實作。**
+日期：2026-11-28；2026-11-29 修訂。狀態：**已實作**：SB0a–SB7b 全部合併進 `release/v0.4.7`（#247–#259），八個劇本都已開放 easy 與 standard；各切片的實測與偏離、SB8 的收尾見工作紀錄 `docs/aegis/work/2026-11-28-seafarers-scenario-bots.md`。以下維持實作前的敘述，已實作的註記以「實作註記」標出。
 
 前置閱讀：
 - bot 規格 `docs/aegis/specs/2026-11-01-bot-opponents.md`（不變式 I1–I9、§5 合約）。
@@ -467,15 +467,15 @@
 
 | # | 需求 | 擁有者 | 狀態 |
 |---|---|---|---|
-| N1 | 只從 `@katan/rules` 匯出 `bonusIslands`（純函式，`packages/rules/src/modules/seafarers/islands.ts:41`）。rules 的 `islandsAt` 吃 `GameState`，bot 呼叫不了，島的判定沿用 bot 的 `packages/bots/src/sea.ts` `islandsAt(model, v)`。`IslandBonusRule` 與 `MAIN_ISLAND` 已經匯出 | SB0b，只改 `packages/rules/src/index.ts`；parity 測試在 SB0c | 需要：目前未匯出 |
-| N2 | 匯出 `FOG_FRAME`、`PIRATE_GIFT_FRAME`、`SEVEN_STEAL_FRAME`、`HARBOR_FRAME as SF_HARBOR_FRAME`，以及 4 個指令常數 `CLOTH_ROBBER_COMMAND`、`WORLD_HARBOR_COMMAND`、`PIRATE_GIFT_COMMAND`、`SEVEN_STEAL_COMMAND`。其餘沿用 `GOLD_FRAME` 不加前綴的慣例。SF 的 `HARBOR_FRAME`（`packages/rules/src/modules/seafarers/tribe.ts:24`）和 C&K 的同名，後者已匯出成 `CK_HARBOR_FRAME`。`fog.choose`、`harbor.place`、`cloth.steal`、`wonder.choose`、`wonder.build` 在規則端是字面字串，沒有常數，bot 也寫字面字串（與 `gold.choose` 相同），由 I9 保證被接受。`seafarers.pirateResume` 由引擎自動續接（`responders: []`），bot 不必處理 | SB0b，只改 `index.ts` | 需要：目前只匯出 `GOLD_FRAME` |
+| N1 | 只從 `@katan/rules` 匯出 `bonusIslands`（純函式，`packages/rules/src/modules/seafarers/islands.ts:41`）。rules 的 `islandsAt` 吃 `GameState`，bot 呼叫不了，島的判定沿用 bot 的 `packages/bots/src/sea.ts` `islandsAt(model, v)`。`IslandBonusRule` 與 `MAIN_ISLAND` 已經匯出 | SB0b，只改 `packages/rules/src/index.ts`；parity 測試在 SB0c | 已完成（SB0b，#248） |
+| N2 | 匯出 `FOG_FRAME`、`PIRATE_GIFT_FRAME`、`SEVEN_STEAL_FRAME`、`HARBOR_FRAME as SF_HARBOR_FRAME`，以及 4 個指令常數 `CLOTH_ROBBER_COMMAND`、`WORLD_HARBOR_COMMAND`、`PIRATE_GIFT_COMMAND`、`SEVEN_STEAL_COMMAND`。其餘沿用 `GOLD_FRAME` 不加前綴的慣例。SF 的 `HARBOR_FRAME`（`packages/rules/src/modules/seafarers/tribe.ts:24`）和 C&K 的同名，後者已匯出成 `CK_HARBOR_FRAME`。`fog.choose`、`harbor.place`、`cloth.steal`、`wonder.choose`、`wonder.build` 在規則端是字面字串，沒有常數，bot 也寫字面字串（與 `gold.choose` 相同），由 I9 保證被接受。`seafarers.pirateResume` 由引擎自動續接（`responders: []`），bot 不必處理 | SB0b，只改 `index.ts` | 已完成（SB0b，#248） |
 | N3 | 不新增 hints。§4.3 用到的欄位都已存在 | — | 已確認（`seafarersHints`） |
 | N4 | 規則缺陷 | 另開 rules PR，遵守 `sf-2025.3` 的版本紀律 | 基線未發現 |
-| N5 | `BotModule` 新增 `answerPending?(turn, pending)`，型別是非模組的 pending（`BasePending`）。`heuristic.ts` 在 `basePendingDecision` 之前用 `firstAnswer` 問模組：`undefined` 表示沒意見、照舊走 base，null 再退回保底。細節見表下 | SB0b，改 `packages/bots/src/modules/types.ts`、`heuristic.ts`、`base/duty.ts` | 需要：目前 base 的 `steal` 不經模組（§4.3） |
-| N6 | 從 `@katan/rules` 匯出 `FOG_TILES`、`fogIslandsMap`（或 `FOG_ISLANDS_SOURCE`），來源是 `packages/rules/src/seafarers-fog-islands-boards.ts` | SB3，只改 `index.ts` | 需要：目前未匯出 |
-| N7 | `BotModule` 新增 `keepCandidate?(turn, command): boolean`，套用在 `buildDecision` 與 `handRelief` 會送出的每個指令。(a) 立即建造：在 `rescore` 之後、`turn.pick` 之前，丟掉任一模組回 false 的候選。(b) 主要計畫：它的 `planStep` 結果，或它的目標指令（city／settlement 計畫的 `build.city`／`build.settlement { vertex }`）被回 false 時，本次決策略過這個計畫，不送步驟、不做 `primaryBankTrade`，由下一個計畫遞補為主要計畫（`reserve` 也跟著換）。(c) 其他計畫的 `planStep` 結果套同一個過濾。(d) `actionDecision` 的 `proposeOffer`（`packages/bots/src/heuristic.ts:297`）與 `handRelief`（`:546-551`）改用 (b) 遞補後的主要計畫；`handRelief` 送出的 `build.devCard`、`build.road`、`trade.bank` 也套同一個過濾。這是策略上的保留，不是合法性（合法性仍只看 hints，P2），所以不違反 R-SC9。沒有模組提供時完全不呼叫，主要計畫就是 `economy.plans[0]`，候選、計畫、順序與亂數消耗不變（golden 0 差異） | SB6，改 `modules/types.ts`；`heuristic.ts` 的 `buildDecision`（`packages/bots/src/heuristic.ts:381`）、`actionDecision` 的開價與 `handRelief`；`hurts` 從 `heuristic.ts` 移到 `economy.ts` 匯出 | 需要：目前只有 `rescore`，不能排除候選 |
-| N8 | `BotEconomyHooks` 新增 `vertexLocked?(model, vertex): boolean`，組合進 `BoardModel`（任一模組為 true 就算）。`vertexYield` 對 locked 頂點回空產能，`goldPipsAt` 回 0，`economy.ts` 的城市計畫在所有階段略過它。沒有模組提供時不呼叫，估值不變（golden 0 差異） | SB7a，改 `modules/types.ts`、`board.ts`、`economy.ts` | 需要：目前 `goldPipsAt` 不經任何鉤子 |
-| N9 | 從 `@katan/rules` 匯出 `canRegenerate`（`packages/rules/src/modules/seafarers/world.ts:110`），供 server 的 `BotDriver.evaluate` 算 S9 第一個港口的旗標（SB-D9） | SB2，只改 `packages/rules/src/index.ts` | 需要：目前未匯出 |
+| N5 | `BotModule` 新增 `answerPending?(turn, pending)`，型別是非模組的 pending（`BasePending`）。`heuristic.ts` 在 `basePendingDecision` 之前用 `firstAnswer` 問模組：`undefined` 表示沒意見、照舊走 base，null 再退回保底。細節見表下 | SB0b，改 `packages/bots/src/modules/types.ts`、`heuristic.ts`、`base/duty.ts` | 已完成（SB0b，#248） |
+| N6 | 從 `@katan/rules` 匯出 `FOG_TILES`、`fogIslandsMap`（或 `FOG_ISLANDS_SOURCE`），來源是 `packages/rules/src/seafarers-fog-islands-boards.ts` | SB3，只改 `index.ts` | 已完成（SB3，#253） |
+| N7 | `BotModule` 新增 `keepCandidate?(turn, command): boolean`，套用在 `buildDecision` 與 `handRelief` 會送出的每個指令。(a) 立即建造：在 `rescore` 之後、`turn.pick` 之前，丟掉任一模組回 false 的候選。(b) 主要計畫：它的 `planStep` 結果，或它的目標指令（city／settlement 計畫的 `build.city`／`build.settlement { vertex }`）被回 false 時，本次決策略過這個計畫，不送步驟、不做 `primaryBankTrade`，由下一個計畫遞補為主要計畫（`reserve` 也跟著換）。(c) 其他計畫的 `planStep` 結果套同一個過濾。(d) `actionDecision` 的 `proposeOffer`（`packages/bots/src/heuristic.ts:297`）與 `handRelief`（`:546-551`）改用 (b) 遞補後的主要計畫；`handRelief` 送出的 `build.devCard`、`build.road`、`trade.bank` 也套同一個過濾。這是策略上的保留，不是合法性（合法性仍只看 hints，P2），所以不違反 R-SC9。沒有模組提供時完全不呼叫，主要計畫就是 `economy.plans[0]`，候選、計畫、順序與亂數消耗不變（golden 0 差異） | SB6，改 `modules/types.ts`；`heuristic.ts` 的 `buildDecision`（`packages/bots/src/heuristic.ts:381`）、`actionDecision` 的開價與 `handRelief`；`hurts` 從 `heuristic.ts` 移到 `economy.ts` 匯出 | 已完成（SB6，#257） |
+| N8 | `BotEconomyHooks` 新增 `vertexLocked?(model, vertex): boolean`，組合進 `BoardModel`（任一模組為 true 就算）。`vertexYield` 對 locked 頂點回空產能，`goldPipsAt` 回 0，`economy.ts` 的城市計畫在所有階段略過它。沒有模組提供時不呼叫，估值不變（golden 0 差異） | SB7a，改 `modules/types.ts`、`board.ts`、`economy.ts` | 已完成（SB7a，#258） |
+| N9 | 從 `@katan/rules` 匯出 `canRegenerate`（`packages/rules/src/modules/seafarers/world.ts:110`），供 server 的 `BotDriver.evaluate` 算 S9 第一個港口的旗標（SB-D9） | SB2，只改 `packages/rules/src/index.ts` | 已完成（SB2，#251） |
 
 N5 的細節：
 - `BasePending` 移到 `packages/bots/src/modules/types.ts` 匯出。沒有模組實作時行為不變。

@@ -143,9 +143,44 @@ BOTS_SEEDS=10 pnpm --filter @katan/bots exec vitest run   # bot gate: 10 seeds p
 
 `pnpm verify` runs the expansion profiles' bot games with 3 seeds per player count; the
 `BOTS_SEEDS=10` line is the release gate. Base always runs 10 seeds. The further Seafarers scenario
-profiles (a Seafarers scenario other than Heading for New Shores) run 1 seed in `pnpm verify` and 5
-seeds under `BOTS_SEEDS=10`. `sf-golden.test.ts` always replays the same fixed games (seeds 1–6
-plus one fallback-seat game per profile and player count).
+profiles (a Seafarers scenario other than Heading for New Shores) run 1 seed per cell in
+`pnpm verify` and 5 seeds under `BOTS_SEEDS=10` (`seedsFor` in `packages/bots/test/harness.ts`
+caps them at `SCENARIO_RELEASE_SEED_COUNT = 5`). `sf-golden.test.ts` always replays the same
+fixed games (seeds 1–6 plus one fallback-seat game per profile and player count).
+
+Each Seafarers scenario has one gate file in `packages/bots/test/`. A cell is one player count (3, 4)
+and one setup mode the profile offers, with seeds 1–5; the file also holds the scenario's Q2
+thresholds, which are asserted only when the run has 5 seeds (the CI run prints the counts and does
+not assert them):
+
+| Scenario | Profile | Gate file | Release games | Q2 threshold (whole profile) |
+|---|---|---|---|---|
+| The Four Islands | `sf-four-islands-2025` | `sf-four-islands.test.ts` | 20 (3, 4 × fixed, variable) | at least 60% of games with an `island.bonus` |
+| The Fog Islands | `sf-fog-islands-2025` | `sf-fog-islands.test.ts` | 20 | at least 80% of games with a `fog.revealed`; at least 2 per game |
+| Through the Desert | `sf-through-the-desert-2025` | `sf-through-the-desert.test.ts` | 20 | at least 80% of games with an `island.bonus` |
+| The Forgotten Tribe | `sf-forgotten-tribe-2025` | `sf-forgotten-tribe.test.ts` | 20 | at least 1.5 `tribe.gift` per game; at least one `harbor.place` answered by the strategy |
+| Cloth for Katan | `sf-cloth-for-catan-2025` | `sf-cloth-for-catan.test.ts` | 20 | at least 90% of games with a `cloth.trade`; at least 2.0 per game (`gained > 0`) |
+| The Pirate Islands | `sf-pirate-islands-2025` | `sf-pirate-islands.test.ts` | 10 (3, 4 × fixed only) | at least 70% of `fortress.attacked` with 3 or more warships |
+| The Wonders of Katan | `sf-wonders-of-catan-2025` | `sf-wonders-of-catan.test.ts` | 20 | at least 4 `wonder.built` per game |
+| New World | `sf-new-world-2025` | `sf-new-world.test.ts` | 10 (3, 4 × variable only) | at least 90% of `world.harbor` placed by the strategy; at least 50% of the games that can have one with an `island.bonus` |
+
+Every gate file also asserts the shared bar of the release games: easy and standard seats each play
+the scenario's key command at least once (paid ships, a gift taken, a `cloth.trade` built, a knight
+turned into a warship, a `wonder.choose` and so on). The thresholds are the spec's values
+(`docs/aegis/specs/2026-11-28-seafarers-scenario-bots.md` §7.2); none was lowered, and the measured
+values of each scenario's release run are in the work record
+(`docs/aegis/work/2026-11-28-seafarers-scenario-bots.md`, "SB8：收尾", results table). Rerun a
+scenario's gate file after any change under `packages/bots` or `packages/rules` that can change how
+that scenario plays. The Forgotten Tribe gift average is the least stable threshold: with the
+release seeds it measured 2.2, but 9 of 26 five-seed groups fell below 1.5 (work record, SB4).
+
+```bash
+BOTS_SEEDS=10 pnpm --filter @katan/bots exec vitest run test/sf-four-islands.test.ts --maxWorkers 1 --testTimeout 120000 --silent=false --disableConsoleIntercept
+```
+
+Replace the file name for the other scenarios; `sf-pirate-islands.test.ts` was calibrated with
+`--testTimeout 600000`. `--silent=false --disableConsoleIntercept` prints the count tables; without
+them only pass or fail shows.
 
 The `BOTS_SEEDS=10` run is only needed when the release can change how a game plays. Compare the
 branch with the previous release tag; skip the 10-seed run, and say so in the release notes or the
