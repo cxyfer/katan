@@ -569,10 +569,12 @@ export function pirateWarshipStep(turn: TurnContext): BotCommand | null {
 
 /**
  * 打騎士改裝戰船，擲骰前與行動階段都用：手上有能打的騎士、而且 hints 說船線上有可改的船。海盜巢穴沒有強盜，
- * 指令不帶目標格（`hex: null`）。戰船同時是海盜攻擊時的戰力，所以能打就打。
+ * 指令不帶目標格（`hex: null`）。戰船同時是海盜攻擊時的戰力，所以能打就打；海盜移出遊戲後（沒有任何堡壘還有 lair）不打。
  */
 export function pirateWarshipPlay(turn: TurnContext): Scored<BotCommand>[] {
   if (!isPirateScenario(turn.model) || !canPlay(turn, 'knight')) return [];
+  // 所有堡壘都收復後海盜移出遊戲，戰船既不能防禦也不能進攻；打騎士只會占掉當回合的發展卡額度。
+  if (!pirateView(turn.model)?.fortresses.some((fortress) => fortress.lairs > 0)) return [];
   const target = moduleHints(turn.view.hints, 'seafarers')?.pirateLine?.warshipTarget;
   if (target === undefined || target === null) return [];
   return [{ item: { type: 'dev.playKnight', hex: null }, score: WARSHIP_PLAY_SCORE }];

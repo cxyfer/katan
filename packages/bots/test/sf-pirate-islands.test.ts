@@ -359,6 +359,24 @@ describe('converting ships with knights', { timeout: GAME_TIMEOUT }, () => {
     });
   }
 
+  it('keeps the knight once every fortress is recaptured and the pirate is gone', () => {
+    for (const phase of ['preroll', 'action'] as const) {
+      const state = board(phase);
+      // 控制組：還有 lair 時照打。
+      for (const level of LEVELS) {
+        const hook = phase === 'preroll' ? seafarersPreroll : seafarersActions;
+        expect(knightsIn(hook(turnOf(state, 'p1', level))), level).toEqual([KNIGHT]);
+      }
+      for (const entry of pirateIslandsView(state)!.fortresses) entry.lairs = 0;
+      state.board.pirate = null;
+      for (const level of LEVELS) {
+        const hook = phase === 'preroll' ? seafarersPreroll : seafarersActions;
+        expect(knightsIn(hook(turnOf(state, 'p1', level))), level).toEqual([]);
+        expect(decide(state, 'p1', level).type, level).not.toBe('dev.playKnight');
+      }
+    }
+  });
+
   it('does not play a knight bought this turn, nor a second one', () => {
     const fresh = board('action');
     Object.assign(player(fresh, 'p1'), { devCards: [], newDevCards: ['knight'] });
