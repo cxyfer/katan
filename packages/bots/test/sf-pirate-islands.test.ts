@@ -279,6 +279,8 @@ describe('Pirate Islands B-GAME', () => {
     expect(seen.connections).toBeGreaterThanOrEqual(total.games);
     expect(seen.held).toBeGreaterThan(0);
     expect(seen.checked['build.ship']).toBeGreaterThan(0);
+    // 發版樣本夠大，致勝建造的核對一定要真的走過，不能空轉。
+    if (release) expect(seen.winnable).toBeGreaterThan(0);
     for (const game of games) {
       const steals = game.strategy!['seven.steal'];
       expect(steals?.strategy ?? 0).toBe(steals?.total ?? 0);
