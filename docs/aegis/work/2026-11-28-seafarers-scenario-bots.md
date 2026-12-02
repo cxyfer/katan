@@ -2,6 +2,25 @@
 
 本檔是諮詢性的工作紀錄，對應 [劇本 bot spec](../specs/2026-11-28-seafarers-scenario-bots.md) 與 [切片計畫](../plans/2026-11-29-seafarers-scenario-bots.md)。各切片的實測、定稿的門檻與參數、偏離都記在這裡。
 
+**整體狀態（2026-12-02）**：SB0a–SB7b 全部合併進 `release/v0.4.7`，八個 Seafarers 劇本都已開放 easy 與 standard 的 bot 座位（`SUPPORTED_SCENARIOS` 含全部八個劇本）；hard 不提供。SB8（收尾：Q3 正式報告、瀏覽器證據、文件定稿）在分支 `feat/sf-bots-finish`，結果見檔尾「SB8：收尾」。各劇本的最終參數、門檻與發版閘門結果見該節的總表；延後到 v0.4.8 的項目與未經使用者確認的偏離也在那一節彙整。
+
+| 切片 | 內容 | PR |
+|---|---|---|
+| P0 | v0.4.6 的 master merge 回 `release/v0.4.7` | #246 |
+| SB0a | 回歸基準 golden 與測試基礎設施 | #247 |
+| SB0b | 保底、安全與平台鉤子 | #248 |
+| SB0c | 島嶼獎勵泛化 | #249 |
+| SB1 | 開放四島群島（S2）與穿越荒漠（S4） | #250 |
+| SB2 | 開放新世界（S9） | #251 |
+| SB5 | 開放布匹產地（S6） | #252 |
+| SB3 | 開放未知海域（S3） | #253 |
+| SB4 | 開放世外部落（S5） | #254 |
+| （周邊） | C&K 批次測試補上對局逾時；記錄 easy 禮物船上限與後續事項 | #255、#256 |
+| SB6 | 開放卡坦奇觀（S8） | #257 |
+| SB7a | S7 船線與 frame（不開放） | #258 |
+| SB7b | 開放海盜巢穴（S7），最後一個劇本 | #259 |
+| SB8 | 收尾 | 本分支，PR 編號待補 |
+
 ## SB0a：回歸基準與測試基礎設施（行為不變）
 
 分支 `test/sf-scenario-baseline`。`packages/bots/src` 與 `packages/rules/src` 沒有任何修改。
@@ -1541,3 +1560,182 @@ Q3（只報告）：`bench/survey.mjs <局數> --profile sf-pirate-islands-2025 
 - 收復堡壘後仍打騎士改裝戰船、占用當回合發展卡額度（內部審查列為 nit）：Codex 在 #259 提為 P2，改成「所有堡壘都收復、海盜移出遊戲後不再打騎士」（`pirateWarshipPlay` 檢查還有堡壘有 lair），加固定盤面測試，拿掉閘門測試會失敗。這只影響所有堡壘收復之後的對局尾段，進攻與 Q2 計數不受影響；發版閘門在修正後重跑。
 - 騎士囤積者（手上最多 11 張）讓其他座位的 `deckKnights` 高估牌堆，延後進攻時機到牌堆抽空；有牌堆張數為上限，全部仍終局。與上面「囤騎士」同源，處理方式見 `LINE_VALUE`。
 - 刪掉「拒絕未開放劇本」的 server 測試後，`rooms.ts` 的 `reason:'profile'` 路徑沒有真實 profile 能觸發；`botsCanPlay` 的拒絕仍由 `support.test.ts` 的假 profile（未註冊模組）覆蓋。
+
+## SB8：收尾
+
+分支 `feat/sf-bots-finish`，基準 `release/v0.4.7` @ `b584640`（#259）。本節是整份紀錄的定稿：先列各劇本的最終參數、門檻與發版閘門結果（總表），再彙整延後到 v0.4.8 的項目與未經使用者確認的偏離，最後是這一步改的文件與周邊。表中的數字都取自上面各切片的章節，「出處」欄寫明章節與量測的 commit，沒有重量。
+
+### 總表
+
+三張表，劇本順序依開放順序：S2、S4（#250）、S9（#251）、S6（#252）、S3（#253）、S5（#254）、S8（#257）、S7（#259）。
+
+#### 發版閘門結果（`BOTS_SEEDS=10`，發版種子 1–5）
+
+指令與各劇本的測試檔見 `RELEASING.md` 的 bot 閘門段落。「共同門檻」是 easy 與 standard 座位各自至少送出一次劇本的關鍵指令，欄位寫的是 standard／easy 次數。八個劇本的 Q2 門檻都沒有調整，沒有放掉共同門檻。
+
+| 劇本 | profile | 發版局數 | Q2 門檻 | 實測 | 共同門檻 std／easy | 終局 | 出處 |
+|---|---|---|---|---|---|---|---|
+| S2 四島群島 | `sf-four-islands-2025` | 20 | ≥ 60% 的局有 `island.bonus` | 19／20 = 95% | 付費造船 83／72 | Q1 全過 | SB1「發版閘門與校準」，`ca2d057` |
+| S4 穿越荒漠 | `sf-through-the-desert-2025` | 20 | ≥ 80% 的局有 `island.bonus` | 20／20 = 100% | 付費造船 79／59 | Q1 全過 | SB1，同上 |
+| S9 新世界 | `sf-new-world-2025` | 10（只有 variable） | 策略放下的 `world.harbor` ≥ 90%；分母局中有人拿到 `island.bonus` ≥ 50% | 100／100 = 100%；4／6 = 66.7% | 付費造船 11／6 | Q1 全過 | SB2「發版閘門與校準」，`a6cbcb3` |
+| S6 布匹產地 | `sf-cloth-for-catan-2025` | 20 | ≥ 90% 的局有 `cloth.trade`；平均每局 ≥ 2.0（`gained > 0`） | 20／20 = 100%；140／20 = 7.0 | 建立關係的造船或移船 64／76 | 19 局達到目標分、1 局 `clothExhausted` | SB5「PR 審查後的修正」，`c339f9e` 重跑（計數同 `46bcf29`） |
+| S3 未知海域 | `sf-fog-islands-2025` | 20 | ≥ 80% 的局有 `fog.revealed`；平均每局 ≥ 2 | 20／20 = 100%；107／20 = 5.35 | 翻開的造路或造船 44／63 | 20 局都達到目標分 | SB3「發版閘門與校準」，`f00a60e`；`fog.choose` 0／0（沒有驗到） |
+| S5 世外部落 | `sf-forgotten-tribe-2025` | 20 | 平均每局 `tribe.gift` ≥ 1.5；策略作答的 `harbor.place` ≥ 1 | 44／20 = 2.2；13／13 | 拿到禮物的造船或移船 42／2 | 20 局都達到目標分 | SB4「必勝的拿禮物步」，`83d6a4f`（86 passed）。easy 只有同一局的 2 次，穩定性見下面的延後項目 |
+| S8 卡坦奇觀 | `sf-wonders-of-catan-2025` | 20 | 平均每局 `wonder.built` ≥ 4 | 112／20 = 5.6 | `wonder.choose` 31／20 | `wonderComplete` 16、`wonderLead` 4 | SB6「PR 審查後的修正」，`29123d5` 重跑（計數同 `4ab1dd8`） |
+| S7 海盜巢穴 | `sf-pirate-islands-2025` | 10（只有 fixed） | `fortress.attacked` 中 `warships ≥ 3` ≥ 70% | 89／89 = 100%（攻擊 89 次，進攻贏 57.3%） | 打騎士改裝戰船 82／61 | 10 局都 `fortressRecaptured` | SB7b「發版閘門與校準」，`b56d08b`。#259 的 Codex 修正（收復全部堡壘後不再打騎士）之後閘門有重跑，結果沒有記數字（SB7b「審查結果」） |
+
+#### 定稿的參數與 `PROFILE_LIMITS`
+
+參數都是實作值，校準步驟沒有改任何一項（S7 的 `W_STD`、`W_EASY`、`LINE_VALUE` 與 S8 的保留門檻、威脅權重有對照，見各節，結論都是維持現值）。「量測範圍」是定稿 `PROFILE_LIMITS` 的依據。
+
+| 劇本 | 關鍵參數 | `PROFILE_LIMITS`（步數、看門狗 N） | 量測範圍（局數；最多步數；最長無創新高） | 出處 |
+|---|---|---|---|---|
+| S2 | 無新策略：設置沿用 `seafarersSetupScore`，非 home 島走 SB0c 泛化的船計畫 | 5,000、60 | 120 局；626；35 | SB1「內容」「發版閘門與校準」 |
+| S4 | `seafarers.bonusRoadSettlement`：價值＝base 聚落值（依道路數打折）＋ `rule.points` × 未領的獎勵島數 | 5,000、60 | 120 局；615；24 | SB1 |
+| S9 | 放港口：邊兩端路口加權點值相加，2:1 港口再加同種資源點數；standard 取最高分、easy topK 3；第一個港口的延遲 8,000 ms（乘 `delayScale`） | 5,000、60 | 60 局；517；28 | SB2「內容」「發版閘門與校準」 |
+| S6 | `ROUNDS_PER_VP` 2、`MIN_ROUNDS_LEFT` 2；部落船路徑 standard 4 艘、easy 3 艘；偷布匹人選 easy topK 3；raid 評分與偷牌共用 `stealsCloth` | 5,000、60 | 120 局；455；25 | SB5「內容」「發版閘門與校準」「偏離與待辦」 |
+| S3 | `EXPLORE_CARD_VP` 0.18；道路上限 3 條、船 standard 4 艘／easy 2 艘；保留前 3 個計畫；`fog.choose` 倍數 1,000,000 | 5,000、60 | 120 局；650；33 | SB3「內容」「發版閘門與校準」「開 PR 前的審查修正」 |
+| S5 | 港口 0.14 ×（匯率改善），無可放的海岸邊時 ×0.5；禮物船 standard 4 艘／easy 3 艘；保留前 3 個計畫；必勝的拿禮物步 | 5,000、60 | 120 局；699；35 | SB4「內容」「必勝的拿禮物步」「偏離與待辦」 |
+| S8 | `WONDER_KEEP_ETA` 4；`WONDER_SITE_VALUE` 1；`WONDER_THREAT_WEIGHT` 3；蓋層價值 0.5 + 0.25·n（致勝 10）；認領條件計畫保留前 3 名 | 8,000、80 | 520 局；626；36 | SB6「內容」「發版閘門與校準」 |
+| S7 | `W_STD` 4、`W_EASY` 3、`WARSHIP_VALUE` 2、`LINE_VALUE` 2；打騎士候選分數 0.95 | 8,000、80（`seafarersKit.progress` 啟用：不含 `progress` 最長停滯 50，已超過 N 的一半） | 400 局；677；22（含 `progress`） | SB7b「內容」「發版閘門與校準」 |
+
+#### 切片校準時的 Q3（30 局，只報告）
+
+指令與樣本見各節；`survey.mjs`，`--roles standard:easy`，種子自 10000 起，S9 用 `--setup-mode variable`，其他用 `fixed`。「達到」指 standard 勝率 ≥ 公平份額 + 10 pp（soft target）。**這不是 SB8 的正式報告**，正式報告見下面的「Q3 bench」，兩者的 commit 與樣本可能不同。
+
+| 劇本 | 3p standard 勝率（公平份額 33.3%） | 4p standard 勝率（公平份額 25.0%） | soft target | 出處 |
+|---|---|---|---|---|
+| S2 | 86.7% | 56.7% | 兩者達到 | SB1 |
+| S4 | 83.3% | 50.0% | 兩者達到 | SB1 |
+| S9 | 40.0% | 36.7% | 3p 未達（+6.7 pp，目標 43.3%）、4p 達到 | SB2 |
+| S6 | 63.3% | 33.3% | 3p 達到、4p 未達（+8.3 pp，目標 35.0%） | SB5，`46bcf29` |
+| S3 | 50.0% | 46.7% | 兩者達到 | SB3 |
+| S5 | 76.7% | 46.7% | 兩者達到 | SB4，`83d6a4f` |
+| S8 | 66.7% | 43.3% | 兩者達到 | SB6 |
+| S7 | 63.3%（200 局 64.5%） | 63.3%（200 局 50.5%） | 兩者達到 | SB7b |
+
+### 延後到 v0.4.8 的項目
+
+分兩類：紀錄裡明確寫成 v0.4.8（或「之後」）的後續事項，以及已知沒有處理、沒有排程的缺口。重複出現的項目只列一次。
+
+**明確延後（v0.4.8 以後）**
+
+| 劇本 | 項目 | 出處 |
+|---|---|---|
+| S3 | 開局棋子不估迷霧，自然對局的 `fog.choose` 是 0 次。要改的話，在本劇本的開局評分加入相鄰空格的期望值，重跑 S3 的發版閘門、120 局與 Q3，以 Q3 的棋力（不是 `fog.choose` 次數）決定是否採用。2026-12-01 由使用者授權的顧問決定本版不做 | SB3「偏離與待辦」 |
+| S8 | 拒絕「只在第 3 層、公開分數未到 8」的威脅者交易，需要一個看得到對手的交易鉤子。520 局中 1,005 筆交易有 116 筆的一方是這種威脅者（97 局）；上限 22／520 局可能受影響（standard 交易對手） | SB6「偏離與待辦」 |
+| S8 | 接管要兩步以上的致勝：銀行交易後建造（43,484 次 `turn.end` 有 3 次漏掉，1 局因此改變勝者）、豐收之年、打出 Road Building 後兩段才取得最長道路、為致勝主動打 Road Building（後三項沒有量） | SB6「偏離與待辦」 |
+| S7 | 戰船估值含「減少海盜攻擊時的損失」（spec §5.6 的防禦項）沒有實作；影響只在買牌時機 | SB7b「審查結果」 |
+| S7 | 囤騎士：base 發展卡計畫在經濟弱的座位排在船線計畫前面，手上累積騎士卻沒有可改的船，牌堆被抽乾後其他座位的 `W_eff` 降到 2（400 局中 2 局嚴重）。可行的處理是 `LINE_VALUE` 或讓 `seafarers.line` 排在發展卡之前；`LINE_VALUE` 3 與 4 的對照勝場差異不顯著，列為 v0.4.8 以後的選項。騎士囤積者讓其他座位的 `deckKnights` 高估牌堆，延後進攻時機，同源 | SB7b「發版閘門與校準」「審查結果」 |
+
+**已知沒有處理（沒有排程；都沒有造成錯誤指令或卡死）**
+
+| 劇本 | 項目 | 出處 |
+|---|---|---|
+| S5 | Q2 平均 `tribe.gift` 不穩：種子 1–130 分 26 組有 9 組低於 1.5（最低 1.1），3 人局平均低於 1.5；easy 在發版組只拿到 2 次（同一局）。之後任何讓對局結果改變的修改都要重跑閘門。守門：rc 閘門時平均掉到 1.5 以下，依 spec §7.2 調低到不低於 1.0 並記錄；easy 共同門檻掉到 0，除非使用者同意放掉，依 SB-D2 把 `forgotten-tribe` 留到下一版 | SB4「偏離與待辦」 |
+| S5 | 必勝判定只算確定的分數：蓋住的發展牌剛好是分數卡時不為此行動；Road Building 的免費船沒有接管（1,320 局有 2 局漏掉）；先靠銀行交易或豐收之年湊船費才贏得到的情況沒有處理；擲骰前打的騎士不檢查海盜會不會擋住之後的必勝步 | SB4 |
+| S5 | 設置不看禮物（`islandSetupBonus` 在本劇本恆為 0）；`noGiftRoute` 看海盜而 `giftAccessValue` 不看；`noGiftRoute` 把價值 0 的港口算成到得了；海盜評分與打騎士移海盜只看島嶼聚落計畫，沒算禮物航線；禮物計畫的價值只算目標禮物 | SB4 |
+| S6 | 移船只朝島嶼計畫移，不會主動朝部落移；移船保護只看目前保留的前 3 名計畫；海盜評分與打騎士移海盜只看島嶼聚落計畫、沒算部落航線（44 次移海盜有 3 次讓部落航線變長或消失）；「只要有布匹就偷」（選項 C）推翻 spec §4.3，要做需另開 follow-up 請使用者決定 | SB5 |
+| S3 | 沒有移船保護與探索用的移船候選：島嶼計畫的移船可能拆掉朝空格造到一半的船路（120 局中 27 次移船有 4 次）；免費路線中不在任何計畫第一步上的船，接近分數只看島嶼與部落計畫 | SB3 |
+| S8 | 交易不受保留規則管理（回應報價、結算與主動開價仍可能付出下一層要用的牌）；島嶼移船只保護島嶼計畫，可能拆短巨像的 5 段路線；N7 對聚落計畫與 base 的最長道路、發展卡計畫沒有看目標指令，某些手牌下浪費一次銀行交易；3p standard 勝率依座位差異明顯（成因沒有分析） | SB6 |
+| S7 | `backtrackBlocked` 的 `noTarget` 與 `phase` 沒有固定盤面；退回與解圍的落點剛好接上堡壘的固定盤面沒有構造出來；保底在 Road Building 裡仍可能在戰船不足時接上堡壘（spec 允許，400 局 0 次）；1 枚 lair 剩下時戰船 2 到 `W_eff − 1` 只是有機會贏的接上不例外 | SB7a、SB7b |
+| S7 | 400 局裡至少一位玩家無解（他自己永遠打不贏）的局佔 14.5%（真正全桌無解 0 局）；若之後有局真的無解，看門狗會觸發，退路是 SB-D2 | SB7b「校準後仍開著的事項」 |
+| 共用 | SB0a 當時列出的覆蓋空洞：SFCK 的 `knight.chasePirate`、`sfckRobberTargets` 的 `pirate`／`robber` 分支、開局前出騎士移海盜在原本 16 局 golden 沒有走到（擴充到 56 局後未重新量測）。`createWatchdog` 的 `progress` 單元測試已由 `harness-guards.test.ts` 的「progress watchdog」涵蓋；其餘三項之後是否補上，這一步沒有逐項核對 | SB0a「驗證」 |
+| 共用 | 刪掉「拒絕未開放劇本」的 server 測試後，`rooms.ts` 的 `reason: 'profile'` 路徑沒有真實 profile 能觸發；`botsCanPlay` 的拒絕仍由 `support.test.ts` 的假 profile（未註冊模組）涵蓋 | SB7b「審查結果」 |
+
+### 未經使用者確認的偏離
+
+下表彙整各切片「偏離與待辦」「審查修正」中標明未經使用者確認的項目，已去重。「已追認」指已由使用者授權的顧問決定並同步到 spec；其餘只有實作者或獨立顧問的判斷，需要使用者在發版前看過。
+
+| 劇本 | 偏離 | 狀態 | 出處 |
+|---|---|---|---|
+| 共用 | 劇本種子函式的判定在「`scenario` 不是 null 也不是 `new-shores`」之上加 `ruleModules` 含 `seafarers`（否則 T&B、E&P 的種子數會從 3 降到 1） | 已回寫 spec §7.1 與計畫（2026-11-30 接受） | SB0a「偏離」 |
+| 共用 | golden 範圍擴大到種子 1–6 加保底席（56 局），原 spec 是種子 1–2 | 已回寫 spec 與計畫 | SB0a「golden 基準」 |
+| 共用 | `setupShipScore` 也套用「New Shores 與 `skip: 'main'` 以外，排除與聚落同島的點」，計畫只列 `islandSetupBonus` | 未確認；New Shores 逐指令不變（golden） | SB0c「偏離」 |
+| S9 | `delayFor` 的 `firstHarbor` 是可省略的選項；尾端重抽的 server 案例改包 `GameCoordinator.submit` 而不靠時間點 | 未確認（測試與介面細節） | SB2「偏離」 |
+| S6 | 移船保護 `onTribeRoute` 不在計畫的 SB5 清單內；部落船路徑沿 `detached` 的船走（PR #252 的 Codex P2） | 未確認 | SB5「偏離與待辦」 |
+| S6 | raid 評分與偷牌共用 `stealsCloth`（採顧問選項 B），偏離 spec §5.5 字面：有候選人持手牌且自己的布匹是雙數時，拆非領先者的一對與單枚布匹都不計入 | 未確認；spec §5.5 已加註 | SB5「偏離與待辦」 |
+| S6 | 剩餘回合數估法（`ROUNDS_PER_VP` 2、`MIN_ROUNDS_LEFT` 2）、部落計畫的 `immediate` 條件、偷布匹人選順序 | 未確認（spec §5.5 沒有給估法） | SB5「內容」 |
+| S3 | 即時獎勵與開拓點值的公式與常數 0.18；金礦在銀行全空時獎勵為 0；`fog.choose` 先比期望值再比開拓難易（§4.3 與 §5.3 不一致處）；easy 船路上限 2 艘、道路上限 3 條；「最近的邊」只保證每條終點邊取最短路徑；剩下板塊全是海時不產生計畫；不加移船保護 | 未確認 | SB3「偏離與待辦」 |
+| S5 | easy 的禮物航線上限 3 艘（原 §4.5 寫 2 艘） | **已追認**（2026-12-01，使用者授權的顧問），§4.5 已改 | SB4「偏離與待辦」 |
+| S5 | 港口估值的公式、0.14 與 0.5，「沒有海岸村落」讀成「現在沒有可放港口的邊」；`harbor.place` 的邊依保留之後可放的位置決定；easy 的移船限制只解除到禮物移船 | 未確認 | SB4 |
+| S5 | 移船保護（只保護價值高於該禮物的計畫）與最長道路的檢查，不在切片計畫內；必勝的拿禮物步（`tribeWinningStep`，含付費造船與最長道路）不在切片計畫內 | 未確認 | SB4「審查修正」「必勝的拿禮物步」 |
+| S5 | 沿海聚落計畫看禮物（`6f3b86a`） | 未確認（依獨立顧問建議；spec §5.4 已加註實作註記） | SB4「沿海聚落看禮物」 |
+| S8 | N7 另外涵蓋 `build.ship`；放行條件（當場致勝，以及通往獲勝建造的銀行交易）是實作加的；致勝步包含 §5.7 endgame 的建造與移船及 Road Building 的免費路線；認領例外的「最佳未達成牌」讀法；蓋層計畫的 ETA 只算下一層；保留門檻 4、`WONDER_SITE_VALUE`、威脅權重 3 與估值公式是起點值 | 未確認；spec §5.7 已加註 | SB6「偏離與待辦」 |
+| S7 | 端點停在 beachhead 時不退回末端船（spec §5.6 的例外，依審查發現加入） | 未確認；spec §5.6 已加註 | SB7a「審查後修正」 |
+| S7 | 存量限制不套用到移船（spec §5.6 寫三個入口套同一個限制）；「船線剩餘長度」的算法；`seafarers.line` 的價值、成本與 eta；easy 也做船線的延伸、退回與解圍；移船保護；解圍與退回的落點排序；海盜巢穴的設置行為跟著 `siteBlocked` 改變 | 未確認 | SB7a「偏離與待辦」 |
+| S7 | `W_eff` 的手牌騎士含本回合剛買的；`seafarers.warship` 的價值公式與產生條件；門檻用放置前的船線戰船數；門檻沒有「差一步獲勝」的例外；`phase` 致勝步（含必勝的 `turn.end`）不在切片計畫內 | 未確認；spec §5.6 已加註 | SB7b「偏離與待辦」 |
+| S7 | 所有堡壘都收復、海盜移出遊戲後不再打騎士改裝戰船（#259 的 Codex P2） | 未確認；只影響收復全部堡壘後的對局尾段 | SB7b「審查結果」 |
+
+### 文件與周邊（本步改動）
+
+| 檔案 | 內容 |
+|---|---|
+| `docs/FIDELITY.md` | profile 總表 S2–S6、S8 六列的「fixed setup」改成「fixed or variable setup」（S1、S7 維持 fixed，S9 維持 variable，與 `profiles.ts` 的 `setupModes` 一致）；加一段八個劇本 bot 座位的說明與「R-SFX bots」共用層一列；R-SFX-S2 到 S9 各列的測試引用逐一核對，檔案都存在、名稱正確，沒有需要改的引用 |
+| `RELEASING.md` | bot 閘門段落定稿：劇本 profile 在 `pnpm verify` 跑 1 個種子、`BOTS_SEEDS=10` 時跑 5 個（`SCENARIO_RELEASE_SEED_COUNT`），列出各劇本的閘門測試檔、發版局數、Q2 門檻與指令 |
+| `packages/web/src/news/player-notes.ts` | 新增 `0.4.7` 一則（zh-Hant 與 en 各 5 條）；日期 `2026-12-02` 是暫填，發版時依實際日期更新 |
+| `README.md` | 「What is supported today」加八個劇本的一條，註明 easy 與 standard 電腦對手、hard 只在基本版 |
+| `docs/aegis/INDEX.md`、本紀錄、bot spec、切片計畫、劇本 spec | INDEX 的 work 一列標題更新；bot spec 與切片計畫的狀態列改成已實作；bot spec §6 的 N1、N2、N5–N9 狀態欄由「需要」改成「已完成」附切片與 PR；劇本 spec §1 非目標那句補「v0.4.7 起八個劇本都已開放」 |
+
+核對（沒有改）：`docs/SPEC.md` §4.9 的支援清單與 §5.7 矩陣（八列都寫 easy and standard bot seats，「As built」段落也寫 v0.4.7 八個都開放）、`docs/API.md` 的 bot 支援清單，與 `packages/bots/src/modules/seafarers/index.ts` 的 `SUPPORTED_SCENARIOS`（`new-shores` 加八個劇本）一致；劇本 spec §7.4 已寫 v0.4.7 起八個劇本都已開放；bot spec 的各「實作註記」（SB3、SB4 兩則、SB5、SB6、SB7b）與本紀錄的最終實測抽查一致（SB4 註記的 1.78、17 組 ≥ 1.5、最低 1.1 與「必勝的拿禮物步」節相同；SB7b 註記的三項與「偏離與待辦」相同）。
+
+### Q3 bench
+
+正式報告，只報告。基準 `origin/release/v0.4.7` @ `b584640`（分支 `feat/sf-bots-finish`），沒有改任何原始碼、策略、參數或門檻。
+
+**指令**（於 `packages/bots`，一次只跑一個行程，`--maxWorkers 1` 的機器上執行）：
+
+```
+node bench/survey.mjs 30 --profile <id> --players <n> --roles standard:easy --setup-mode <fixed|variable> --trajectory
+```
+
+- 每批 30 局（game 0–29，種子自 10000 起）；10 個 profile × 3、4 人 = 20 批、600 局。
+- profile：S1 `sf-new-shores-2025`、S2、S3、S4、S5、S6、S7、S8、S9 `sf-new-world-2025`，以及 SF+CK `sf-ck-new-shores-2025`。
+- `--setup-mode`：S9 用 `variable`，其餘一律 `fixed`（S1、SF+CK、S7 只支援 fixed）。所有 profile 都支援 3、4 人，沒有略過的批次。S1 與 SF+CK 的 5–6 人 paired profile 不在 Q3 範圍，沒有跑。
+- S6 共同勝利由 survey 的 `winCredit` 處理（每位勝者記 1/k 勝）；這次 S6 兩批的勝場都是整數，沒有共同勝利的局。
+- 公平份額 = 1/人數；「差」＝ standard 勝率 − 公平份額（pp）；soft target ＝ 差 ≥ +10 pp。
+
+**Q3 只報告，不構成通過或不通過的判定。每批只有 30 局，standard 勝率的 95% CI（Wilson）寬約 ±15–18 pp，不能用來比較劇本之間的強弱，也沒有據此調整任何東西。依座位分組（每格約 7–10 局）更不可靠。**
+
+#### 總表
+
+| profile | 人數 | setup | standard 勝率（95% CI） | 勝場 | 公平份額 | 差（pp） | soft target | 平均回合 | decide 平均／最大（ms） | 保底次數 | 終局／problems | 終局原因分布 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| S1 New Shores (`sf-new-shores-2025`) | 3p | fixed | 63.3%（45.5–78.1） | 19/30 | 33.3% | +30.0 | 達到 | 29.1 | 0.061／60.79 | 0 | 30/30 終局，0 problems | target 30 |
+| S1 New Shores (`sf-new-shores-2025`) | 4p | fixed | 33.3%（19.2–51.2） | 10/30 | 25.0% | +8.3 | **未達** | 24.3 | 0.037／67.51 | 0 | 30/30 終局，0 problems | target 30 |
+| S2 Four Islands (`sf-four-islands-2025`) | 3p | fixed | 86.7%（70.3–94.7） | 26/30 | 33.3% | +53.4 | 達到 | 24.3 | 0.090／73.69 | 0 | 30/30 終局，0 problems | target 30 |
+| S2 Four Islands (`sf-four-islands-2025`) | 4p | fixed | 56.7%（39.2–72.6） | 17/30 | 25.0% | +31.7 | 達到 | 22.5 | 0.047／74.11 | 0 | 30/30 終局，0 problems | target 30 |
+| S3 Fog Islands (`sf-fog-islands-2025`) | 3p | fixed | 50.0%（33.2–66.8） | 15/30 | 33.3% | +16.7 | 達到 | 34.1 | 0.126／78.20 | 0 | 30/30 終局，0 problems | target 30 |
+| S3 Fog Islands (`sf-fog-islands-2025`) | 4p | fixed | 46.7%（30.2–63.9） | 14/30 | 25.0% | +21.7 | 達到 | 23.9 | 0.061／65.18 | 0 | 30/30 終局，0 problems | target 30 |
+| S4 Through the Desert (`sf-through-the-desert-2025`) | 3p | fixed | 83.3%（66.4–92.7） | 25/30 | 33.3% | +50.0 | 達到 | 26.0 | 0.053／54.06 | 0 | 30/30 終局，0 problems | target 30 |
+| S4 Through the Desert (`sf-through-the-desert-2025`) | 4p | fixed | 50.0%（33.2–66.8） | 15/30 | 25.0% | +25.0 | 達到 | 20.8 | 0.056／78.40 | 0 | 30/30 終局，0 problems | target 30 |
+| S5 Forgotten Tribe (`sf-forgotten-tribe-2025`) | 3p | fixed | 76.7%（59.1–88.2） | 23/30 | 33.3% | +43.4 | 達到 | 31.8 | 0.105／77.93 | 0 | 30/30 終局，0 problems | target 30 |
+| S5 Forgotten Tribe (`sf-forgotten-tribe-2025`) | 4p | fixed | 46.7%（30.2–63.9） | 14/30 | 25.0% | +21.7 | 達到 | 28.6 | 0.061／74.00 | 0 | 30/30 終局，0 problems | target 30 |
+| S6 Cloth for Catan (`sf-cloth-for-catan-2025`) | 3p | fixed | 63.3%（45.5–78.1） | 19/30 | 33.3% | +30.0 | 達到 | 22.3 | 0.099／74.83 | 0 | 30/30 終局，0 problems | target 29, clothExhausted 1 |
+| S6 Cloth for Catan (`sf-cloth-for-catan-2025`) | 4p | fixed | 33.3%（19.2–51.2） | 10/30 | 25.0% | +8.3 | **未達** | 18.4 | 0.065／70.14 | 0 | 30/30 終局，0 problems | target 28, clothExhausted 2 |
+| S7 Pirate Islands (`sf-pirate-islands-2025`) | 3p | fixed | 63.3%（45.5–78.1） | 19/30 | 33.3% | +30.0 | 達到 | 31.5 | 0.074／61.90 | 0 | 30/30 終局，0 problems | fortressRecaptured 30 |
+| S7 Pirate Islands (`sf-pirate-islands-2025`) | 4p | fixed | 63.3%（45.5–78.1） | 19/30 | 25.0% | +38.3 | 達到 | 25.7 | 0.067／65.51 | 0 | 30/30 終局，0 problems | fortressRecaptured 30 |
+| S8 Wonders of Catan (`sf-wonders-of-catan-2025`) | 3p | fixed | 66.7%（48.8–80.8） | 20/30 | 33.3% | +33.4 | 達到 | 27.6 | 0.096／79.91 | 0 | 30/30 終局，0 problems | wonderLead 6, wonderComplete 24 |
+| S8 Wonders of Catan (`sf-wonders-of-catan-2025`) | 4p | fixed | 43.3%（27.4–60.8） | 13/30 | 25.0% | +18.3 | 達到 | 21.5 | 0.071／71.59 | 0 | 30/30 終局，0 problems | wonderComplete 28, wonderLead 2 |
+| S9 New World (`sf-new-world-2025`) | 3p | variable | 40.0%（24.6–57.7） | 12/30 | 33.3% | +6.7 | **未達** | 27.4 | 0.070／77.41 | 0 | 30/30 終局，0 problems | target 30 |
+| S9 New World (`sf-new-world-2025`) | 4p | variable | 36.7%（21.9–54.5） | 11/30 | 25.0% | +11.7 | 達到 | 21.9 | 0.054／75.26 | 0 | 30/30 終局，0 problems | target 30 |
+| SF+CK New Shores (`sf-ck-new-shores-2025`) | 3p | fixed | 83.3%（66.4–92.7） | 25/30 | 33.3% | +50.0 | 達到 | 29.9 | 0.125／78.64 | 0 | 30/30 終局，0 problems | target 30 |
+| SF+CK New Shores (`sf-ck-new-shores-2025`) | 4p | fixed | 63.3%（45.5–78.1） | 19/30 | 25.0% | +38.3 | 達到 | 27.0 | 0.108／102.61 | 0 | 30/30 終局，0 problems | target 30 |
+
+#### 異常與解讀（只陳述事實）
+
+- **problems、卡死、保底：** 20 批全部 0 problems、30/30 終局、rc=0、stderr 為空。保底代打（policy idle、fallback acted）全部 0 次。
+- **非 `target` 的終局原因：** 都是各劇本的規則終局，不是卡死或看門狗。S6 `clothExhausted` 3p 1 局、4p 2 局；S7 全部 `fortressRecaptured`；S8 `wonderComplete`／`wonderLead` 3p 24／6、4p 28／2。
+- **soft target 未達 3 批（20 批中 17 批達到）：** S1 New Shores 4p 33.3%（+8.3 pp，CI 19.2–51.2）；S6 Cloth for Catan 4p 33.3%（+8.3 pp，CI 19.2–51.2）；S9 New World 3p 40.0%（+6.7 pp，CI 24.6–57.7）。30 局的 CI 都涵蓋 soft target，只記錄。
+- **勝率明顯高於公平份額：** S2 3p 86.7%、S4 3p 83.3%、SF+CK 3p 83.3%，只記錄。
+- **S9 付費造船較少：** `paid build.ship` 只出現在 15/30 局（3p）與 19/30 局（4p），是 20 批中最少。
+- **座位順序同質性 p < 0.05 共 6 批**（每格約 10 局，20 批做了多重比較，僅供參考，只記錄）：S2 4p（p=0.0397）、S3 3p（p=0.0055）、S3 4p（p=0.0001）、S5 4p（p=0.0007）、S6 3p（p=0.0276）、S7 3p（p=0.0009）。
+- **decide 耗時：** 平均都低於 0.13 ms；最大 54–103 ms，最大的是 SF+CK 4p 的 102.6 ms。
+- **可重現性：** S2、S4 的四批與 SB1 紀錄相同（勝率 86.7／56.7／83.3／50.0、平均回合 24.3／22.5／26.0／20.8）；S7 兩批與 SB7b 紀錄的 30 局列相同（63.3%、31.5／25.7 回合）。
+- **工作樹：** 本步 bench 沒有改任何原始碼，沒有 commit 或 push；工作樹中 README、RELEASING、docs 與 `player-notes.ts` 的修改是並行的其他 agent 所為，不是本次 bench 造成。
+
+各批原始輸出與座位順序表、§7.2 機制計數、策略作答計數在 bench 執行時的暫存目錄，不隨 repo 提交；上表是正式數字。
+
+### 瀏覽器證據
+
+待補。

@@ -27,7 +27,7 @@
 範圍外：
 
 - 5–6 人版本、與 Cities & Knights 或 Traders & Barbarians 的組合（沿用 `docs/SPEC.md` §5.2「不推論組合」）。
-- 這些劇本的電腦對手。本 spec 交付時新 profile 一律拒絕 bot 座位，之後各劇本另開 bot 切片開放（§7.4）。
+- 這些劇本的電腦對手。本 spec 交付時新 profile 一律拒絕 bot 座位，之後各劇本另開 bot 切片開放（§7.4；v0.4.7 起八個劇本都已開放 easy 與 standard）。
 - 自訂目標分數、玩家自己的地圖編輯器。
 - 各劇本的 Variable Setup（隨機版圖）：除了新世界本來就是隨機版圖，其餘放在最後一個切片（S10），規則先記在各節。
 
