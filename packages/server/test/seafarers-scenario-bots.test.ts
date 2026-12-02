@@ -252,11 +252,12 @@ describe('pirate.gift through the bot driver (sf-pirate-islands-2025)', () => {
       const done = await until(
         restarted,
         gameId,
-        (game) => game.log.filter((event) => event.type === 'pirate.gifted').length === 3,
+        (game) => game.log.filter((event) => event.type === 'pirate.gifted').length >= 3,
         'the last bot to answer after the restart',
       );
       expect(after.rescued).toContainEqual({ botId: lastBot, command: 'pirate.gift' });
-      const gifted = done.log.filter((event) => event.type === 'pirate.gifted');
+      // 保底答完後 bot 可能立刻結束回合、下一位擲出 7 再開新的贈送，只看前三筆。
+      const gifted = done.log.filter((event) => event.type === 'pirate.gifted').slice(0, 3);
       expect(gifted.map((event) => event.params.playerId)).toEqual([firstBot, host.playerId, lastBot]);
       // 保底拿清單第一項。
       expect([gifted[0]!.params.resource, gifted[2]!.params.resource]).toEqual(['lumber', 'lumber']);
