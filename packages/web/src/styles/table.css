@@ -124,6 +124,21 @@
 .status-strip__save {
   color: #99b5b1;
 }
+.status-strip__clock {
+  color: #e4d8b3;
+  background: #17363bb8;
+  border: 1px solid #8ea69955;
+  border-radius: 999px;
+  padding: .18rem .55rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.status-strip__clock--overdue {
+  color: #ffe2cc;
+  background: #5c271ee6;
+  border-color: #e99a74cc;
+  font-weight: 650;
+}
 .status-strip__spacer {
   flex: 1;
 }

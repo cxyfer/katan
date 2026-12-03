@@ -12,6 +12,7 @@ import { shownCitiesKnights, shownExplorersPirates, shownSeafarers, shownTraders
 import { clothPoints, harborRatio, islandBonusPoints, seafarersHints, seafarersView } from '../board/seafarers.ts';
 import { activeStrength, citiesKnightsPoints, citiesKnightsView } from '../board/citiesKnights.ts';
 import { GameIcon } from './GameArt.tsx';
+import { ClockIcon, turnClockLabels, useTurnClock } from './StatusStrip.tsx';
 import type { TableController } from '../state/useTable.ts';
 import '../styles/scoreboard-hover.css';
 import '../styles/bot-seats.css';
@@ -91,6 +92,7 @@ export function PlayersPanel({ controller, onExpand, collapseRequested = false, 
 }) {
   const t = useT();
   const { state } = controller;
+  const clock = useTurnClock(state);
   const view = shownCitiesKnights(state) ?? shownTradersBarbarians(state) ?? shownExplorersPirates(state) ?? shownSeafarers(state) ?? state.game?.view;
   const [previewOpen, setPreviewOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -405,6 +407,22 @@ export function PlayersPanel({ controller, onExpand, collapseRequested = false, 
         <GameIcon name="flag" size={14} />
         <span className={expanded ? undefined : 'visually-hidden'}>{action ? t(action.messageId, action.params) : t('app.loading')}</span>
       </p>
+      {clock.active && (() => {
+        const clockText = turnClockLabels(t, clock);
+        return (
+          <p
+            className={`players__clock${clock.overdue ? ' players__clock--overdue' : ''}`}
+            data-testid="players-turn-clock"
+            data-overdue={clock.overdue ? 'true' : 'false'}
+            aria-label={clockText.full}
+            title={clockText.full}
+          >
+            {clock.overdue ? <GameIcon name="alert" size={14} /> : <ClockIcon size={14} />}
+            <span aria-hidden="true">{expanded ? clockText.short : clock.formatted}</span>
+            {!expanded && <span className="visually-hidden">{clockText.full}</span>}
+          </p>
+        );
+      })()}
       {view.turn.pairedActor === 2 && <p hidden={!expanded} className="badge players__paired-actor" data-testid="paired-actor">{t('play.pairedActor', { actor: 2 })}</p>}
     </section>
   );
