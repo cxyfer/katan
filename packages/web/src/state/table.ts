@@ -461,6 +461,7 @@ export function tableReducer(state: TableState, action: TableAction): TableState
       return {
         ...state,
         session: action.player,
+        activeElsewhere: action.player ? state.activeElsewhere : false,
         nickname: action.player?.nickname ?? state.nickname,
         draftNickname: action.player?.nickname ?? state.draftNickname,
         screen: action.player ? (state.screen === 'entry' ? 'home' : state.screen) : 'entry',

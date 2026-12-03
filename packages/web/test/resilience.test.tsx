@@ -1,11 +1,13 @@
-import { describe, expect, it } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ClientMessage, ServerMessage } from '@katan/protocol';
+import type { SocketLike } from '../src/api/socket.ts';
 import { App } from '../src/App.tsx';
 import { memoryStorage } from '../src/state/session.ts';
 import { activeTurnKey, initialTableState, tableReducer } from '../src/state/table.ts';
 import type { GameView } from '@katan/rules';
 import { createFakeApi, type FakeApi } from '../src/test/fake-api.ts';
-import { makeRoom, makeSnapshot, makeView } from '../src/test/fixtures.ts';
+import { makeIdentity, makeRoom, makeSnapshot, makeView } from '../src/test/fixtures.ts';
 
 function renderApp(api: FakeApi) {
   return render(
@@ -229,5 +231,103 @@ describe('state-level resilience', () => {
     expect(next.game?.view.events.map((event) => event.seq)).toEqual([101, 102]);
     expect(next.game?.revision).toBe(4);
     expect(next.game?.view.seq).toBe(100);
+  });
+});
+
+describe('WebSocket auth gating and seat reclaim', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('makes 0 WebSocket connection attempts when getSession returns null, then connects immediately after submitNickname', async () => {
+    const wsUrls: string[] = [];
+    class StubWebSocket {
+      onopen: (() => void) | null = null;
+      onclose: ((event: { code: number; reason: string }) => void) | null = null;
+      onmessage: ((event: { data: string }) => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(url: string) {
+        wsUrls.push(url);
+      }
+      send() {}
+      close() {}
+    }
+    vi.stubGlobal('WebSocket', StubWebSocket);
+
+    const api = createFakeApi({
+      identity: null,
+      sessionResult: { ok: true, data: { player: makeIdentity({ id: 'p1', nickname: 'Alex' }) } },
+    });
+    render(<App services={{ api, storage: memoryStorage(), languages: ['en'] }} />);
+
+    // 未登入進入首頁／暱稱入口時不得嘗試開 /ws（避免觸發 401）。
+    await screen.findByTestId('nickname-input');
+    expect(wsUrls).toHaveLength(0);
+
+    fireEvent.change(screen.getByTestId('nickname-input'), { target: { value: 'Alex' } });
+    fireEvent.submit(screen.getByTestId('nickname-input').closest('form')!);
+    await screen.findByTestId('create-room');
+    await waitFor(() => expect(wsUrls).toHaveLength(1));
+  });
+
+  it('shows active-elsewhere banner with reclaim-control on superseded and clears only after fresh authoritative state', async () => {
+    class FakeSocket implements SocketLike {
+      sent: ClientMessage[] = [];
+      #open: (() => void) | null = null;
+      #message: ((data: string) => void) | null = null;
+      send(data: string) {
+        this.sent.push(JSON.parse(data) as ClientMessage);
+      }
+      close() {}
+      onOpen(handler: () => void) {
+        this.#open = handler;
+      }
+      onClose() {}
+      onMessage(handler: (data: string) => void) {
+        this.#message = handler;
+      }
+      onError() {}
+      open() {
+        this.#open?.();
+      }
+      push(message: ServerMessage) {
+        this.#message?.(JSON.stringify(message));
+      }
+    }
+
+    const socket = new FakeSocket();
+    const api = createFakeApi({
+      room: makeRoom({ status: 'playing', gameId: 'g1' }),
+      snapshot: makeSnapshot(makeView()),
+    });
+    render(<App services={{ api, storage: memoryStorage(), languages: ['en'], socketFactory: () => socket }} />);
+    act(() => socket.open());
+    fireEvent.click(await screen.findByTestId('resume-g1'));
+    await screen.findByTestId('board-svg');
+
+    act(() => {
+      socket.push({ type: 'superseded', payload: { roomId: 'r1' } });
+    });
+
+    const banner = await screen.findByTestId('active-elsewhere');
+    expect(banner.textContent).toContain('Active in another tab');
+    const reclaimBtn = screen.getByTestId('reclaim-control');
+    expect(reclaimBtn.textContent).toBe('Reclaim control here');
+
+    // 點擊取回控制權會送出 reclaim，在伺服器回傳最新權威狀態前橫幅仍維持顯示。
+    fireEvent.click(reclaimBtn);
+    await waitFor(() => expect(socket.sent).toContainEqual({ type: 'reclaim', payload: { roomId: 'r1' } }));
+    expect(screen.getByTestId('active-elsewhere')).toBeTruthy();
+
+    // 收到最新 room 與 snapshot 後才解除 activeElsewhere。
+    act(() => {
+      socket.push({ type: 'room', payload: makeRoom({ status: 'playing', gameId: 'g1' }) });
+    });
+    expect(screen.getByTestId('active-elsewhere')).toBeTruthy();
+
+    act(() => {
+      socket.push({ type: 'snapshot', payload: makeSnapshot(makeView()) });
+    });
+    await waitFor(() => expect(screen.queryByTestId('active-elsewhere')).toBeNull());
   });
 });

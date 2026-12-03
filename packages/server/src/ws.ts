@@ -94,6 +94,28 @@ export function createWebSocketServer(deps: WsDeps): {
       })();
     }
 
+    async function attachToRoom(roomId: string, reclaim: boolean): Promise<void> {
+      await deps.rooms.requireMembership(roomId, context.playerId);
+      if (connection.roomId && connection.roomId !== roomId) {
+        await deps.rooms.unregisterConnection(connection);
+      }
+      // 等待期間 socket 已結束：不再登記死連線（會遞增進房世代、喚醒 Bot）。
+      // 從這裡到指派 roomId 之間沒有 await；之後才結束的 socket 由接在佇列後的清理移除。
+      if (cleanup) return;
+      connection.roomId = roomId;
+      if (reclaim) await deps.rooms.reclaimConnection(connection);
+      else await deps.rooms.registerConnection(connection);
+      connection.send({
+        type: 'room',
+        payload: await deps.rooms.view(roomId, context.playerId),
+      });
+      const room = await deps.rooms.requireRoom(roomId);
+      if (room.game_id) {
+        const snapshot = await deps.games.snapshot(room.game_id, context.playerId);
+        connection.send({ type: 'snapshot', payload: snapshot });
+      }
+    }
+
     async function handleClientMessage(message: ClientMessage): Promise<void> {
       switch (message.type) {
         case 'ping':
@@ -121,24 +143,15 @@ export function createWebSocketServer(deps: WsDeps): {
             });
             return;
           }
-          await deps.rooms.requireMembership(roomId, context.playerId);
-          if (connection.roomId && connection.roomId !== roomId) {
-            await deps.rooms.unregisterConnection(connection);
+          await attachToRoom(roomId, false);
+          return;
+        }
+        case 'reclaim': {
+          const roomId = message.payload?.roomId;
+          if (!roomId) {
+            throw new ServiceError('E_MISSING_FIELD', 'error.E_MISSING_FIELD', { field: 'roomId' });
           }
-          // 等待期間 socket 已結束：不再登記死連線（會遞增進房世代、喚醒 Bot）。
-          // 從這裡到指派 roomId 之間沒有 await；之後才結束的 socket 由接在佇列後的清理移除。
-          if (cleanup) return;
-          connection.roomId = roomId;
-          await deps.rooms.registerConnection(connection);
-          connection.send({
-            type: 'room',
-            payload: await deps.rooms.view(roomId, context.playerId),
-          });
-          const room = await deps.rooms.requireRoom(roomId);
-          if (room.game_id) {
-            const snapshot = await deps.games.snapshot(room.game_id, context.playerId);
-            connection.send({ type: 'snapshot', payload: snapshot });
-          }
+          await attachToRoom(roomId, true);
           return;
         }
         default:

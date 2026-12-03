@@ -127,6 +127,8 @@ export interface Connection {
 
 interface RoomRuntime {
   connections: Map<string, Set<Connection>>;
+  /** 每個身分在此房目前擁有控制權的連線 id（最新註冊或送出 reclaim 的連線）。 */
+  controllingConnections: Map<string, string>;
   hostTransferTimers: Map<string, ReturnType<typeof setTimeout>>;
   /**
    * 每個身分最近一次進入這個房間的世代（HTTP join 或 socket 訂閱）。重啟後 runtime
@@ -181,7 +183,12 @@ export class RoomService {
   private runtime(roomId: string): RoomRuntime {
     let runtime = this.runtimes.get(roomId);
     if (!runtime) {
-      runtime = { connections: new Map(), hostTransferTimers: new Map(), entryEpochs: new Map() };
+      runtime = {
+        connections: new Map(),
+        controllingConnections: new Map(),
+        hostTransferTimers: new Map(),
+        entryEpochs: new Map(),
+      };
       this.runtimes.set(roomId, runtime);
     }
     return runtime;
@@ -1074,6 +1081,15 @@ export class RoomService {
     return this.withRoomLock(roomId, () => this.registerConnectionLocked(connection, roomId));
   }
 
+  /** 通知同房同一玩家的其他 live 連線：控制權已被較新連線或 reclaim 接手（§8.4）。 */
+  private notifySupersededLocked(set: Set<Connection>, controllingId: string, roomId: string): void {
+    for (const other of set) {
+      if (other.id !== controllingId) {
+        other.send({ type: 'superseded', payload: { roomId } });
+      }
+    }
+  }
+
   private async registerConnectionLocked(connection: Connection, roomId: string): Promise<void> {
     // 呼叫端（ws.ts）在鎖外檢查過成員資格；等鎖的期間房間可能已被關閉或成員已離開，
     // 所以在鎖內重新驗證，否則會留下沒人清理的 runtime 連線。
@@ -1083,6 +1099,7 @@ export class RoomService {
     const set = runtime.connections.get(connection.playerId) ?? new Set<Connection>();
     set.add(connection);
     runtime.connections.set(connection.playerId, set);
+    runtime.controllingConnections.set(connection.playerId, connection.id);
     this.bumpEntryEpoch(roomId, connection.playerId);
     const timer = runtime.hostTransferTimers.get(connection.playerId);
     if (timer) {
@@ -1090,6 +1107,7 @@ export class RoomService {
       runtime.hostTransferTimers.delete(connection.playerId);
     }
     await this.markConnected(roomId, connection.playerId, connection.id);
+    this.notifySupersededLocked(set, connection.id, roomId);
     // A returning connection invalidates a vote it did not participate in. 必須
     // 先標記為已連線再取消：反過來的話，取消與標記之間成立的新提案仍把這位玩家
     // 當成缺席，之後就不會再被取消。tryApplyAbandon 在提交時重讀 membership 重查資格。
@@ -1108,6 +1126,27 @@ export class RoomService {
     this.deps.onConnectionRegistered?.(roomId, connection.playerId);
   }
 
+  /** 由既有或重新連線的 socket 取回該席位在房間的控制權，並通知其餘 live 連線已失效。 */
+  async reclaimConnection(connection: Connection): Promise<void> {
+    const roomId = connection.roomId;
+    if (!roomId) return;
+    return this.withRoomLock(roomId, () => this.reclaimConnectionLocked(connection, roomId));
+  }
+
+  private async reclaimConnectionLocked(connection: Connection, roomId: string): Promise<void> {
+    await this.requireRoom(roomId);
+    await this.requireMembership(roomId, connection.playerId);
+    const runtime = this.runtime(roomId);
+    const existing = runtime.connections.get(connection.playerId);
+    if (!existing?.has(connection)) {
+      await this.registerConnectionLocked(connection, roomId);
+      return;
+    }
+    runtime.controllingConnections.set(connection.playerId, connection.id);
+    await this.markConnected(roomId, connection.playerId, connection.id);
+    this.notifySupersededLocked(existing, connection.id, roomId);
+  }
+
   async unregisterConnection(connection: Connection): Promise<void> {
     const roomId = connection.roomId;
     if (!roomId) return;
@@ -1121,6 +1160,9 @@ export class RoomService {
     if (set) {
       set.delete(connection);
       if (set.size === 0) runtime.connections.delete(connection.playerId);
+    }
+    if (runtime.controllingConnections.get(connection.playerId) === connection.id) {
+      runtime.controllingConnections.delete(connection.playerId);
     }
     if (runtime.connections.has(connection.playerId)) return;
 
@@ -1180,6 +1222,7 @@ export class RoomService {
       connected: 0,
       disconnected_at: new Date().toISOString(),
       last_seen_at: new Date().toISOString(),
+      connection_id: null,
     });
   }
 
@@ -1214,7 +1257,13 @@ export class RoomService {
     });
   }
 
+  controllingConnectionOf(roomId: string, playerId: string): string | null {
+    return this.runtimes.get(roomId)?.controllingConnections.get(playerId) ?? null;
+  }
+
   async seatControl(roomId: string, playerId: string, connectionId: string): Promise<boolean> {
+    const active = this.controllingConnectionOf(roomId, playerId);
+    if (active) return active === connectionId;
     const membership = await this.repo.findMembership(roomId, playerId);
     if (!membership) return false;
     if (!membership.connection_id) {

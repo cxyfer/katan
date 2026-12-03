@@ -39,6 +39,8 @@ describe('protocol contract', () => {
       { type: 'notice', payload: { messageId: 'notice.test', params: { a: 1 } } },
       { type: 'error', payload: { code: 'E_TEST', messageId: 'error.E_TEST' } },
       { type: 'pong', payload: { at: '2026-10-26T00:00:00.000Z' } },
+      { type: 'unsubscribed', payload: { roomId: 'r1', entryEpoch: 1 } },
+      { type: 'superseded', payload: { roomId: 'r1' } },
     ];
     for (const message of messages) {
       expect(JSON.parse(JSON.stringify(message))).toEqual(message);
@@ -49,6 +51,7 @@ describe('protocol contract', () => {
     const messages: ClientMessage[] = [
       { type: 'ping' },
       { type: 'subscribe', payload: { roomId: 'r1', gameId: 'g1' } },
+      { type: 'reclaim', payload: { roomId: 'r1' } },
       {
         type: 'command',
         payload: {
