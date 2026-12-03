@@ -108,8 +108,8 @@ export interface ProfilePieces {
 }
 
 /**
- * `official` 只有 `base-paired-2025` 提供：官方 5–6 人版圖（對稱形狀、
- * 數字依 A→BB 固定順序、框上印好的港口），見 `official-56-board.ts`。
+ * `official` 由 5–6 人主島搭檔配置（`base-paired-2025`、`ck-paired-2025`）提供：
+ * 官方 5–6 人版圖（對稱形狀、數字依 A→BB 固定順序、框上印好的港口），見 `official-56-board.ts`。
  */
 /**
  * 島嶼獎勵規則：每位玩家每座島第一個村落得 `points` 分。`skip: 'main'` 不算主島
@@ -604,6 +604,7 @@ export const PROFILES: readonly ProfileDefinition[] = [
     ],
     requiredBoxes: ['base', 'base-5-6', 'citiesKnights', 'citiesKnights-5-6'],
     victoryTarget: 13,
+    setupModes: ['fixed', 'variable', 'official'],
     devDeck: [],
     pieces: { ...BASE_PIECES, knights: 6 },
     // 36 + 18 commodity cards, 18 of each (CK25 p. 3, CK56-25 pp. 2–3).
