@@ -330,4 +330,88 @@ describe('WebSocket auth gating and seat reclaim', () => {
     });
     await waitFor(() => expect(screen.queryByTestId('active-elsewhere')).toBeNull());
   });
+
+  it('clears active-elsewhere when a superseded tab loses WS and automatically reconnects + resubscribes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      class ReconnectSocket implements SocketLike {
+        sent: ClientMessage[] = [];
+        #open: (() => void) | null = null;
+        #close: ((info: { code: number; reason: string }) => void) | null = null;
+        #message: ((data: string) => void) | null = null;
+        send(data: string) {
+          this.sent.push(JSON.parse(data) as ClientMessage);
+        }
+        close() {}
+        onOpen(handler: () => void) {
+          this.#open = handler;
+        }
+        onClose(handler: (info: { code: number; reason: string }) => void) {
+          this.#close = handler;
+        }
+        onMessage(handler: (data: string) => void) {
+          this.#message = handler;
+        }
+        onError() {}
+        open() {
+          this.#open?.();
+        }
+        drop() {
+          this.#close?.({ code: 1006, reason: 'lost' });
+        }
+        push(message: ServerMessage) {
+          this.#message?.(JSON.stringify(message));
+        }
+      }
+
+      const sockets: ReconnectSocket[] = [];
+      const api = createFakeApi({
+        room: makeRoom({ status: 'playing', gameId: 'g1' }),
+        snapshot: makeSnapshot(makeView()),
+      });
+      render(
+        <App
+          services={{
+            api,
+            storage: memoryStorage(),
+            languages: ['en'],
+            socketFactory: () => {
+              const s = new ReconnectSocket();
+              sockets.push(s);
+              return s;
+            },
+          }}
+        />,
+      );
+      act(() => sockets[0]!.open());
+      fireEvent.click(await screen.findByTestId('resume-g1'));
+      await screen.findByTestId('board-svg');
+
+      act(() => {
+        sockets[0]!.push({ type: 'superseded', payload: { roomId: 'r1' } });
+      });
+      await screen.findByTestId('active-elsewhere');
+
+      // 斷線後自動重連：SocketClient 重送 subscribe，伺服器隨即回傳最新 room + snapshot。
+      act(() => sockets[0]!.drop());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(600);
+      });
+      expect(sockets).toHaveLength(2);
+      act(() => sockets[1]!.open());
+      await waitFor(() =>
+        expect(sockets[1]!.sent).toContainEqual({ type: 'subscribe', payload: { roomId: 'r1', gameId: 'g1' } }),
+      );
+      // 權威狀態尚未回到重連後的分頁前，橫幅仍維持顯示。
+      expect(screen.getByTestId('active-elsewhere')).toBeTruthy();
+
+      act(() => {
+        sockets[1]!.push({ type: 'room', payload: makeRoom({ status: 'playing', gameId: 'g1' }) });
+        sockets[1]!.push({ type: 'snapshot', payload: makeSnapshot(makeView()) });
+      });
+      await waitFor(() => expect(screen.queryByTestId('active-elsewhere')).toBeNull());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

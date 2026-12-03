@@ -271,10 +271,6 @@ export function useTable(options: UseTableOptions): TableController {
     if (result.ok) {
       receiveSnapshot(result.data, generation,
         cause === 'reconnect' || cause === 'gap' || cause === 'resume' ? 'refresh' : cause);
-      if (reclaimingRef.current && reclaimingRef.current === result.data.roomId) {
-        reclaimingRef.current = null;
-        dispatch({ type: 'active-elsewhere', value: false });
-      }
       dispatch({ type: 'room-error', error: null });
       dispatch({ type: 'command', event: { kind: 'refreshed' } });
     } else if (result.error.code === 'E_NETWORK') {
@@ -1367,6 +1363,9 @@ export function useTable(options: UseTableOptions): TableController {
 
   useEffect(() => {
     if (options.connectSocket === false || !socketSessionKey) return;
+    // 曾斷線再自動重連時，SocketClient 會重送 subscribe 並由伺服器重新授與控制權，
+    // 因此若先前處於 activeElsewhere，需等待該次重訂的權威狀態到達後同步解除唯讀。
+    let wasClosed = false;
     const client = new SocketClient({
       url: socketUrl,
       ...(options.socketFactory ? { factory: options.socketFactory } : {}),
@@ -1374,9 +1373,21 @@ export function useTable(options: UseTableOptions): TableController {
       ...(options.closeWaitMs === undefined ? {} : { closeWaitMs: options.closeWaitMs }),
       onStatus: (status) => {
         dispatch({ type: 'socket-status', status });
-        if (status === 'open') dispatch({ type: 'connection', connection: 'online' });
-        if (status === 'closed') dispatch({ type: 'connection', connection: 'reconnecting' });
-        if (status === 'open') void refreshGame('reconnect');
+        if (status === 'open') {
+          dispatch({ type: 'connection', connection: 'online' });
+          if (wasClosed) {
+            wasClosed = false;
+            const activeRoomId = roomIdRef.current ?? stateRef.current.room?.id ?? stateRef.current.game?.roomId ?? null;
+            if (activeRoomId && stateRef.current.activeElsewhere && !departedRef.current) {
+              reclaimingRef.current = activeRoomId;
+            }
+          }
+          void refreshGame('reconnect');
+        }
+        if (status === 'closed') {
+          wasClosed = true;
+          dispatch({ type: 'connection', connection: 'reconnecting' });
+        }
       },
       onMessage: (message) => {
         switch (message.type) {
