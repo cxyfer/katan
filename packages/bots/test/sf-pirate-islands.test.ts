@@ -33,6 +33,7 @@ import { setHand } from '../../rules/test/helpers.ts';
 import { settle } from '../../rules/test/seafarers-helpers.ts';
 import { turnContext } from '../src/heuristic.ts';
 import { createBotPolicy } from '../src/index.ts';
+import { botSeed } from '../src/seed.ts';
 import type { Scored, TurnContext } from '../src/modules/types.ts';
 import { moduleHints } from '../src/modules/view.ts';
 import { seafarersActions, seafarersFreeRouteCandidates, seafarersPhase } from '../src/modules/seafarers/actions.ts';
@@ -54,6 +55,7 @@ import {
   cloneState,
   createWatchdog,
   GAME_TIMEOUT,
+  hideDifferently,
   mixedLevels,
   newBotGame,
   runBotGame,
@@ -689,6 +691,119 @@ describe('the warship plan', { timeout: GAME_TIMEOUT }, () => {
     const turn = turnOf(state, 'p1');
     expect(turn.economy.plans[0]!.kind).toBe(PIRATE_WARSHIP);
     expect(decide(state, 'p1', 'standard')).toEqual({ type: 'trade.bank', give: 'lumber', receive: 'ore' });
+  });
+
+  it('adds cruising pirate defensive value by coastal exposure, cities, and own hand size while preserving B-FAIR', () => {
+    const base = arm(approachBoard(3), 'p1', 1);
+    const route = pirateIslandsView(base)!.route;
+    const topo = topologyOf(base);
+    // 先把現有建築都換到不碰航道的位置，控制組：沒有海岸曝險時防禦加成為 0。
+    const routeVertices = new Set(route.flatMap((hex) => topo.edges.flatMap((edge) => (edge.hexes.includes(hex) ? [...edge.vertices] : []))));
+    const inlandVertex = topo.vertices.findIndex(
+      (info, v) =>
+        !base.board.buildings[v] &&
+        !routeVertices.has(v) &&
+        info.hexes.some((hex) => base.board.layout.islands[hex] === 1) &&
+        info.edges.every((edge) => topo.edges[edge]!.vertices.every((near) => !base.board.buildings[near])),
+    );
+    expect(inlandVertex).toBeGreaterThanOrEqual(0);
+    // 預置的東島建築若在航道旁，先確認把海盜放上航道時有防禦加成；若拿掉航道旁建築則防禦加成為 0。
+    const offBoard = cloneState(base);
+    offBoard.board.pirate = null;
+    const cruising = cloneState(base);
+    cruising.board.pirate = route[0]!;
+    expect(only(cruising)!.value).toBeGreaterThan(only(offBoard)!.value);
+
+    // 沒有公開建築碰到航道時，防禦加成為 0。
+    const unexposed = cloneState(cruising);
+    for (let v = 0; v < unexposed.board.buildings.length; v++) {
+      if (unexposed.board.buildings[v]?.player === 'p1' && fortressOf(unexposed, 'p1').vertex !== v) {
+        unexposed.board.buildings[v] = null;
+      }
+    }
+    settle(unexposed, 'p1', inlandVertex);
+    expect(only(unexposed)!.value).toBeCloseTo(only(offBoard)!.value);
+
+    // 曝險航道格數增加（再蓋一座貼近不同航道海格的海岸村落），防禦價值提高。
+    const exposedBefore = route.filter((hex) =>
+      topo.edges.some(
+        (edge) =>
+          edge.hexes.includes(hex) &&
+          edge.vertices.some((v) => cruising.board.buildings[v]?.player === 'p1' && fortressOf(cruising, 'p1').vertex !== v),
+      ),
+    );
+    const extraCoastal = topo.vertices.findIndex(
+      (info, v) =>
+        !cruising.board.buildings[v] &&
+        info.hexes.some((hex) => cruising.board.layout.islands[hex] === 1) &&
+        info.hexes.some((hex) => route.includes(hex) && !exposedBefore.includes(hex)) &&
+        info.edges.every((edge) => topo.edges[edge]!.vertices.every((near) => !cruising.board.buildings[near])),
+    );
+    expect(extraCoastal).toBeGreaterThanOrEqual(0);
+    const moreExposed = cloneState(cruising);
+    settle(moreExposed, 'p1', extraCoastal);
+    expect(only(moreExposed)!.value).toBeGreaterThan(only(cruising)!.value);
+
+    // 額外城市懲罰與航道曝險格增加，以及手牌張數增加（不超過 1 + 城市數），都提高防禦價值。
+    const withCity = cloneState(cruising);
+    const coastal = withCity.board.buildings.findIndex(
+      (b, v) => b?.player === 'p1' && routeVertices.has(v) && fortressOf(withCity, 'p1').vertex !== v,
+    );
+    expect(coastal).toBeGreaterThanOrEqual(0);
+    withCity.board.buildings[coastal]!.city = true;
+    expect(only(withCity)!.value).toBeGreaterThan(only(cruising)!.value);
+
+    const withHand = cloneState(withCity);
+    setHand(withHand, 'p1', { ore: 1, grain: 1 });
+    expect(only(withHand)!.value).toBeGreaterThan(only(withCity)!.value);
+
+    // 抽乾牌堆裡的騎士（deckKnights = 0）時，沒有騎士可抽，防禦加成為 0（只剩進攻項 WARSHIP_VALUE / W_eff / (1 + ahead)）。
+    const noKnightsLeft = cloneState(withCity);
+    noKnightsLeft.players[1]!.playedKnights = 19;
+    expect(only(noKnightsLeft)!.value).toBeCloseTo(WARSHIP_VALUE / 2 / 3);
+
+    // B-FAIR：只改對手的隱藏手牌與牌庫順序時，投影與決策完全相同。
+    const fairState = cloneState(withHand);
+    setHand(fairState, 'p2', { lumber: 2, brick: 1 });
+    setHand(fairState, 'p3', { ore: 2, wool: 1 });
+    const { variant, changed } = hideDifferently(fairState, 'p1', [seafarersKit]);
+    expect(changed).toBe(true);
+    for (const level of LEVELS) {
+      const policy = createBotPolicy(level);
+      const ctx = { selfId: 'p1', level, seed: botSeed('fair', 'p1', fairState.seq), offerPhases: {} };
+      const v1 = viewFor(fairState, 'p1');
+      const v2 = viewFor(variant, 'p1');
+      expect(JSON.stringify(v2)).toBe(JSON.stringify(v1));
+      expect(policy.decide(v2, ctx)).toEqual(policy.decide(v1, ctx));
+    }
+  });
+
+  it('ranks seafarers.line ahead of devCard when convertible ships are 0 or covered by hand knights', () => {
+    const devHand = { ore: 1, grain: 1, wool: 1 };
+    // 1. convertible === 0（預置的 1 艘已改裝為戰船）
+    const zeroConvertible = arm(started(4), 'p1', 1);
+    setHand(zeroConvertible, 'p1', devHand);
+    // 2. handKnights >= convertible（1 艘未改裝，手上已有 1 張下回合才可打的騎士）
+    const covered = started(4);
+    Object.assign(player(covered, 'p1'), { devCards: [], newDevCards: ['knight'] });
+    setHand(covered, 'p1', devHand);
+
+    for (const state of [zeroConvertible, covered]) {
+      for (const level of LEVELS) {
+        const turn = turnOf(state, 'p1', level);
+        const kinds = turn.economy.plans.map((plan) => plan.kind);
+        expect(kinds, level).toContain(PIRATE_LINE);
+        expect(kinds.indexOf(PIRATE_LINE), level).toBeLessThan(kinds.indexOf('devCard'));
+        expect(warshipPlans(turn), level).toEqual([]);
+        expect(decide(state, 'p1', level).type, level).not.toBe('build.devCard');
+      }
+    }
+
+    // 控制組：有未改裝的船且手上無騎士（convertible = 1, handKnights = 0）時，仍可買發展卡。
+    const canBuy = started(4);
+    setHand(canBuy, 'p1', devHand);
+    expect(warshipOutlook(modelFor(canBuy, 'p1'), 'standard')).toMatchObject({ convertible: 1, handKnights: 0 });
+    expect(decide(canBuy, 'p1', 'standard')).toEqual({ type: 'build.devCard' });
   });
 });
 
