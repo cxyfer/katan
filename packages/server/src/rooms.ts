@@ -1097,17 +1097,24 @@ export class RoomService {
     await this.requireMembership(roomId, connection.playerId);
     const runtime = this.runtime(roomId);
     const set = runtime.connections.get(connection.playerId) ?? new Set<Connection>();
+    // 已在此房間登記的既有 socket 重新送出 subscribe（例如大廳開局後 gameId 改變），
+    // 不得搶奪目前控制權或把其他分頁標成 superseded；只有新連線或明確 reclaim 才接手控制權。
+    const alreadyRegistered = set.has(connection);
     set.add(connection);
     runtime.connections.set(connection.playerId, set);
-    runtime.controllingConnections.set(connection.playerId, connection.id);
+    if (!alreadyRegistered) {
+      runtime.controllingConnections.set(connection.playerId, connection.id);
+    }
     this.bumpEntryEpoch(roomId, connection.playerId);
     const timer = runtime.hostTransferTimers.get(connection.playerId);
     if (timer) {
       clearTimeout(timer);
       runtime.hostTransferTimers.delete(connection.playerId);
     }
-    await this.markConnected(roomId, connection.playerId, connection.id);
-    this.notifySupersededLocked(set, connection.id, roomId);
+    await this.markConnected(roomId, connection.playerId, alreadyRegistered ? null : connection.id);
+    if (!alreadyRegistered) {
+      this.notifySupersededLocked(set, connection.id, roomId);
+    }
     // A returning connection invalidates a vote it did not participate in. 必須
     // 先標記為已連線再取消：反過來的話，取消與標記之間成立的新提案仍把這位玩家
     // 當成缺席，之後就不會再被取消。tryApplyAbandon 在提交時重讀 membership 重查資格。

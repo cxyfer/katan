@@ -1047,6 +1047,17 @@ describe('R-WS seat control and reclaim', () => {
       expect(harness.service.rooms.controllingConnectionOf(roomId, playerId)).toBe(firstControl);
       expect(await harness.service.rooms.seatControl(roomId, playerId, firstControl!)).toBe(true);
       expect(await harness.service.rooms.seatControl(roomId, playerId, secondControl!)).toBe(false);
+
+      // 已被取代的既有 socket 重新送出 subscribe（例如大廳開局後 gameId 變更）不得搶奪控制權或取代目前控制者。
+      const secondSupersededBefore = tab2.messages.filter((m) => m.type === 'superseded').length;
+      const firstSupersededBefore = tab1.messages.filter((m) => m.type === 'superseded').length;
+      tab2.send({ type: 'subscribe', payload: { roomId, gameId } });
+      await vi.waitFor(() =>
+        expect(tab2.messages.filter((m) => m.type === 'room').length).toBeGreaterThanOrEqual(2),
+      );
+      expect(harness.service.rooms.controllingConnectionOf(roomId, playerId)).toBe(firstControl);
+      expect(tab1.messages.filter((m) => m.type === 'superseded')).toHaveLength(firstSupersededBefore);
+      expect(tab2.messages.filter((m) => m.type === 'superseded')).toHaveLength(secondSupersededBefore);
     } finally {
       await tab1.close();
       await tab2.close();
