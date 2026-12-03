@@ -46,6 +46,7 @@ import {
   ownOfferStep,
   ownOpenOffers,
   proposeOffer,
+  type TradePolicyOptions,
 } from './trade.ts';
 import type { BotCommand, BotContext, BotLevel, BotPolicy } from './types.ts';
 
@@ -208,14 +209,18 @@ function setupDecision(turn: TurnContext): Command | null {
 function respondToOffers(turn: TurnContext): Command | null {
   const { view, ctx, params } = turn;
   if (view.turn.phase !== 'action') return null;
+  const allow = allowTradeOf(turn);
+  const keep = keeperOf(turn);
   for (const offer of offersAwaitingMe(view, ctx.selfId)) {
     // 規則 9：無法估值的報價（含 goods 的檢查）視為不划算，下面的比較自然得到 declined。
     const gain = offerValue(turn, offer);
     const margin = acceptMargin(view, ctx.selfId, offer.from, params.acceptMargin);
+    const consent: Command = { type: 'trade.respond', offerId: offer.id, response: 'consented' };
+    const ok = (!allow || allow(offer.from, offer.want, offer.give)) && (!keep || keep(consent)) && gain >= margin;
     return {
       type: 'trade.respond',
       offerId: offer.id,
-      response: gain >= margin ? 'consented' : 'declined',
+      response: ok ? 'consented' : 'declined',
     };
   }
   return null;
@@ -265,9 +270,13 @@ function actionDecision(turn: TurnContext, duty: () => BotCommand | null): BotCo
   if (takeover !== undefined) return takeover ?? duty();
 
   // 1. 自己的報價：結算、撤回或等待。等待期間不做別的事，避免手牌變動。
+  const allow = allowTradeOf(turn);
+  const keep = keeperOf(turn);
+  const tradeOpts: TradePolicyOptions | undefined =
+    allow || keep ? { ...(allow ? { allow } : {}), ...(keep ? { keep } : {}) } : undefined;
   const own = ownOpenOffers(view, ctx.selfId)[0];
   if (own) {
-    return ownOfferStep(view, turn.economy, own, ctx.offerPhases[own.id] ?? 'expired', !turn.pairedSecond);
+    return ownOfferStep(view, turn.economy, own, ctx.offerPhases[own.id] ?? 'expired', !turn.pairedSecond, tradeOpts);
   }
 
   // 2. 別人直接對我（行動者）提出的反報價：划算就結算，否則拒絕。
@@ -277,8 +286,16 @@ function actionDecision(turn: TurnContext, duty: () => BotCommand | null): BotCo
     const margin = acceptMargin(view, ctx.selfId, offer.from, params.acceptMargin);
     const proposer = view.players.find((player) => player.id === offer.from);
     const proposerCanPay = (proposer?.handSize ?? 0) >= CARD_KINDS.reduce((sum, kind) => sum + (offer.give[kind] ?? 0), 0);
-    if (offer.to === ctx.selfId && !turn.pairedSecond && proposerCanPay && gain >= margin) {
-      return { type: 'trade.settle', offerId: offer.id };
+    const settle: Command = { type: 'trade.settle', offerId: offer.id };
+    if (
+      offer.to === ctx.selfId &&
+      !turn.pairedSecond &&
+      proposerCanPay &&
+      gain >= margin &&
+      (!allow || allow(offer.from, offer.want, offer.give)) &&
+      (!keep || keep(settle))
+    ) {
+      return settle;
     }
     return { type: 'trade.respond', offerId: offer.id, response: 'declined' };
   }
@@ -293,11 +310,16 @@ function actionDecision(turn: TurnContext, duty: () => BotCommand | null): BotCo
 
   // 5. 主動開價。
   if (params.proposeOffers && !turn.pairedSecond) {
-    const plan = primaryPlan(turn);
-    // 只為了立即得分的建造開價，避免每回合都拿小事打擾其他玩家。
-    if (plan && isImmediate(plan)) {
-      const offer = proposeOffer(view, turn.economy, ctx.selfId, plan.nextCost, 1);
-      if (offer) return offer;
+    const plan = primaryPlan(turn, keep);
+    if (plan) {
+      const custom = firstAnswer(turn.modules, (module) => module.trade?.proposeOffer?.(turn, plan));
+      if (custom !== undefined) {
+        if (custom !== null && customOfferAllowed(turn, custom, allow, keep)) return custom;
+      } else if (isImmediate(plan)) {
+        // 只為了立即得分的建造開價，避免每回合都拿小事打擾其他玩家。
+        const offer = proposeOffer(view, turn.economy, ctx.selfId, plan.nextCost, 1, tradeOpts);
+        if (offer) return offer;
+      }
     }
   }
 
@@ -371,6 +393,7 @@ function monopolyChoice(turn: TurnContext): Resource | null {
 
 /** 組合後的保留過濾（各模組的 `keepCandidate` 全部同意才留下）。 */
 type Keep = (command: BotCommand) => boolean;
+type AllowTrade = NonNullable<TradePolicyOptions['allow']>;
 
 /** 沒有任何模組提供 `keepCandidate` 時回 null：骨架完全不呼叫，候選、計畫、順序與亂數消耗不變。 */
 function keeperOf(turn: TurnContext): Keep | null {
@@ -379,11 +402,50 @@ function keeperOf(turn: TurnContext): Keep | null {
   return (command) => hooks.every((module) => module.keepCandidate!(turn, command));
 }
 
-/** city／settlement 計畫最後要送的指令；其他計畫種類沒有。 */
-function targetCommand(plan: Plan): BotCommand | null {
-  if (plan.vertex === null) return null;
-  if (plan.kind === 'city') return { type: 'build.city', vertex: plan.vertex };
-  return plan.kind === 'settlement' ? { type: 'build.settlement', vertex: plan.vertex } : null;
+/** 沒有任何模組提供 `trade.allowTrade` 時回 null：骨架完全不呼叫，也不消耗亂數。 */
+function allowTradeOf(turn: TurnContext): AllowTrade | null {
+  const hooks = turn.modules.filter((module) => module.trade?.allowTrade);
+  if (hooks.length === 0) return null;
+  return (partnerId, give, receive) => hooks.every((module) => module.trade!.allowTrade!(turn, partnerId, give, receive));
+}
+
+function customOfferAllowed(turn: TurnContext, command: BotCommand, allow: AllowTrade | null, keep: Keep | null): boolean {
+  if (keep && !keep(command)) return false;
+  if (!allow || command.type !== 'trade.offer') return true;
+  const { to, give, want } = command as unknown as {
+    to: string;
+    give?: Partial<Record<CardKind, number>>;
+    want?: Partial<Record<CardKind, number>>;
+  };
+  if (to === 'all') {
+    return turn.view.players
+      .filter((player) => player.id !== turn.ctx.selfId)
+      .every((player) => allow(player.id, give ?? {}, want ?? {}));
+  }
+  return allow(to, give ?? {}, want ?? {});
+}
+
+/**
+ * `keepCandidate` 檢查時各 base 計畫對應的目標指令（含前置道路、longestRoad 與 devCard）；
+ * 即使目前還買不起、使得 `planStep` 回 null，也要略過被保留規則擋掉的計畫，避免多餘的銀行交易。
+ */
+function targetCommands(plan: Plan): BotCommand[] {
+  switch (plan.kind) {
+    case 'city':
+      return plan.vertex !== null ? [{ type: 'build.city', vertex: plan.vertex }] : [];
+    case 'settlement': {
+      const out: BotCommand[] = [];
+      if (plan.vertex !== null) out.push({ type: 'build.settlement', vertex: plan.vertex });
+      if (plan.roads.length > 0) out.push({ type: 'build.road', edge: plan.roads[0]! });
+      return out;
+    }
+    case 'longestRoad':
+      return plan.roads.length > 0 ? [{ type: 'build.road', edge: plan.roads[0]! }] : [];
+    case 'devCard':
+      return [{ type: 'build.devCard' }];
+    default:
+      return [];
+  }
 }
 
 /**
@@ -394,8 +456,7 @@ function primaryIndex(turn: TurnContext, keep: Keep | null): number {
   if (!keep) return 0;
   const { plans } = turn.economy;
   const index = plans.findIndex((plan) => {
-    const target = targetCommand(plan);
-    if (target && !keep(target)) return false;
+    if (targetCommands(plan).some((target) => !keep(target))) return false;
     const step = planStep(turn, plan);
     return !step || keep(step);
   });

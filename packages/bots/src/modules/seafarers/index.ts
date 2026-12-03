@@ -19,7 +19,7 @@ import { seafarersDuty } from './duty.ts';
 import { seafarersAnswerFrame } from './frames.ts';
 import { seafarersEconomy, seafarersPlanStep } from './plan.ts';
 import { clothAnswerPending } from './scenarios/cloth.ts';
-import { wonderKeepCandidate, wondersAnswerPending } from './scenarios/wonders.ts';
+import { wonderAllowTrade, wonderKeepCandidate, wondersAnswerPending } from './scenarios/wonders.ts';
 import { seafarersSetup } from './setup.ts';
 import { seafarersRobberTargets } from './targets.ts';
 
@@ -80,6 +80,7 @@ export const seafarersBotModule: BotModule = {
   robberTargets: seafarersRobberTargets,
   planStep: seafarersPlanStep,
   keepCandidate: wonderKeepCandidate,
+  trade: { allowTrade: wonderAllowTrade },
   economy: seafarersEconomy,
   pacing: SEAFARERS_PACING,
   // 非行動者在 gold frame 與打贏海盜的獎勵 frame 裡也要作答（依序輪到自己時）。
