@@ -10,8 +10,10 @@ import { RiversSection } from './RiversSection.tsx';
 import { TradersSection } from './TradersSection.tsx';
 import { TrainsSection } from './TrainsSection.tsx';
 import { HarborsSection } from './HarborsSection.tsx';
-import { tbView } from './model.ts';
+import { hasTbPanelContent, tbPart } from './model.ts';
 import '../../styles/traders-barbarians.css';
+
+export { hasTbPanelContent };
 
 /** Sections per T&B part id, shown when the game's projection has that part. */
 const SECTIONS: readonly [string, ComponentType<{ controller: TableController }>][] = [
@@ -28,9 +30,8 @@ const SECTIONS: readonly [string, ComponentType<{ controller: TableController }>
 export function TbPanel({ controller }: { controller: TableController }) {
   const t = useT();
   const view = shownTradersBarbarians(controller.state) ?? controller.state.game?.view;
-  const slot = tbView(view);
-  if (!view || !slot) return null;
-  const sections = SECTIONS.filter(([part]) => part in slot);
+  if (!view || !hasTbPanelContent(view)) return null;
+  const sections = SECTIONS.filter(([part]) => tbPart(view, part) !== null);
   if (sections.length === 0) return null;
   return (
     <section className="panel tb-panel" aria-labelledby="tb-panel-heading" data-testid="tb-panel">
