@@ -414,4 +414,65 @@ describe('WebSocket auth gating and seat reclaim', () => {
       vi.useRealTimers();
     }
   });
+
+  it('clears active-elsewhere when an aborted lobby leave resubscribes and receives fresh room state', async () => {
+    class LobbyLeaveSocket implements SocketLike {
+      sent: ClientMessage[] = [];
+      #open: (() => void) | null = null;
+      #message: ((data: string) => void) | null = null;
+      send(data: string) {
+        const message = JSON.parse(data) as ClientMessage;
+        this.sent.push(message);
+        if (message.type === 'subscribe' && !message.payload.roomId) {
+          setTimeout(() => this.push({ type: 'unsubscribed', payload: { roomId: 'r1', entryEpoch: 1 } }), 0);
+        }
+      }
+      close() {}
+      onOpen(handler: () => void) {
+        this.#open = handler;
+      }
+      onClose() {}
+      onMessage(handler: (data: string) => void) {
+        this.#message = handler;
+      }
+      onError() {}
+      open() {
+        this.#open?.();
+      }
+      push(message: ServerMessage) {
+        this.#message?.(JSON.stringify(message));
+      }
+    }
+
+    const socket = new LobbyLeaveSocket();
+    const api = createFakeApi({ room: makeRoom({ status: 'lobby', gameId: null }) });
+    api.leaveRoom = async (roomId: string) => {
+      api.calls.push({ method: 'leaveRoom', args: [roomId] });
+      return { ok: true, data: { left: false, hostTransferredTo: null, reason: 'present' } };
+    };
+
+    render(<App services={{ api, storage: memoryStorage(), languages: ['en'], socketFactory: () => socket }} />);
+    act(() => socket.open());
+    fireEvent.change(await screen.findByTestId('join-code'), { target: { value: 'ABC123' } });
+    fireEvent.click(screen.getByTestId('join-room'));
+    await screen.findByTestId('room-code');
+
+    // 先在大廳被另一個分頁取代，嘗試離開但因仍有連線被伺服器忽略（left: false）。
+    act(() => {
+      socket.push({ type: 'superseded', payload: { roomId: 'r1' } });
+    });
+    fireEvent.click(screen.getByTestId('leave-room'));
+    await waitFor(() => expect(api.callsOf('leaveRoom')).toHaveLength(1));
+    await waitFor(() =>
+      expect(socket.sent.at(-1)).toEqual({ type: 'subscribe', payload: { roomId: 'r1' } }),
+    );
+
+    // 恢復訂閱後伺服器回傳最新大廳與開局狀態，不再殘留 activeElsewhere。
+    act(() => {
+      socket.push({ type: 'room', payload: makeRoom({ status: 'lobby', gameId: null }) });
+      socket.push({ type: 'room', payload: makeRoom({ status: 'playing', gameId: 'g1' }) });
+    });
+    await screen.findByTestId('board-svg');
+    expect(screen.queryByTestId('active-elsewhere')).toBeNull();
+  });
 });

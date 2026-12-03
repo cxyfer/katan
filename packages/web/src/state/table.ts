@@ -489,6 +489,7 @@ export function tableReducer(state: TableState, action: TableAction): TableState
         ...state,
         room,
         roomError: null,
+        activeElsewhere: !room ? false : (state.room && room.id !== state.room.id ? false : state.activeElsewhere),
         devCardChoice: room ? state.devCardChoice : null,
         // 全桌暫停後不再保留棋盤上選到一半的目標，免得暫停中還能確認送出。
         selection: room?.status === 'suspended' ? EMPTY_SELECTION : state.selection,

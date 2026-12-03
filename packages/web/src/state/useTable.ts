@@ -632,6 +632,10 @@ export function useTable(options: UseTableOptions): TableController {
       departedRef.current = previous;
       const { roomId, gameId } = currentTableIds();
       if (roomId || gameId) {
+        // 離開前已取消訂閱，恢復訂閱時伺服器會重新登記這條連線為控制者並推送最新狀態。
+        if (roomId && stateRef.current.activeElsewhere && socketRef.current) {
+          reclaimingRef.current = roomId;
+        }
         socketRef.current?.subscribe({
           ...(roomId ? { roomId } : {}),
           ...(gameId ? { gameId } : {}),
