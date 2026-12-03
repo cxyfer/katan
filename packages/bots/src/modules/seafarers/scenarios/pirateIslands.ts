@@ -553,7 +553,8 @@ function warshipDefenseValue(model: BoardModel, base: PlanInput['base'], outlook
   if (model.view.board.pirate === null || model.view.devDeckSize <= 0) return 0;
   const slot = pirateView(model);
   if (!slot || slot.route.length === 0) return 0;
-  const warships = outlook.lineWarships + outlook.handKnights;
+  const ownedWarships = slot.warships[model.selfId]?.length ?? 0;
+  const warships = ownedWarships + outlook.handKnights;
   if (warships >= SURE_WARSHIPS - 1) return 0;
   const knightProb = outlook.deckKnights / model.view.devDeckSize;
   if (knightProb <= 0) return 0;

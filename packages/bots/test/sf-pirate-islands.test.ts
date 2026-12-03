@@ -762,6 +762,12 @@ describe('the warship plan', { timeout: GAME_TIMEOUT }, () => {
     noKnightsLeft.players[1]!.playedKnights = 19;
     expect(only(noKnightsLeft)!.value).toBeCloseTo(WARSHIP_VALUE / 2 / 3);
 
+    // 離線的戰船（退回或重開後留在船線外）仍計入巡弋海盜防禦：湊滿 6 艘時防禦加成為 0。
+    const offLineSix = cloneState(withCity);
+    const onLine = pirateIslandsView(offLineSix)!.warships.p1!;
+    while (onLine.length < 6) onLine.push(0);
+    expect(only(offLineSix)!.value).toBeCloseTo(only(offBoard)!.value);
+
     // B-FAIR：只改對手的隱藏手牌與牌庫順序時，投影與決策完全相同。
     const fairState = cloneState(withHand);
     setHand(fairState, 'p2', { lumber: 2, brick: 1 });
