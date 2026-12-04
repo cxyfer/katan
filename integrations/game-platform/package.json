@@ -10,10 +10,10 @@
     "build": "node scripts/build.mjs"
   },
   "dependencies": {
-    "@katan/bots": "workspace:*",
-    "@katan/protocol": "workspace:*",
-    "@katan/rules": "workspace:*",
-    "@katan/web": "workspace:*",
+    "@katan/bots": "link:../../packages/bots",
+    "@katan/protocol": "link:../../packages/protocol",
+    "@katan/rules": "link:../../packages/rules",
+    "@katan/web": "link:../../packages/web",
     "@platform/game-sdk": "npm:@cxyfer/platform-game-sdk@6.0.0",
     "@platform/ui-kit": "npm:@cxyfer/platform-ui-kit@6.0.0",
     "@react-three/fiber": "9.8.2",

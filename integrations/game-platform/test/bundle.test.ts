@@ -27,6 +27,9 @@ describe('hosted bundle isolation & build output', () => {
       expect(content).not.toContain('npm.pkg.github.com');
     }
 
+    const integrationWorkspace = readFileSync(resolve(pkgRoot, 'pnpm-workspace.yaml'), 'utf8');
+    expect(integrationWorkspace).not.toContain('../../packages');
+
     const npmrc = readFileSync(resolve(pkgRoot, '.npmrc'), 'utf8');
     expect(npmrc).toContain('@cxyfer:registry=https://npm.pkg.github.com');
     expect(npmrc).toContain('//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}');
