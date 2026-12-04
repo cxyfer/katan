@@ -302,4 +302,34 @@ describe('hero crew optimization (lairs.ts)', () => {
     slot.turn.fishRolled = true;
     expect(decide(state, me, 'standard')).toEqual({ type: 'ep.pickCrew', ship: ship.id, hex: capturedHex });
   });
+
+  it('omits harbour crew-fetch targets when blocked by the same-phase cargo guard', () => {
+    const { state, me } = toAction(PROFILE, 3, 1);
+    const slot = slotOf(state);
+    enterMovement(state, null);
+    const harbor = slot.harbors.find((entry) => entry.player === me)!;
+    harbor.cargo = ['crew'];
+    const ship = slot.ships.find((entry) => entry.player === me)!;
+    ship.cargo = [];
+    const topo = getTopology(state.board.layout.topologyId);
+    const openHex = topo.hexes.findIndex((_, hex) => !slot.sites.some((s) => s.hex === hex));
+    slot.sites.push({ hex: openHex, kind: 'lair', crews: [], captured: false });
+    const harborEdges = new Set(topo.vertices[harbor.vertex]!.edges);
+
+    const openView = viewFor(state, me);
+    const openFleet = fleetOf(turnContext(openView, ctxFor(me), 'standard'), epGeometry(openView, epView(openView))!);
+    const openTargets = lairsMission.targets(openFleet, epView(openView)!.ships.find((s) => s.id === ship.id)!);
+    expect([...openTargets.entries()].some(([edge, t]) => t.kind === 'fetch' && harborEdges.has(edge))).toBe(true);
+
+    const guardedView = {
+      ...openView,
+      events: [
+        { seq: state.seq, type: 'ep.movementStarted', params: { playerId: me } },
+        { seq: state.seq + 1, type: 'ep.unloaded', params: { playerId: me, ship: ship.id, harbor: harbor.vertex, piece: 'crew' } },
+      ],
+    };
+    const guardedFleet = fleetOf(turnContext(guardedView, ctxFor(me), 'standard'), epGeometry(guardedView, epView(guardedView))!);
+    const guardedTargets = lairsMission.targets(guardedFleet, epView(guardedView)!.ships.find((s) => s.id === ship.id)!);
+    expect([...guardedTargets.entries()].some(([edge, t]) => t.kind === 'fetch' && harborEdges.has(edge))).toBe(false);
+  });
 });

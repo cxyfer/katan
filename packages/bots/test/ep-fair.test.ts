@@ -10,12 +10,13 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { EP_PIRATE_FRAME, type GameState, type GameView } from '@katan/rules';
+import { EP_PIRATE_FRAME, getTopology, type GameState, type GameView } from '@katan/rules';
 import { epHints, epView } from '../src/modules/explorersPirates/view.ts';
 import { createBotPolicy } from '../src/policy.ts';
 import { botSeed } from '../src/seed.ts';
 import { bankTradesThisTurn } from '../src/trade.ts';
 import type { BotLevel } from '../src/types.ts';
+import { slotOf, toAction } from './ep-fixtures.ts';
 import { botSeats, cloneState, GAME_TIMEOUT, hideDifferently, mixedLevels, runBotGame, viewFor } from './harness.ts';
 import { explorersPiratesKit } from './modules/explorersPirates.ts';
 
@@ -207,3 +208,38 @@ for (const PROFILE of PROFILES) {
     );
   });
 }
+
+describe('B-FAIR turn.started boundary for E&P cargo guard', () => {
+  it('ignores prior-turn ep.loaded before turn.started but enforces same-turn ep.loaded after turn.started', () => {
+    const { state, me } = toAction('ep-fish-2025', 3, 1);
+    state.players.find((entry) => entry.id === me)!.resources = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
+    const slot = slotOf(state);
+    slot.gold[me] = 0;
+    slot.fog = [];
+    const harbor = slot.harbors.find((entry) => entry.player === me)!;
+    harbor.cargo = [];
+    const ship = slot.ships.find((entry) => entry.player === me)!;
+    const topo = getTopology(state.board.layout.topologyId);
+    const edge = topo.vertices[harbor.vertex]!.edges.find((e) =>
+      topo.edges[e]!.vertices.some((v) => topo.vertices[v]!.hexes.some((h) => state.board.layout.terrain[h] === 'sea')),
+    )!;
+    ship.edge = edge;
+    ship.cargo = ['settler'];
+    for (let v = 0; v < topo.vertices.length && epView(viewFor(state, me))!.players[me]!.supply.settlements > 0; v++) {
+      if (!state.board.buildings[v]) state.board.buildings[v] = { player: me, city: false };
+    }
+    const fishHex = topo.edges[edge]!.vertices.flatMap((v) => topo.vertices[v]!.hexes).find((h) => state.board.layout.terrain[h] === 'sea')!;
+    slot.sites = [{ hex: fishHex, kind: 'shoal', fish: true } as never];
+
+    const baseView = viewFor(state, me);
+    const policy = createBotPolicy('standard');
+    const ctx = ctxOf(me, 'standard', state);
+    const loadedEvent = { seq: state.seq, type: 'ep.loaded', params: { playerId: me, ship: ship.id, harbor: harbor.vertex, piece: 'settler' } };
+    const turnStartedEvent = { seq: state.seq + 1, type: 'turn.started', params: { playerId: me } };
+
+    // 放在 turn.started 之前的舊回合裝載事件不得影響本回合進入 Movement。
+    expect(policy.decide({ ...baseView, events: [loadedEvent, turnStartedEvent] }, ctx)).toEqual({ type: 'ep.startMovement' });
+    // 同一筆事件放在 turn.started 之後則阻擋同艙卸貨，Action 因無工作直接結束回合。
+    expect(policy.decide({ ...baseView, events: [turnStartedEvent, loadedEvent] }, ctx)).toEqual({ type: 'turn.end' });
+  });
+});

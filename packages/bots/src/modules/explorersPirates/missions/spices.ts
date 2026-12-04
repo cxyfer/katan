@@ -11,7 +11,7 @@ import { EP_SWIFT_MAX } from '@katan/rules';
 import type { BotCommand } from '../../types.ts';
 import { isSeaRoute } from '../geometry.ts';
 import type { Fleet } from '../movement.ts';
-import { cargoPhaseGuard, epPlayer, type EpShipView } from '../view.ts';
+import { epPlayer, type EpShipView } from '../view.ts';
 import { atAnchor } from './fish.ts';
 import { edgesAround, hasRoom, hexesAt, movableFirst, yieldsToImmediateLoad } from './lairs.ts';
 import { farmsToCrew, farmsToLoad, haulValue, trackOpen } from './tracks.ts';
@@ -53,7 +53,7 @@ function targets(f: Fleet, ship: EpShipView): ReadonlyMap<number, MissionTarget>
   }
   if (farms.length > 0 && hasRoom(ship.cargo, 'crew')) {
     for (const harbor of g.ep.harbors) {
-      if (harbor.player !== f.me || !harbor.cargo.includes('crew')) continue;
+      if (harbor.player !== f.me || !harbor.cargo.includes('crew') || !f.guard.canLoad(ship.id, harbor.vertex, 'crew')) continue;
       for (const edge of g.topo.vertices[harbor.vertex]!.edges) add(edge, 'fetch', FETCH_VALUE);
     }
   }
@@ -89,7 +89,7 @@ export const spicesMission: Mission = {
       if (hex !== undefined) return { type: 'ep.loadSpice', ship: info.id, hex };
     }
     if (wanted.length === 0) return null;
-    const guard = cargoPhaseGuard(f.turn.view, f.me);
+    const { guard } = f;
     // 在 harbour 載 crew（lairs.free 只在有開放巢穴時載）。
     for (const info of movableFirst(hints.ships)) {
       const ship = ep.ships.find((entry) => entry.id === info.id);

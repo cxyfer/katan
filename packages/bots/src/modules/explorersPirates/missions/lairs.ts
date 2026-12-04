@@ -10,7 +10,7 @@ import { PIP_VALUE } from '../../../economy.ts';
 import type { BotCommand } from '../../types.ts';
 import { isSeaRoute, type EpGeometry } from '../geometry.ts';
 import type { Fleet } from '../movement.ts';
-import { cargoPhaseGuard, epPlayer, type EpHints, type EpShipHints, type EpShipView, type EpView } from '../view.ts';
+import { epPlayer, type EpHints, type EpShipHints, type EpShipView, type EpView } from '../view.ts';
 import { farmsToCrew, farmsToLoad, trackOpen } from './tracks.ts';
 import type { Mission, MissionTarget } from './index.ts';
 
@@ -157,7 +157,7 @@ function targets(f: Fleet, ship: EpShipView): ReadonlyMap<number, MissionTarget>
   if (need > 0 && hasRoom(ship.cargo, 'crew')) {
     if (open.length > 0) {
       for (const harbor of g.ep.harbors) {
-        if (harbor.player !== f.me || !harbor.cargo.includes('crew')) continue;
+        if (harbor.player !== f.me || !harbor.cargo.includes('crew') || !f.guard.canLoad(ship.id, harbor.vertex, 'crew')) continue;
         for (const edge of g.topo.vertices[harbor.vertex]!.edges) add(edge, 'fetch', FETCH_VALUE);
       }
     }
@@ -197,7 +197,7 @@ export const lairsMission: Mission = {
     }
     const need = crewNeedCount(ep, f.me);
     if (need === 0) return null;
-    const guard = cargoPhaseGuard(f.turn.view, f.me);
+    const { guard } = f;
     // 2. 在 harbour 載 crew（僅當巢穴開放時，或由 spices 處理）；或免費回收已攻下巢穴上己方的閒置 crew（standard）。
     for (const info of movableFirst(hints.ships)) {
       const ship = ep.ships.find((entry) => entry.id === info.id);

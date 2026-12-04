@@ -335,6 +335,73 @@ describe('harbour staging (ep.unload / ep.swap) and anti-loop guard', () => {
     const unloaded = accept(afterRoll, me, unload!, rng());
     expect(decide(unloaded, me)).toEqual({ type: 'ep.loadFish', ship: ship.id, hex: fishHex });
   });
+
+  it('does not plan a fetch voyage back to a harbour blocked by the same-phase cargo guard', () => {
+    const { state, me } = setup();
+    const slot = slotOf(state);
+    enterMovement(state, null);
+    slot.fog = [];
+    const harbor = slot.harbors.find((entry) => entry.player === me)!;
+    harbor.cargo = ['settler'];
+    const ship = slot.ships.find((entry) => entry.player === me)!;
+    ship.cargo = [];
+    const topo = getTopology(state.board.layout.topologyId);
+    const harborEdge = topo.vertices[harbor.vertex]!.edges.find((e) => topo.edges[e]!.hexes.some((h) => state.board.layout.terrain[h] === 'sea'))!;
+    ship.edge = harborEdge;
+    expect(decide(state, me)).toEqual({ type: 'ep.load', ship: ship.id, harbor: harbor.vertex, piece: 'settler' });
+
+    const guardedView = {
+      ...viewFor(state, me),
+      events: [
+        { seq: state.seq, type: 'ep.movementStarted', params: { playerId: me } },
+        { seq: state.seq + 1, type: 'ep.unloaded', params: { playerId: me, ship: ship.id, harbor: harbor.vertex, piece: 'settler' } },
+      ],
+    };
+    const turn = turnContext(guardedView, { selfId: me, level: 'standard', seed: 1, offerPhases: {} }, 'standard');
+    const ep = epView(guardedView)!;
+    const fleet = fleetOf(turn, epGeometry(guardedView, ep)!);
+    const harborEdges = new Set(topo.vertices[harbor.vertex]!.edges);
+    expect(voyagesOf(fleet, ep.ships.find((s) => s.id === ship.id)!, 4, false).some((v) => v.kind === 'fetch' && harborEdges.has(v.edge))).toBe(false);
+    expect(createBotPolicy('standard').decide(guardedView, { selfId: me, level: 'standard', seed: 1, offerPhases: {} })).toEqual({ type: 'turn.end' });
+  });
+
+  it('transfers the last settler to a reachable empty ship even when settlerWanted is false', () => {
+    const { state, me } = setup();
+    const slot = slotOf(state);
+    enterMovement(state, null);
+    slot.fog = [];
+    const harbor = slot.harbors.find((entry) => entry.player === me)!;
+    harbor.cargo = [];
+    const shipA = slot.ships.find((entry) => entry.player === me)!;
+    const topo = getTopology(state.board.layout.topologyId);
+    const harborEdge = topo.vertices[harbor.vertex]!.edges.find((e) => topo.edges[e]!.hexes.some((h) => state.board.layout.terrain[h] === 'sea'))!;
+    shipA.edge = harborEdge;
+    shipA.cargo = ['settler'];
+    slot.turn.ships[shipA.id] = { used: 4, extra: false, done: true, tribute: false, chased: false };
+    // 只在起始島內陸格佔滿聚落配額到剩 1 座，保留外海定居點供現有 settler 使用，此時 settlerWanted 為 false。
+    const gStart = epGeometry(viewFor(state, me), epView(viewFor(state, me))!)!;
+    for (let v = 0; v < topo.vertices.length && epView(viewFor(state, me))!.players[me]!.supply.settlements > 1; v++) {
+      if (!state.board.buildings[v] && topo.vertices[v]!.hexes.every((h) => gStart.ep.startIsland.includes(h))) {
+        state.board.buildings[v] = { player: me, city: false };
+      }
+    }
+    const harborEdgeSet = new Set(topo.vertices[harbor.vertex]!.edges);
+    const remoteEdge = topo.edges.findIndex((info, edge) =>
+      !harborEdgeSet.has(edge)
+      && info.vertices.some((v) => topo.edges[harborEdge]!.vertices.includes(v))
+      && info.hexes.some((h) => state.board.layout.terrain[h] === 'sea')
+      && info.hexes.some((h) => state.board.layout.terrain[h] !== 'sea' || info.hexes.every((hh) => state.board.layout.terrain[hh] === 'sea')),
+    );
+    const seaNeighbor = topo.edges[harborEdge]!.vertices.flatMap((v) => topo.vertices[v]!.edges).find(
+      (e) => !harborEdgeSet.has(e) && topo.edges[e]!.hexes.some((h) => state.board.layout.terrain[h] === 'sea'),
+    )!;
+    const shipB = { id: `s${slot.nextShip++}`, player: me, edge: seaNeighbor >= 0 ? seaNeighbor : remoteEdge, cargo: [] as string[] };
+    slot.ships.push(shipB);
+    const view = viewFor(state, me);
+    expect(epView(view)!.players[me]!.supply.settlements).toBe(1);
+    expect(settlerWanted(epGeometry(view, epView(view)!)!, me)).toBe(false);
+    expect(decide(state, me)).toEqual({ type: 'ep.unload', ship: shipA.id, harbor: harbor.vertex, piece: 'settler' });
+  });
 });
 
 describe('proactive gold domestic offers (standard only)', () => {
