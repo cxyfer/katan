@@ -257,6 +257,37 @@ describe('hero crew optimization (lairs.ts)', () => {
     expect(lairsMission.free(fleetCapture, hintsOf(vCapture))).toEqual({ type: 'ep.dropCrew', ship: ship.id, hex: adjHex });
   });
 
+  it('lands crew on a 1/3 own lair when alternative targets require unaffordable pirate tribute', () => {
+    const { state, me } = toAction(PROFILE, 3, 1);
+    const rival = state.players.map((player) => player.id).find((id) => id !== me)!;
+    const slot = slotOf(state);
+    enterMovement(state, null);
+    const ship = slot.ships.find((entry) => entry.player === me)!;
+    ship.cargo = ['crew'];
+    const topo = getTopology(state.board.layout.topologyId);
+    const touches = (edge: number, hex: number) => topo.edges[edge]!.vertices.some((v) => topo.vertices[v]!.hexes.includes(hex));
+    const adjHex = topo.edges[ship.edge]!.vertices.flatMap((v) => topo.vertices[v]!.hexes)[0]!;
+    // 把對手海盜放在 ship.edge 碰到的海格上（離開此邊必付過路費），並放一個 12 步內可達但與 ship.edge 不相鄰的空巢穴。
+    const blockHex = topo.edges[ship.edge]!.hexes.find((h) => h !== adjHex && state.board.layout.terrain[h] === 'sea')!;
+    const otherHex = topo.hexes.findIndex(
+      (_, hex) => hex !== adjHex && hex !== blockHex && !touches(ship.edge, hex)
+        && topo.edges.some((e, edge) => e.hexes.includes(hex) && e.hexes.some((h) => state.board.layout.terrain[h] === 'sea') && !touches(edge, adjHex)),
+    );
+    slot.sites.push({ hex: adjHex, kind: 'lair', crews: [me], captured: false });
+    slot.sites.push({ hex: otherHex, kind: 'lair', crews: [], captured: false });
+    slot.pirate = { hex: blockHex, owner: rival };
+    // 付得起過路費（2 金，留 1 金後還能付 1 金）時，保留 crew 去更佳目標。
+    slot.gold[me] = 2;
+    const richView = viewFor(state, me);
+    const richFleet = fleetOf(turnContext(richView, ctxFor(me), 'standard'), epGeometry(richView, epView(richView))!);
+    expect(lairsMission.free(richFleet, hintsOf(richView))).toBeNull();
+    // 金幣為 0 無法過海盜，替代目標不可達 -> 立刻在眼前的 1/3 己方巢穴下船。
+    slot.gold[me] = 0;
+    const brokeView = viewFor(state, me);
+    const brokeFleet = fleetOf(turnContext(brokeView, ctxFor(me), 'standard'), epGeometry(brokeView, epView(brokeView))!);
+    expect(lairsMission.free(brokeFleet, hintsOf(brokeView))).toEqual({ type: 'ep.dropCrew', ship: ship.id, hex: adjHex });
+  });
+
   it('keeps targets, here, and free consistent for a 1/3 own-only lair to avoid target oscillation', () => {
     const { state, me } = toAction(PROFILE, 3, 1);
     const slot = slotOf(state);

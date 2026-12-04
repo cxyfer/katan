@@ -6,8 +6,9 @@
 import { describe, expect, it } from 'vitest';
 import { EP_COSTS, getTopology, seededRng, type GameState, type Offer } from '@katan/rules';
 import { turnContext } from '../src/heuristic.ts';
-import { epGeometry, foundVertices } from '../src/modules/explorersPirates/geometry.ts';
+import { epGeometry, fogAtEnds, foundVertices } from '../src/modules/explorersPirates/geometry.ts';
 import { fleetOf, voyagesOf } from '../src/modules/explorersPirates/movement.ts';
+import { reachableEdges, routeWorld } from '../src/modules/explorersPirates/route.ts';
 import { settlerWanted } from '../src/modules/explorersPirates/plans.ts';
 import { explorersPiratesTrade } from '../src/modules/explorersPirates/trade.ts';
 import { epHints, epView } from '../src/modules/explorersPirates/view.ts';
@@ -401,6 +402,47 @@ describe('harbour staging (ep.unload / ep.swap) and anti-loop guard', () => {
     expect(epView(view)!.players[me]!.supply.settlements).toBe(1);
     expect(settlerWanted(epGeometry(view, epView(view)!)!, me)).toBe(false);
     expect(decide(state, me)).toEqual({ type: 'ep.unload', ship: shipA.id, harbor: harbor.vertex, piece: 'settler' });
+    // 同階段若 shipB 已卸載／交換過該港口，遠端分支的 guard.canLoad 也必須阻擋 shipA 再卸貨給它。
+    const guardedView = {
+      ...view,
+      events: [
+        { seq: state.seq, type: 'ep.movementStarted', params: { playerId: me } },
+        { seq: state.seq + 1, type: 'ep.unloaded', params: { playerId: me, ship: shipB.id, harbor: harbor.vertex, piece: 'settler' } },
+      ],
+    };
+    expect(createBotPolicy('standard').decide(guardedView, { selfId: me, level: 'standard', seed: 1, offerPhases: {} })?.type).not.toBe('ep.unload');
+  });
+
+  it('does not unload for a remote ship whose only harbour arrival triggers fog exploration', () => {
+    const { state, me } = setup();
+    const slot = slotOf(state);
+    enterMovement(state, null);
+    slot.fog = [];
+    const harbor = slot.harbors.find((entry) => entry.player === me)!;
+    harbor.cargo = [];
+    const shipA = slot.ships.find((entry) => entry.player === me)!;
+    const topo = getTopology(state.board.layout.topologyId);
+    const harborSeaEdges = topo.vertices[harbor.vertex]!.edges.filter((e) => topo.edges[e]!.hexes.some((h) => state.board.layout.terrain[h] === 'sea'));
+    const harborEdge = harborSeaEdges[0]!;
+    shipA.edge = harborEdge;
+    shipA.cargo = ['settler'];
+    slot.turn.ships[shipA.id] = { used: 4, extra: false, done: true, tribute: false, chased: false };
+    const harborEdgeSet = new Set(topo.vertices[harbor.vertex]!.edges);
+    // 找一條距港口 1~2 步且不觸及港口陸地格 hOther 的海邊給 shipB；把 hOther 標成霧後，任何海路進港都會在抵達時立刻觸發探索。
+    const gBefore = epGeometry(viewFor(state, me), epView(viewFor(state, me))!)!;
+    const hOther = topo.vertices[harbor.vertex]!.hexes.find((h) => state.board.layout.terrain[h] !== 'sea')!;
+    const reachedFromHarbor = reachableEdges(routeWorld(gBefore, shipA.id)!, harborEdge, 2, false, 0);
+    const shipBEdge = [...reachedFromHarbor.keys()].find(
+      (e) => !harborEdgeSet.has(e) && !topo.edges[e]!.vertices.some((v) => topo.vertices[v]!.hexes.includes(hOther)),
+    )!;
+    const shipB = { id: `s${slot.nextShip++}`, player: me, edge: shipBEdge, cargo: [] as string[] };
+    slot.ships.push(shipB);
+    // 先確認沒有霧時會正常卸貨給 shipB；再放上港口觸及的霧格，進港會立即探索結束移動，此時不得卸貨。
+    expect(decide(state, me)).toEqual({ type: 'ep.unload', ship: shipA.id, harbor: harbor.vertex, piece: 'settler' });
+    slot.fog.push({ hex: hOther, region: 'far' });
+    const gAfter = epGeometry(viewFor(state, me), epView(viewFor(state, me))!)!;
+    expect(harborSeaEdges.every((e) => fogAtEnds(gAfter, e).length > 0)).toBe(true);
+    expect(decide(state, me)?.type).not.toBe('ep.unload');
   });
 });
 

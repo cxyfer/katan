@@ -20,7 +20,7 @@ import { rollWanted } from './missions/fish.ts';
 import { canDropOnLair, crewNeedCount, hasRoom, hexesAt, movableFirst, openLairs, yieldsToImmediateLoad } from './missions/lairs.ts';
 import { farmsToCrew, farmsToLoad, trackOpen } from './missions/tracks.ts';
 import { geometryOf } from './plans.ts';
-import { reachableEdges, routeWorld, type RoutePath, type RouteWorld } from './route.ts';
+import { ROUTE_HORIZON, routesWithTribute, routeWorld, type RoutePath, type RouteWorld } from './route.ts';
 import {
   activeShip,
   cargoPhaseGuard,
@@ -34,16 +34,12 @@ import {
   type EpShipView,
 } from './view.ts';
 
-/** 規劃航程的 MP 視野（一個回合 4 + 2 + 2，再看遠一點讓船朝目標前進）。 */
-const HORIZON = 12;
 /** 每多走一步的折扣。 */
 const STEP_DISCOUNT = 0.85;
 /** 值得為它買 extra move 的最低航程價值。 */
 const EXTRA_MIN_VALUE = 0.4;
 /** 前往已放著 settler 的 harbour 取貨。 */
 const FETCH_VALUE = 0.9;
-/** 付過路費的條件：繞開要多走至少這麼多步（standard，付完還要留 1 金）。 */
-const TRIBUTE_DETOUR = 2;
 /** 起始島上的定居點打折：產能與起始聚落重疊、也最擠；standard 寧可先探索新島。 */
 const START_ISLAND_FACTOR = 0.6;
 
@@ -128,7 +124,7 @@ export function voyagesOf(f: Fleet, ship: EpShipView, left: number, paid: boolea
   const fetch = fetchEdges(f, ship);
   const missions = activeMissions(f).map((mission) => mission.targets(f, ship));
   const out: Voyage[] = [];
-  for (const [edge, route] of routesOf(f, world, ship, Math.max(left, HORIZON), paid, gold)) {
+  for (const [edge, route] of routesOf(f, world, ship, Math.max(left, ROUTE_HORIZON), paid, gold)) {
     let kind: Voyage['kind'] | null = null;
     let value = 0;
     if (settler) {
@@ -166,15 +162,7 @@ export function voyagesOf(f: Fleet, ship: EpShipView, left: number, paid: boolea
  * （或根本繞不開）的目標才付（§4.3）。easy 的 `gold` 是 0，永遠不付。
  */
 function routesOf(f: Fleet, world: RouteWorld, ship: EpShipView, left: number, paid: boolean, gold: number): ReadonlyMap<number, RoutePath> {
-  if (paid || !f.g.ep.pirate) return reachableEdges(world, ship.edge, left, paid, gold);
-  const free = reachableEdges(world, ship.edge, left, paid, 0);
-  if (gold < 2) return free;
-  const out = new Map(free);
-  for (const [edge, route] of reachableEdges(world, ship.edge, left, paid, gold)) {
-    const around = free.get(edge);
-    if (!around || around.mp - route.mp >= TRIBUTE_DETOUR) out.set(edge, route);
-  }
-  return out;
+  return routesWithTribute(world, ship.edge, left, paid, gold, Boolean(f.g.ep.pirate));
 }
 
 /** 這艘船有航程可走、已在可定居／任務位置，或可在己方港口透過卸貨／交換展開工作（`endWindow` 判斷要不要進 Movement）。 */
@@ -318,7 +306,7 @@ function stageUnlock(f: Fleet, entry: StagingShip, guard: CargoPhaseGuard): BotC
     // 1b. 旁邊有可直接進駐的巢穴或香料農場時，以 settler 交換港口的 crew
     const needsCrewHere =
       (ep.missions.includes('lairs') &&
-        openLairs(ep).some((site) => hexes.includes(site.hex) && canDropOnLair(ep, f.me, f.standard, site))) ||
+        openLairs(ep).some((site) => hexes.includes(site.hex) && canDropOnLair(f, entry.ship, site))) ||
       (ep.missions.includes('spices') && farmsToCrew(ep, f.me).some((farm) => hexes.includes(farm.hex)));
     if (needsCrewHere && !ship.cargo.includes('crew') && harbor.cargo.includes('crew') && onlySettlerOrCrew(harbor.cargo) && guard.canSwap(ship.id)) {
       return { type: 'ep.swap', ship: ship.id, harbor: harbor.vertex };
@@ -382,7 +370,7 @@ function stageTransfer(f: Fleet, entry: StagingShip, all: readonly StagingShip[]
           if (!world) continue;
           const reached = routesOf(f, world, other.ship, other.left - 1, other.paid, gold);
           for (const [edge, route] of reached) {
-            if (!harborEdges.has(edge)) continue;
+            if (!harborEdges.has(edge) || world.explores(edge)) continue;
             if (FETCH_VALUE * STEP_DISCOUNT ** route.mp <= other.best) continue;
             const afterWith = shipBestScore(f, { ...other.ship, edge }, [...other.ship.cargo, piece], other.left - route.mp, other.paid || route.tribute);
             if (afterWith * STEP_DISCOUNT ** route.mp > other.best + 0.05) {

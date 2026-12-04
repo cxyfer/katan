@@ -10,7 +10,8 @@ import { PIP_VALUE } from '../../../economy.ts';
 import type { BotCommand } from '../../types.ts';
 import { isSeaRoute, type EpGeometry } from '../geometry.ts';
 import type { Fleet } from '../movement.ts';
-import { epPlayer, type EpHints, type EpShipHints, type EpShipView, type EpView } from '../view.ts';
+import { ROUTE_HORIZON, routesWithTribute, routeWorld } from '../route.ts';
+import { epHints, epPlayer, shipHints, type EpHints, type EpShipHints, type EpShipView, type EpView } from '../view.ts';
 import { farmsToCrew, farmsToLoad, trackOpen } from './tracks.ts';
 import type { Mission, MissionTarget } from './index.ts';
 
@@ -114,18 +115,39 @@ export function lairDropScore(me: string, site: LairSite): number {
   return HERO_BUILDUP_VALUE;
 }
 
-/** 除了 `excludeHex` 之外，還有沒有更值得優先消耗這名 crew 的地點（未參與巢穴、立即攻下巢穴或未進駐香料農場）。 */
-export function hasBetterCrewUse(ep: EpView, me: string, excludeHex: number): boolean {
-  if (openLairs(ep).some((site) => site.hex !== excludeHex && (!site.crews.includes(me) || site.crews.length === CREWS_NEEDED - 1))) {
-    return true;
+/** 除了 `excludeHex` 之外，`ship` 實際到得了的範圍內還有沒有更值得優先消耗這名 crew 的目標。 */
+export function hasBetterCrewUse(f: Fleet, ship: EpShipView, excludeHex: number): boolean {
+  const { ep } = f.g;
+  const candidates: number[] = [
+    ...openLairs(ep)
+      .filter((site) => site.hex !== excludeHex && (!site.crews.includes(f.me) || site.crews.length === CREWS_NEEDED - 1))
+      .map((site) => site.hex),
+    ...(ep.missions.includes('spices') ? farmsToCrew(ep, f.me).map((farm) => farm.hex) : []),
+  ];
+  if (candidates.length === 0) return false;
+  const here = new Set(hexesAt(f.g, ship));
+  if (candidates.some((hex) => here.has(hex))) return true;
+  const world = routeWorld(f.g, ship.id);
+  if (!world) return false;
+  const gold = f.standard ? (epPlayer(ep, f.me)?.gold ?? 0) : 0;
+  const hasPirate = Boolean(ep.pirate && ep.pirate.owner !== ship.player);
+  const info = shipHints(epHints(f.turn.view.hints), ship.id);
+  const record = ep.turn.ships[ship.id];
+  const paidNow = !(info?.done ?? record?.done) && (info?.movesLeft ?? 0) > 0 && (record?.tribute ?? false);
+  const baseRoutes = routesWithTribute(world, ship.edge, ROUTE_HORIZON, false, gold, hasPirate);
+  const turnRoutes = paidNow ? routesWithTribute(world, ship.edge, info!.movesLeft, true, gold, hasPirate) : null;
+  for (const hex of candidates) {
+    for (const edge of edgesAround(f.g, hex)) {
+      if (baseRoutes.has(edge) || turnRoutes?.has(edge)) return true;
+    }
   }
-  return ep.missions.includes('spices') && farmsToCrew(ep, me).length > 0;
+  return false;
 }
 
 /** 是否值得在此巢穴降落 crew（`targets`、`here`、`free` 與 `harborStaging` 共用，避免目標與登陸不一致而來回繞圈）。 */
-export function canDropOnLair(ep: EpView, me: string, standard: boolean, site: LairSite): boolean {
-  if (!standard) return true;
-  return !(site.crews.length === 1 && site.crews.includes(me) && hasBetterCrewUse(ep, me, site.hex));
+export function canDropOnLair(f: Fleet, ship: EpShipView, site: LairSite): boolean {
+  if (!f.standard) return true;
+  return !(site.crews.length === 1 && site.crews.includes(f.me) && hasBetterCrewUse(f, ship, site.hex));
 }
 
 /** 還需要補 crew 的任務總缺口。 */
@@ -148,7 +170,7 @@ function targets(f: Fleet, ship: EpShipView): ReadonlyMap<number, MissionTarget>
   };
   if (ship.cargo.includes('crew')) {
     for (const site of open) {
-      if (!canDropOnLair(g.ep, f.me, f.standard, site)) continue;
+      if (!canDropOnLair(f, ship, site)) continue;
       const value = f.standard ? lairDropScore(f.me, site) : 1;
       for (const edge of edgesAround(g, site.hex)) add(edge, 'lair', value);
     }
@@ -176,16 +198,18 @@ export const lairsMission: Mission = {
   targets,
   here: (f, ship) =>
     ship.cargo.includes('crew') &&
-    hexesAt(f.g, ship).some((hex) => openLairs(f.g.ep).some((site) => site.hex === hex && canDropOnLair(f.g.ep, f.me, f.standard, site))),
+    hexesAt(f.g, ship).some((hex) => openLairs(f.g.ep).some((site) => site.hex === hex && canDropOnLair(f, ship, site))),
   free(f, hints) {
     const { ep } = f.g;
     const openSites = openLairs(ep);
     const open = openSites.map((site) => site.hex);
-    // 1. 上岸：優先補到第 3 個立即攻下的巢穴，其次是尚未參與的巢穴；已有己方 1 人且另有更佳去處時先保留 crew。
+    // 1. 上岸：優先補到第 3 個立即攻下的巢穴，其次是尚未參與的巢穴；已有己方 1 人且另有到得了的更佳去處時先保留 crew。
     for (const info of hints.ships) {
+      const ship = ep.ships.find((entry) => entry.id === info.id);
+      if (!ship) continue;
       const candidates = info.dropCrew
         .filter((candidate) => open.includes(candidate))
-        .filter((candidate) => canDropOnLair(ep, f.me, f.standard, openSites.find((entry) => entry.hex === candidate)!))
+        .filter((candidate) => canDropOnLair(f, ship, openSites.find((entry) => entry.hex === candidate)!))
         .sort((a, b) => {
           if (!f.standard) return crewsAt(f, b) - crewsAt(f, a);
           const sa = openSites.find((entry) => entry.hex === a)!;
