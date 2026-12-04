@@ -39,8 +39,8 @@ export const PLAYER_NOTES: readonly PlayerNote[] = [
         en: 'Cities & Knights for 5–6 players now offers the official 5–6 player board setup alongside classic paired turns.',
       },
       {
-        'zh-Hant': '房間設定建議回合計時後，對局進行且未暫停時，狀態列與玩家清單會顯示即時倒數與逾時提醒。',
-        en: 'When an advisory turn clock is set, the status strip and player list show a live countdown and an accessible overdue warning while a game is active.',
+        'zh-Hant': '房間設定建議回合計時後，對局進行且未暫停時，狀態列會顯示即時倒數與逾時提醒（展開玩家清單或非矮橫屏時也會一併顯示）。',
+        en: 'When an advisory turn clock is set, the status strip shows a live countdown and an accessible overdue warning while a game is active (also shown in the player list when expanded or outside compact landscape).',
       },
       {
         'zh-Hant': '「商人與野蠻人」在沒有劇本面板的變體（例如友善強盜）中會隱藏空白的劇本工具分頁。',
@@ -55,12 +55,28 @@ export const PLAYER_NOTES: readonly PlayerNote[] = [
         en: 'Home-screen visits now wait until you sign in before opening a live connection.',
       },
       {
-        'zh-Hant': '航海家劇本的「標準」電腦對手會規劃奇觀與部落禮物的收官致勝步，也會護住進行中的探索、沿海與部落航線。',
-        en: 'Standard computer opponents in Seafarers scenarios plan endgame wonder and gift wins while protecting active exploration, coastal and tribe routes.',
+        'zh-Hant': '航海家劇本的電腦對手會規劃奇觀與部落禮物的收官致勝步，並在對手快蓋完奇觀時拒絕與對方交易。',
+        en: 'Computer opponents in Seafarers scenarios plan endgame wonder and gift wins and refuse trades with rivals close to completing a wonder.',
       },
       {
-        'zh-Hant': '探險家與海盜的「標準」電腦對手會在港口卸下並轉運移民與船員、留下過路費後以金幣向玩家開價，並優先封鎖載貨船與搶奪巢穴英雄。',
-        en: 'Standard computer opponents in Explorers & Pirates stage settlers and crews at harbours, offer gold in trades while keeping tribute, and block loaded ships while contesting lair heroes.',
+        'zh-Hant': '航海家劇本的「標準」電腦對手在移船時會護住進行中的探索、部落與「巨像」五段航線。',
+        en: 'Standard computer opponents in Seafarers scenarios keep their active exploration, tribe and Grand Monument routes intact when moving ships.',
+      },
+      {
+        'zh-Hant': '探險家與海盜的「標準」電腦對手在只差一張牌時會留下過路費並以金幣向玩家開價。',
+        en: 'Standard computer opponents in Explorers & Pirates offer gold in trades when short one card, while keeping at least one coin for tribute.',
+      },
+      {
+        'zh-Hant': '探險家與海盜的電腦對手會在港口卸下並轉運移民與船員，讓貨艙接力更順暢。',
+        en: 'Computer opponents in Explorers & Pirates unload and transfer settlers and crews at harbours to keep cargo moving.',
+      },
+      {
+        'zh-Hant': '探險家與海盜的電腦對手放海盜時會優先針對載貨任務船及對手魚場、香料航線。',
+        en: 'Computer opponents in Explorers & Pirates place the pirate to block loaded mission ships and rival fish or spice routes.',
+      },
+      {
+        'zh-Hant': '探險家與海盜的「標準」電腦對手會搶攻巢穴英雄平手優勢，並從已攻下的巢穴重複調度閒置船員。',
+        en: 'Standard computer opponents in Explorers & Pirates contest lair hero tie-breaks and reuse idle crews from captured lairs.',
       },
     ],
   },
