@@ -49,7 +49,7 @@ import {
   unclaimedIslandsAt,
 } from './plan.ts';
 import { CLOTH_TRIBE, clothTribePlans, isClothScenario, onTribeRoute } from './scenarios/cloth.ts';
-import { exploreTarget, FOG_EXPLORE, onExploreRoute } from './scenarios/fog.ts';
+import { blocksExploreTarget, exploreTarget, FOG_EXPLORE, onExploreRoute } from './scenarios/fog.ts';
 import { BONUS_ROAD_SETTLEMENT } from './scenarios/islands.ts';
 import {
   admitShip,
@@ -195,6 +195,7 @@ function islandShipMoves(
   const goal = plans.find((plan) => (plan.ships?.length ?? 0) > 0);
   if (!goal) return [];
   const next = goal.ships![0]!;
+  if (blocksExploreTarget(turn.model, turn.economy.plans, next)) return [];
   const depth = Math.max(...plans.map((plan) => plan.ships?.length ?? 0));
   const tribes = tribeMovePlans(turn);
   const out: Scored<BotCommand>[] = [];

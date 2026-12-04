@@ -38,7 +38,14 @@ import { shipEdgesOf } from '../../sea.ts';
 import type { BanditTarget, BotModule, Scored, TurnContext } from '../types.ts';
 import { moduleHints, moduleView } from '../view.ts';
 import { islandSettlementPlans } from './plan.ts';
-import { CLOTH_PER_VP, clothTribePlans, isClothScenario, openTribeRouteEdges, stealsCloth } from './scenarios/cloth.ts';
+import {
+  CLOTH_PER_VP,
+  clothTribePlans,
+  disruptedTribeEdges,
+  isClothScenario,
+  openTribeRoutes,
+  stealsCloth,
+} from './scenarios/cloth.ts';
 import { isPirateScenario, pirateWarshipPlay } from './scenarios/pirateIslands.ts';
 import { tribeGiftPlans } from './scenarios/tribe.ts';
 import { wonderDefenseCandidates } from './scenarios/wonders.ts';
@@ -201,18 +208,18 @@ export function pirateOptions(turn: TurnContext): PirateOption[] {
   const fronts = view.players
     .filter((player) => player.id !== ctx.selfId)
     .map((player) => ({
+      id: player.id,
       lead: leadFactor(turn, player.publicScore),
       edges: frontier(free, player.id),
-      tribeEdges: openTribeRouteEdges(free, player.id),
+      tribes: openTribeRoutes(free, player.id),
     }))
-    .filter((front) => front.edges.size > 0 || front.tribeEdges.size > 0);
+    .filter((front) => front.edges.size > 0 || front.tribes.length > 0);
   const frontValue = (hex: number): number => {
     let value = 0;
     for (const front of fronts) {
       let touching = 0;
       for (const edge of front.edges) if (model.topo.edges[edge]!.hexes.includes(hex)) touching += 1;
-      let tribeTouching = 0;
-      for (const edge of front.tribeEdges) if (model.topo.edges[edge]!.hexes.includes(hex)) tribeTouching += 1;
+      const tribeTouching = front.tribes.length === 0 ? 0 : disruptedTribeEdges(free, front.id, front.tribes, hex);
       value += FRONT_VALUE * (Math.min(touching, FRONT_CAP) + Math.min(tribeTouching, FRONT_CAP)) * front.lead;
     }
     return value;

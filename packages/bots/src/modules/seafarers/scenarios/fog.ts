@@ -240,6 +240,15 @@ export function exploreTarget(plan: Plan): number {
 }
 
 /**
+ * 預設規則下 `ship.move` 不翻開迷霧；移船若落進活躍走船探索計畫的目標邊，會直接占住該邊卻未翻開空格。
+ * 非 `fogOnMove` 的未知海域中回傳 true，阻止移船落上該邊。
+ */
+export function blocksExploreTarget(model: BoardModel, plans: readonly Plan[], edge: number): boolean {
+  if (!isFogScenario(model) || model.profile.fogOnMove) return false;
+  return plans.some((plan) => plan.kind === FOG_EXPLORE && (plan.ships?.length ?? 0) > 0 && exploreTarget(plan) === edge);
+}
+
+/**
  * `edge` 上的船是不是某個活躍的走船探索計畫半途的航線：拿掉它之後，到那個空格要多造船。
  * 移船（`actions.ts`）不拆這種船；非未知海域劇本一律 false。
  */

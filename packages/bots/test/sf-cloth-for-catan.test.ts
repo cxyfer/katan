@@ -23,7 +23,7 @@ import {
 } from '@katan/rules';
 import { act, forceTurn, setHand } from '../../rules/test/helpers.ts';
 import { emptySeafarersGame, settle, ship } from '../../rules/test/seafarers-helpers.ts';
-import { isFreeSpot, roadPath } from '../src/board.ts';
+import { isFreeSpot } from '../src/board.ts';
 import { setupSpotScore } from '../src/base/setup.ts';
 import { PIP_VALUE, etaRounds, type Plan } from '../src/economy.ts';
 import { fallbackPolicy } from '../src/fallback.ts';
@@ -38,8 +38,10 @@ import {
   clothAnswerPending,
   clothSiteBlocked,
   clothTribePlans,
-  onTribeRoute,
+  disruptedTribeEdges,
   expectedCloth,
+  onTribeRoute,
+  openTribeRoutes,
   roundsLeft,
 } from '../src/modules/seafarers/scenarios/cloth.ts';
 import { moduleHints } from '../src/modules/view.ts';
@@ -487,21 +489,47 @@ describe('Cloth for Catan: the tribe plan', { timeout: GAME_TIMEOUT }, () => {
           checkedRank += 1;
           expect(movedOff(turn).filter((edge) => control.includes(edge))).toEqual([]);
         }
-        // 船存量為 0 時，半途部落航線同樣受保護（因為這艘是最後 1 步前段，存量 + 1 可抵達）。
+        // 船存量為 0 時，半途部落航線同樣受保護（因為這艘是最後 1 步前段，存量 + 1 可抵達）；先鋪到差 1 步登島，確保對照組有移船動作。
         const full = cloneState(state);
-        const { model: mFull } = turnFor(full);
-        const used = new Set(built);
-        let leftToPlace = 15 - built.length;
-        for (let edge = 0; edge < mFull.topo.edges.length && leftToPlace > 0; edge++) {
-          if (!full.board.roads[edge] && !used.has(edge) && mFull.topo.edges[edge]!.hexes.every((h) => full.board.layout.terrain[h] === 'sea')) {
-            ship(full, SELF, edge);
-            leftToPlace -= 1;
+        const { model: mFull, economy: eFull } = turnFor(full);
+        const islandGoal = islandSettlementPlans({ model: mFull, level: 'standard', base: eFull }).find(
+          (plan) => (plan.ships?.length ?? 0) >= 2 && plan.ships!.every((e) => !built.includes(e)),
+        );
+        if (islandGoal) {
+          const islandBuilt = islandGoal.ships!.slice(0, -1);
+          const islandNext = islandGoal.ships!.at(-1)!;
+          for (const edge of islandBuilt) ship(full, SELF, edge);
+          const placed = new Set([...built, ...islandBuilt, islandNext]);
+          let leftToPlace = 15 - built.length - islandBuilt.length;
+          // 優先放兩端全海（不碰任何陸地或既有連線）的海邊當純粹佔存量的船，避免開出額外登島計畫。
+          const pureSea = (edge: number): boolean =>
+            mFull.topo.edges[edge]!.vertices.every((v) =>
+              mFull.topo.vertices[v]!.hexes.every((h) => full.board.layout.terrain[h] === 'sea'),
+            );
+          for (const onlyPureSea of [true, false]) {
+            for (let edge = 0; edge < mFull.topo.edges.length && leftToPlace > 0; edge++) {
+              if (
+                !full.board.roads[edge] &&
+                !placed.has(edge) &&
+                mFull.topo.edges[edge]!.hexes.every((h) => full.board.layout.terrain[h] === 'sea') &&
+                (!onlyPureSea || pureSea(edge))
+              ) {
+                ship(full, SELF, edge);
+                placed.add(edge);
+                leftToPlace -= 1;
+              }
+            }
           }
-        }
-        const fullTurn = turnFor(full);
-        if (fullTurn.economy.left['ships'] === 0) {
-          checkedFullStock += 1;
-          expect(movedOff(fullTurn)).toEqual([]);
+          const fullTurn = turnFor(full);
+          if (fullTurn.economy.left['ships'] === 0) {
+            const blindFull = cloneState(full);
+            for (const entry of tribesOf(blindFull)) entry.cloth = 0;
+            const controlFull = movedOff(turnFor(blindFull));
+            if (controlFull.length > 0) {
+              checkedFullStock += 1;
+              expect(movedOff(fullTurn).filter((edge) => controlFull.includes(edge))).toEqual([]);
+            }
+          }
         }
       }
     }
@@ -745,22 +773,69 @@ describe('Cloth for Catan: the pirate', { timeout: GAME_TIMEOUT }, () => {
     for (const edge of tribePlans(turnFor(state))[0]!.ships!) ship(state, SELF, edge);
     clothSlot(state).links = { [SELF]: [tribesOf(state).findIndex((entry) => entry.vertex === vertex)] };
     const { model } = turnFor(state);
-    const rivalStart = bigIslandVertices(state).find((v) => {
-      if (!isFreeSpot(model, v)) return false;
+    let picked: { rivalStart: number; blockHex: number } | null = null;
+    for (const v of bigIslandVertices(state)) {
+      if (!isFreeSpot(model, v)) continue;
       const b = cloneState(state);
       settle(b, 'p2', v);
-      return searchShips(turnFor(b, 'p2').model, 'p2', 3).distance[vertex] <= 3;
-    })!;
-    expect(rivalStart).toBeDefined();
-    settle(state, 'p2', rivalStart);
-    const search = searchShips(turnFor(state, 'p2').model, 'p2', 3);
-    const pathEdge = roadPath(search, vertex)[0]!;
-    const blockHex = model.topo.edges[pathEdge]!.hexes.find((hex) => state.board.layout.terrain[hex] === 'sea')!;
-    const scoreBlocked = scoreAt(turnFor(state), blockHex);
+      const m2 = turnFor(b, 'p2').model;
+      const routes = openTribeRoutes(m2, 'p2', 3);
+      if (routes.length === 0) continue;
+      const hex = routes[0]!.edges
+        .flatMap((edge) => [...m2.topo.edges[edge]!.hexes])
+        .find((h) => b.board.layout.terrain[h] === 'sea' && disruptedTribeEdges(m2, 'p2', routes, h, 3) > 0);
+      if (hex !== undefined) {
+        picked = { rivalStart: v, blockHex: hex };
+        break;
+      }
+    }
+    expect(picked).not.toBeNull();
+    settle(state, 'p2', picked!.rivalStart);
+    const scoreBlocked = scoreAt(turnFor(state), picked!.blockHex);
     // 對照：該部落沒有布匹時，p2 沒有活躍部落航線，該格不再有額外封鎖加分。
     const emptyTribe = cloneState(state);
     for (const entry of tribesOf(emptyTribe)) entry.cloth = 0;
-    expect(scoreBlocked).toBeGreaterThan(scoreAt(turnFor(emptyTribe), blockHex));
+    expect(scoreBlocked).toBeGreaterThan(scoreAt(turnFor(emptyTribe), picked!.blockHex));
+  });
+
+  it('does not add disruption bonus when a rival has an equidistant bypass around the pirate', () => {
+    const empty = emptyBoard();
+    let tested = 0;
+    for (const start of bigIslandVertices(empty)) {
+      if (tested > 0) break;
+      const base = cloneState(empty);
+      settle(base, SELF, start);
+      const plan = tribePlans(turnFor(base))[0];
+      if (!plan) continue;
+      for (const edge of plan.ships!) ship(base, SELF, edge);
+      const tribeIndex = tribesOf(base).findIndex((entry) => entry.vertex === plan.vertex);
+      clothSlot(base).links = { [SELF]: [tribeIndex] };
+      for (const entry of tribesOf(base)) if (entry.vertex !== plan.vertex) entry.cloth = 0;
+      const { model } = turnFor(base);
+      for (const v of bigIslandVertices(base)) {
+        if (!isFreeSpot(model, v)) continue;
+        const b = cloneState(base);
+        settle(b, 'p2', v);
+        const m2 = turnFor(b, 'p2').model;
+        const routes = openTribeRoutes(m2, 'p2', 4);
+        if (routes.length === 0) continue;
+        const bypassHex = routes[0]!.edges
+          .flatMap((edge) => [...m2.topo.edges[edge]!.hexes])
+          .find(
+            (h) =>
+              b.board.layout.terrain[h] === 'sea' &&
+              b.board.pirate !== h &&
+              disruptedTribeEdges(m2, 'p2', routes, h, 4) === 0,
+          );
+        if (bypassHex === undefined) continue;
+        tested += 1;
+        const emptyTribe = cloneState(b);
+        for (const entry of tribesOf(emptyTribe)) entry.cloth = 0;
+        expect(scoreAt(turnFor(b), bypassHex)).toBeCloseTo(scoreAt(turnFor(emptyTribe), bypassHex), 10);
+        break;
+      }
+    }
+    expect(tested).toBeGreaterThan(0);
   });
 });
 

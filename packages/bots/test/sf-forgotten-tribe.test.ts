@@ -1784,6 +1784,21 @@ describe('Forgotten Tribe: a gift step that wins the game', { timeout: GAME_TIME
       const build = createBotPolicy(level).decide(viewFor(afterTrade.state, SELF), { ...contextOf(SELF), level })!;
       expect(build).toEqual({ type: 'build.ship', edge: board.edge });
       expect(winsByRules(afterTrade.state, build)).toBe(true);
+
+      // 同一回合稍早曾把羊毛換給銀行，現在靠另一組 4 礦換回羊毛即可造船獲勝時，不被同回合防循環擋住。
+      const retraded = atScore(board.state, TARGET - 1);
+      setHand(retraded, SELF, { lumber: 1, wool: 4, ore: 4 });
+      const first = applyCommand(retraded, SELF, { type: 'trade.bank', give: 'wool', receive: 'brick' }, seededRng(1));
+      expect(first.ok).toBe(true);
+      if (!first.ok) return;
+      const winTrade = createBotPolicy(level).decide(viewFor(first.state, SELF), { ...contextOf(SELF), level })!;
+      expect(winTrade).toEqual({ type: 'trade.bank', give: 'ore', receive: 'wool' });
+      const second = applyCommand(first.state, SELF, winTrade as never, seededRng(1));
+      expect(second.ok).toBe(true);
+      if (!second.ok) return;
+      const winBuild = createBotPolicy(level).decide(viewFor(second.state, SELF), { ...contextOf(SELF), level })!;
+      expect(winBuild).toEqual({ type: 'build.ship', edge: board.edge });
+      expect(winsByRules(second.state, winBuild)).toBe(true);
     });
 
     it(`plays Year of Plenty, takes missing resources, and builds the winning ship (${level})`, () => {

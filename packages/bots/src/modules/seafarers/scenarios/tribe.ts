@@ -388,14 +388,14 @@ function winningGiftBuild(turn: TurnContext): BotCommand | null {
   return edge === null ? null : { type: 'build.ship', edge };
 }
 
-/** 一次銀行交易就能湊齊造船費用、進而立即造船拿到禮物獲勝時送出該交易。 */
+/** 一次銀行交易就能湊齊造船費用、進而立即造船拿到禮物獲勝時送出該交易（不因同回合早先交易而自擋致勝）。 */
 function winningGiftBankTrade(turn: TurnContext): BotCommand | null {
-  const { view, economy, ctx } = turn;
+  const { view, economy } = turn;
   if (winningGiftEdge(turn, true) === null) return null;
   const missing = deficitOf(economy.hand, SHIP_COST);
   const need = RESOURCES.reduce((sum, resource) => sum + (missing[resource] ?? 0), 0);
   if (need !== 1) return null;
-  return bankTradeToward(view, economy, SHIP_COST, SHIP_COST, ctx.selfId);
+  return bankTradeToward(view, economy, SHIP_COST, SHIP_COST);
 }
 
 /** 銀行有 1–2 張牌能直接湊齊造船費用、進而立即造船拿到禮物獲勝時打出豐收之年。 */

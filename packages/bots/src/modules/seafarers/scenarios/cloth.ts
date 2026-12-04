@@ -123,26 +123,54 @@ export function clothTribePlans({ model, level, base }: PlanInput, keep = PLANS_
   return Number.isFinite(keep) ? candidates.slice(0, keep) : candidates;
 }
 
+export interface OpenTribeRoute {
+  readonly vertex: number;
+  readonly ships: number;
+  readonly edges: readonly number[];
+}
+
 /**
- * `playerId` 目前還沒連上、且仍有布匹的部落航線上所有待造海邊（距離 ≤ `maxShips`）。
+ * `playerId` 目前還沒連上、且仍有布匹的部落最短航線列表（距離 ≤ `maxShips`）。
  * 供海盜評分識別對手尚未完成的部落航線。
  */
-export function openTribeRouteEdges(model: BoardModel, playerId: string, maxShips = MAX_PLAN_SHIPS): ReadonlySet<number> {
-  const out = new Set<number>();
-  if (!isClothScenario(model)) return out;
+export function openTribeRoutes(model: BoardModel, playerId: string, maxShips = MAX_PLAN_SHIPS): OpenTribeRoute[] {
+  if (!isClothScenario(model)) return [];
   const cloth = moduleView(model.view, 'seafarers')?.cloth;
-  if (!cloth) return out;
+  if (!cloth) return [];
   const linked = new Set(cloth.links[playerId] ?? []);
   const search = searchShips(model, playerId, maxShips, { detached: detachedShips(model, playerId) });
+  const out: OpenTribeRoute[] = [];
   cloth.tribes.forEach((tribe, index) => {
     if (tribe.cloth <= 0 || linked.has(index)) return;
     const ships = search.distance[tribe.vertex]!;
     if (ships === 0 || ships > maxShips) return;
-    for (const edge of roadPath(search, tribe.vertex)) {
-      if (!model.view.board.roads[edge]) out.add(edge);
-    }
+    const edges = roadPath(search, tribe.vertex).filter((edge) => !model.view.board.roads[edge]);
+    if (edges.length > 0) out.push({ vertex: tribe.vertex, ships, edges });
   });
   return out;
+}
+
+/**
+ * 若把海盜放到 `hex`（從無海盜的 `free` 出發），會實際拉長或切斷 `playerId` 未完成部落航線的接觸邊數；
+ * 若對手仍有等長替代路線可以繞開 `hex`、完全不增加最短船數，則不計加分（回傳 0）。
+ */
+export function disruptedTribeEdges(
+  free: BoardModel,
+  playerId: string,
+  routes: readonly OpenTribeRoute[],
+  hex: number,
+  maxShips = MAX_PLAN_SHIPS,
+): number {
+  const touched = routes.filter((route) => route.edges.some((edge) => free.topo.edges[edge]!.hexes.includes(hex)));
+  if (touched.length === 0) return 0;
+  const blocked: BoardModel = { ...free, view: { ...free.view, board: { ...free.view.board, pirate: hex } } };
+  const search = searchShips(blocked, playerId, maxShips, { detached: detachedShips(blocked, playerId) });
+  let edges = 0;
+  for (const route of touched) {
+    if (search.distance[route.vertex]! <= route.ships) continue;
+    for (const edge of route.edges) if (free.topo.edges[edge]!.hexes.includes(hex)) edges += 1;
+  }
+  return edges;
 }
 
 /**
