@@ -28,8 +28,9 @@ import { isFreeSpot, playerYield, vertexYield, type BoardModel, type RoadSearch 
 import { goldPipsAt, resourceWeights, settlementSpotValue } from '../../economy.ts';
 import { islandsAt, searchShips } from '../../sea.ts';
 import type { BotCommand, BotModule, Scored, TurnContext } from '../types.ts';
-import { claimedIslands, unclaimedIslandsAt } from './plan.ts';
+import { claimedIslands, MAX_PLAN_SHIPS, unclaimedIslandsAt } from './plan.ts';
 import { clothRobberPlacement } from './scenarios/cloth.ts';
+import { isTribeScenario, tribeSetupReachValue } from './scenarios/tribe.ts';
 import { worldHarborPlacement } from './scenarios/world.ts';
 import { moduleHints } from '../view.ts';
 
@@ -163,6 +164,14 @@ export function islandSetupBonus(turn: TurnContext, vertex: number): number {
   return best * BONUS_WEIGHT;
 }
 
+/** 世外部落的開局禮物接近加權：只看 4 艘船以內可拿到的禮物（溫和微調，不壓過產能）。 */
+function tribeSetupBonus(turn: TurnContext, vertex: number): number {
+  const { model } = turn;
+  if (!isTribeScenario(model)) return 0;
+  const { distance } = reachFrom(model, [vertex], MAX_PLAN_SHIPS - 1);
+  return tribeSetupReachValue(model, distance, MAX_PLAN_SHIPS, shipDiscount, SITE_VALUE_PER_VP) * BONUS_WEIGHT;
+}
+
 /** setup 船的方向分數：這艘船之後最多再接 `SETUP_REACH - 1` 艘，能登上的最佳目標（`overseas`），折扣同路的第二步。 */
 export function setupShipScore(turn: TurnContext, edge: number): number {
   const { model, view, ctx } = turn;
@@ -172,7 +181,9 @@ export function setupShipScore(turn: TurnContext, edge: number): number {
   const far = near === a ? b : a;
   const sites = islandSites(model, claimedIslands(model));
   const { distance } = reachFrom(model, [far], SETUP_REACH - 1);
-  let best = 0;
+  let best = isTribeScenario(model)
+    ? tribeSetupReachValue(model, reachFrom(model, [far], MAX_PLAN_SHIPS - 2).distance, MAX_PLAN_SHIPS, shipDiscount, SITE_VALUE_PER_VP, 1)
+    : 0;
   for (const site of sites) {
     const ships = 1 + distance[site.vertex]!;
     if (ships <= SETUP_REACH && overseas(model, near, site)) best = Math.max(best, site.value * shipDiscount(ships));
@@ -190,13 +201,18 @@ export function openingMakesWool(model: BoardModel, vertex: number): boolean {
 }
 
 /**
- * setup building 的分數（純函式，不讀 hints、不消耗亂數）。第 1 輪＝`setupSpotScore`；第 2 輪再加 `islandSetupBonus`，
- * 組合沒有 wool 時扣 `SHIP_WOOL_PENALTY`。
+ * setup building 的分數（純函式，不讀 hints、不消耗亂數）。第 1 輪＝`setupSpotScore`；第 2 輪再加 `islandSetupBonus`
+ * （世外部落另加禮物接近加權），組合沒有 wool 時扣 `SHIP_WOOL_PENALTY`。
  */
 export function seafarersSetupScore(turn: TurnContext, vertex: number): number {
   const score = setupSpotScore(turn, vertex);
   if (turn.view.turn.setup?.round !== 2) return score;
-  return score + islandSetupBonus(turn, vertex) - (openingMakesWool(turn.model, vertex) ? 0 : SHIP_WOOL_PENALTY);
+  return (
+    score +
+    islandSetupBonus(turn, vertex) +
+    tribeSetupBonus(turn, vertex) -
+    (openingMakesWool(turn.model, vertex) ? 0 : SHIP_WOOL_PENALTY)
+  );
 }
 
 export const seafarersSetup: NonNullable<BotModule['setup']> = (turn) => {

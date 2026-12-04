@@ -23,7 +23,7 @@ const DELIVER_FACTOR = 1.5;
 export const fishOpen = (ep: EpView, me: string): boolean => trackOpen(ep, me, 'fish');
 
 /** 這回合還值得擲魚：有空淺灘可以長魚、有船裝得下，而且軌道還沒走完。 */
-function rollWanted(f: Fleet): boolean {
+export function rollWanted(f: Fleet): boolean {
   const { ep } = f.g;
   if (ep.turn.fishRolled || ep.fishSupply < 1 || !fishOpen(ep, f.me)) return false;
   const open = ep.sites.some((site) => site.kind === 'shoal' && !site.fish && ep.pirate?.hex !== site.hex);
