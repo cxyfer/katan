@@ -413,7 +413,7 @@ describe('harbour staging (ep.unload / ep.swap) and anti-loop guard', () => {
     expect(createBotPolicy('standard').decide(guardedView, { selfId: me, level: 'standard', seed: 1, offerPhases: {} })?.type).not.toBe('ep.unload');
   });
 
-  it('does not unload for a remote ship whose only harbour arrival triggers fog exploration', () => {
+  it('does not unload for a remote ship whose harbour arrival triggers fog exploration', () => {
     const { state, me } = setup();
     const slot = slotOf(state);
     enterMovement(state, null);
@@ -423,25 +423,26 @@ describe('harbour staging (ep.unload / ep.swap) and anti-loop guard', () => {
     const shipA = slot.ships.find((entry) => entry.player === me)!;
     const topo = getTopology(state.board.layout.topologyId);
     const harborSeaEdges = topo.vertices[harbor.vertex]!.edges.filter((e) => topo.edges[e]!.hexes.some((h) => state.board.layout.terrain[h] === 'sea'));
-    const harborEdge = harborSeaEdges[0]!;
-    shipA.edge = harborEdge;
+    // 挑一條兩側都能保持已探索海水的港口海邊 targetEdge，並以港口另一側第 3 格 hOther 為霧；outerV 的相鄰海邊 s 距其 1 步且不觸及 hOther。
+    const targetEdge = harborSeaEdges[0]!;
+    const hOther = topo.vertices[harbor.vertex]!.hexes.find((h) => !topo.edges[targetEdge]!.hexes.includes(h))!;
+    shipA.edge = harborSeaEdges[1] ?? targetEdge;
     shipA.cargo = ['settler'];
     slot.turn.ships[shipA.id] = { used: 4, extra: false, done: true, tribute: false, chased: false };
     const harborEdgeSet = new Set(topo.vertices[harbor.vertex]!.edges);
-    // 找一條距港口 1~2 步且不觸及港口陸地格 hOther 的海邊給 shipB；把 hOther 標成霧後，任何海路進港都會在抵達時立刻觸發探索。
-    const gBefore = epGeometry(viewFor(state, me), epView(viewFor(state, me))!)!;
-    const hOther = topo.vertices[harbor.vertex]!.hexes.find((h) => state.board.layout.terrain[h] !== 'sea')!;
-    const reachedFromHarbor = reachableEdges(routeWorld(gBefore, shipA.id)!, harborEdge, 2, false, 0);
-    const shipBEdge = [...reachedFromHarbor.keys()].find(
-      (e) => !harborEdgeSet.has(e) && !topo.edges[e]!.vertices.some((v) => topo.vertices[v]!.hexes.includes(hOther)),
+    const outerV = topo.edges[targetEdge]!.vertices.find((v) => v !== harbor.vertex)!;
+    const shipBEdge = topo.vertices[outerV]!.edges.find(
+      (e) => !harborEdgeSet.has(e) && topo.edges[e]!.hexes.some((h) => state.board.layout.terrain[h] === 'sea'),
     )!;
     const shipB = { id: `s${slot.nextShip++}`, player: me, edge: shipBEdge, cargo: [] as string[] };
     slot.ships.push(shipB);
-    // 先確認沒有霧時會正常卸貨給 shipB；再放上港口觸及的霧格，進港會立即探索結束移動，此時不得卸貨。
+    // 先確認沒有霧時會正常卸貨給 shipB；再放上 hOther 霧格，確保 shipB 仍在 3 MP 內可達 targetEdge 且踏入時恰好觸發探索，此時不得卸貨。
     expect(decide(state, me)).toEqual({ type: 'ep.unload', ship: shipA.id, harbor: harbor.vertex, piece: 'settler' });
     slot.fog.push({ hex: hOther, region: 'far' });
-    const gAfter = epGeometry(viewFor(state, me), epView(viewFor(state, me))!)!;
-    expect(harborSeaEdges.every((e) => fogAtEnds(gAfter, e).length > 0)).toBe(true);
+    const afterView = viewFor(state, me);
+    const gAfter = epGeometry(afterView, epView(afterView))!;
+    const afterReached = reachableEdges(routeWorld(gAfter, shipB.id)!, shipB.edge, 3, false, 0);
+    expect(afterReached.has(targetEdge) && fogAtEnds(gAfter, targetEdge).length > 0).toBe(true);
     expect(decide(state, me)?.type).not.toBe('ep.unload');
   });
 });
@@ -456,7 +457,7 @@ describe('proactive gold domestic offers (standard only)', () => {
     slotOf(state).turn.goldBuys = 2;
     const command = decide(state, me);
     expect(command).toEqual({ type: 'trade.offer', to: 'all', give: {}, want: { ore: 1 }, giveGoods: { gold: 2 } });
-    // 不重複在同視窗洗頻發出第二筆金幣報價；easy 也不會主動開價。
+    // 不重複在同視窗洗頻發出第二筆金幣報價，且即使手上有餘牌也不會落回通用報價器再次索取 ore；easy 也不會主動開價。
     const onceMore = {
       ...state,
       offers: [
@@ -467,8 +468,9 @@ describe('proactive gold domestic offers (standard only)', () => {
         },
       ],
     };
-    expect(decide(onceMore, me)?.type).not.toBe('trade.offer');
     expect(decide(state, me, 'easy')?.type).not.toBe('trade.offer');
+    hand(onceMore, me, { grain: 2, ore: 1, brick: 1 });
+    expect(decide(onceMore, me)?.type).not.toBe('trade.offer');
   });
 
   it('offers 1 gold when holding 2 coins in a pirate scenario (keeping 1 for tribute), and nothing with 1 coin', () => {

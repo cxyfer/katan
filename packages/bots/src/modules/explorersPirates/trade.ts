@@ -54,11 +54,11 @@ export const explorersPiratesTrade: BotTradeHooks = {
 
     const mine = view.offers.filter((offer) => offer.from === ctx.selfId && offer.windowId === view.windowId);
     if (mine.length >= MAX_OFFERS_PER_WINDOW || mine.some((offer) => offer.status === 'open')) return undefined;
-    // 同一視窗（回合）內不重複發出含金幣的報價，也不重複相同資源需求，避免洗頻。
-    if (mine.some((offer) => (offer.giveGoods?.gold ?? 0) > 0)) return undefined;
-    if (mine.some((offer) => Object.keys(offer.give).length === 0 && (offer.want[wantResource] ?? 0) === 1 && Object.keys(offer.want).length === 1)) {
-      return undefined;
+    // 同視窗已向對手索取過同一張資源牌時直接回傳 null，連同一般資源報價一併擋下，避免撤回／被拒後重複開價洗頻。
+    if (mine.some((offer) => (offer.want[wantResource] ?? 0) > 0 && Object.keys(offer.want).length === 1)) {
+      return null;
     }
+    if (mine.some((offer) => (offer.giveGoods?.gold ?? 0) > 0)) return undefined;
 
     const offerGold = surplus >= 2 ? 2 : 1;
     return {
