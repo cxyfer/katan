@@ -36,7 +36,9 @@
 @media (max-width: 649px) {
   .screen--game { --hud-height: 48px; }
   .screen--game .status-strip { flex-wrap: nowrap; gap: 6px; }
+  .screen--game .status-strip:has(.status-strip__clock) { gap: 4px; }
   .screen--game .status-strip__save { font-size: .55rem; }
+  .screen--game .status-strip__clock { padding: .14rem .38rem; font-size: .6rem; }
   .screen--game .game__messages { right: 6px; width: min(205px, calc(100% - 62px)); max-height: 26%; }
   .screen--game .game__dock { left: 34px; right: 34px; }
 }
@@ -76,5 +78,48 @@
   .screen--game .players[data-expanded="false"] .seat { height: 58px; padding-block: 3px; }
   .screen--game .players .players__details { top: 2px; bottom: 2px; grid-template-rows: 36px 14px; }
   .screen--game .players[data-expanded="false"] .players__obligation { display: none; }
+  .screen--game .players[data-expanded="false"] .players__clock { display: none; }
   .screen--game .board--side-controls .board__toolbar--side { left: 84px; top: 6px; }
+}
+/* 建議回合計時（僅供提示）：一般倒數與逾時警戒皆搭配圖示與文字。 */
+.screen--game .players__clock {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 4px 6px;
+  border: 1px solid #8ea69944;
+  border-radius: 999px;
+  background: #143238d9;
+  color: #e4d8b3;
+  font-size: .68rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.screen--game .players[data-expanded="true"] .players__clock {
+  justify-content: flex-start;
+  border-radius: 8px;
+  padding: 5px 8px;
+}
+.screen--game .players__clock--overdue {
+  color: #ffe2cc;
+  background: #5c271ee6;
+  border-color: #e99a74cc;
+  font-weight: 650;
+}
+.screen--game .players__clock > svg { flex: 0 0 auto; }
+.screen--game[data-layout="compact-landscape"] .status-strip__clock {
+  min-height: var(--hud-size);
+  padding: 0 10px;
+  font-size: .7rem;
+  background: var(--hud-fill);
+  border-color: var(--hud-edge);
+  border-radius: 8px;
+}
+.screen--game[data-layout="compact-landscape"] .status-strip__clock--overdue {
+  background: #5c271ee6;
+  border-color: #e99a74cc;
 }

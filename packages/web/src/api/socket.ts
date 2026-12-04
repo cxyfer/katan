@@ -68,6 +68,7 @@ export function parseServerMessage(data: string): ServerMessage | null {
     'error',
     'pong',
     'unsubscribed',
+    'superseded',
   ];
   if (!known.includes(envelope.type)) return null;
   return parsed as ServerMessage;

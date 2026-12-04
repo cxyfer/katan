@@ -1,8 +1,10 @@
 /** R-ROOM / R-POLICY: lobby lifecycle, readiness, host succession, policy votes. */
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { WebSocket } from 'ws';
+import type { ServerMessage } from '@katan/protocol';
 import type { RoomServiceDeps } from '../src/rooms.ts';
-import { startHarness, startedGame, type TestHarness } from './helpers.ts';
+import { startHarness, startedGame, type TestClient, type TestHarness } from './helpers.ts';
 
 let harness: TestHarness;
 
@@ -976,5 +978,116 @@ describe('R-POLICY room policy', () => {
     const view = second.expectOk<RoomShape>(await second.get(`/api/rooms/${roomId}`));
     expect(view.pendingPolicy).toBeNull();
     expect(view.hostId).toBe(second.playerId);
+  });
+});
+
+describe('R-WS seat control and reclaim', () => {
+  async function openWs(client: TestClient) {
+    const socket = new WebSocket(`${harness.base.replace('http', 'ws')}/ws`, {
+      headers: { cookie: client.cookie! },
+    });
+    const messages: ServerMessage[] = [];
+    socket.on('message', (raw) => messages.push(JSON.parse(raw.toString()) as ServerMessage));
+    await new Promise<void>((resolve, reject) => {
+      socket.once('open', resolve);
+      socket.once('error', reject);
+    });
+    return {
+      messages,
+      send: (payload: unknown) => socket.send(JSON.stringify(payload)),
+      close: () =>
+        new Promise<void>((resolve) => {
+          if (socket.readyState === WebSocket.CLOSED) return resolve();
+          socket.once('close', () => resolve());
+          socket.close();
+        }),
+    };
+  }
+
+  it('notifies older tabs with superseded and lets a tab reclaim control with fresh room + snapshot', async () => {
+    const { clients, roomId, gameId } = await startedGame(harness, 3);
+    const player = clients[0]!;
+    const playerId = player.playerId!;
+    const tab1 = await openWs(player);
+    const tab2 = await openWs(player);
+    try {
+      tab1.send({ type: 'subscribe', payload: { roomId, gameId } });
+      await vi.waitFor(() => {
+        expect(tab1.messages.some((m) => m.type === 'room')).toBe(true);
+        expect(tab1.messages.some((m) => m.type === 'snapshot')).toBe(true);
+      });
+      const firstControl = harness.service.rooms.controllingConnectionOf(roomId, playerId);
+      expect(firstControl).toBeTruthy();
+      expect(await harness.service.rooms.seatControl(roomId, playerId, firstControl!)).toBe(true);
+      expect(tab1.messages.some((m) => m.type === 'superseded')).toBe(false);
+
+      // 第二個分頁訂閱同一房間：控制權移轉，舊分頁收到 superseded。
+      tab2.send({ type: 'subscribe', payload: { roomId, gameId } });
+      await vi.waitFor(() => {
+        expect(tab2.messages.some((m) => m.type === 'room')).toBe(true);
+        expect(tab2.messages.some((m) => m.type === 'snapshot')).toBe(true);
+        expect(tab1.messages).toContainEqual({ type: 'superseded', payload: { roomId } });
+      });
+      const secondControl = harness.service.rooms.controllingConnectionOf(roomId, playerId);
+      expect(secondControl).toBeTruthy();
+      expect(secondControl).not.toBe(firstControl);
+      expect(await harness.service.rooms.seatControl(roomId, playerId, firstControl!)).toBe(false);
+      expect(await harness.service.rooms.seatControl(roomId, playerId, secondControl!)).toBe(true);
+      expect(tab2.messages.some((m) => m.type === 'superseded')).toBe(false);
+
+      // 舊分頁送出 reclaim：重新取得控制權並收到最新 room + snapshot，第二分頁收到 superseded。
+      const roomCountBefore = tab1.messages.filter((m) => m.type === 'room').length;
+      const snapshotCountBefore = tab1.messages.filter((m) => m.type === 'snapshot').length;
+      tab1.send({ type: 'reclaim', payload: { roomId } });
+      await vi.waitFor(() => {
+        expect(tab2.messages).toContainEqual({ type: 'superseded', payload: { roomId } });
+        expect(tab1.messages.filter((m) => m.type === 'room').length).toBeGreaterThan(roomCountBefore);
+        expect(tab1.messages.filter((m) => m.type === 'snapshot').length).toBeGreaterThan(snapshotCountBefore);
+      });
+      expect(harness.service.rooms.controllingConnectionOf(roomId, playerId)).toBe(firstControl);
+      expect(await harness.service.rooms.seatControl(roomId, playerId, firstControl!)).toBe(true);
+      expect(await harness.service.rooms.seatControl(roomId, playerId, secondControl!)).toBe(false);
+
+      // 已被取代的既有 socket 重新送出 subscribe（例如大廳開局後 gameId 變更）不得搶奪控制權或取代目前控制者。
+      const secondSupersededBefore = tab2.messages.filter((m) => m.type === 'superseded').length;
+      const firstSupersededBefore = tab1.messages.filter((m) => m.type === 'superseded').length;
+      tab2.send({ type: 'subscribe', payload: { roomId, gameId } });
+      await vi.waitFor(() =>
+        expect(tab2.messages.filter((m) => m.type === 'room').length).toBeGreaterThanOrEqual(2),
+      );
+      expect(harness.service.rooms.controllingConnectionOf(roomId, playerId)).toBe(firstControl);
+      expect(tab1.messages.filter((m) => m.type === 'superseded')).toHaveLength(firstSupersededBefore);
+      expect(tab2.messages.filter((m) => m.type === 'superseded')).toHaveLength(secondSupersededBefore);
+    } finally {
+      await tab1.close();
+      await tab2.close();
+    }
+  });
+
+  it('rejects reclaim without roomId or by a non-member', async () => {
+    const { clients, roomId } = await startedGame(harness, 3);
+    const outsider = await harness.client('Outsider');
+    const hostWs = await openWs(clients[0]!);
+    const outsiderWs = await openWs(outsider);
+    try {
+      hostWs.send({ type: 'reclaim', payload: {} });
+      await vi.waitFor(() =>
+        expect(hostWs.messages).toContainEqual({
+          type: 'error',
+          payload: { code: 'E_MISSING_FIELD', messageId: 'error.E_MISSING_FIELD', params: { field: 'roomId' } },
+        }),
+      );
+
+      outsiderWs.send({ type: 'reclaim', payload: { roomId } });
+      await vi.waitFor(() =>
+        expect(outsiderWs.messages).toContainEqual({
+          type: 'error',
+          payload: { code: 'E_NOT_A_MEMBER', messageId: 'error.E_NOT_A_MEMBER', params: { roomId } },
+        }),
+      );
+    } finally {
+      await hostWs.close();
+      await outsiderWs.close();
+    }
   });
 });

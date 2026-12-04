@@ -36,7 +36,7 @@ import {
 } from '@katan/rules';
 import { canPlay, plentyPick } from '../../../base/cards.ts';
 import { isLandHex, isSeaEdge, playerYield, targetOf, type BoardModel } from '../../../board.ts';
-import { addCosts, canAfford, etaRounds, PIP_VALUE, scaleCost, settlementSpotValue, type Plan } from '../../../economy.ts';
+import { addCosts, canAfford, etaRounds, handSize, PIP_VALUE, scaleCost, settlementSpotValue, type Plan } from '../../../economy.ts';
 import { islandsAt, shipsLeft } from '../../../sea.ts';
 import type { BotLevel } from '../../../types.ts';
 import type { BotCommand, PlanInput, Scored, TurnContext } from '../../types.ts';
@@ -72,6 +72,13 @@ const WARSHIP_PLAY_SCORE = 0.95;
 
 /** 戰船數比任何骰值都大：進攻必勝。 */
 const SURE_WARSHIPS = 7;
+
+/** 巡弋海盜防禦估值：預期保護的輪數與每張手牌的勝利分當量（spec §5.6）。 */
+const DEFENSE_ROUNDS = 10;
+const DEFENSE_CARD_VP = 0.15;
+
+/** 缺少可改裝的船時，讓船線計畫略高於發展卡計畫的分數差，避免弱勢座位空買騎士。 */
+const LINE_PRIORITY_EPSILON = 1e-4;
 
 /** 造自由沿岸船之後，存量要比完成船線還需要的船多幾艘以上（劇本 bot spec §5.6）。 */
 export const SPARE_SHIPS = 2;
@@ -451,6 +458,18 @@ function openBeachhead(model: BoardModel, settlementsLeft: number): number | nul
 }
 
 /**
+ * 船線缺少可改裝的船（`convertible === 0` 或手上騎士已經足夠改裝全部現有船）時，確保 `seafarers.line`
+ * 排在 `devCard` 之前，避免沒有船可改的弱勢座位先把牌堆的騎士買光。
+ */
+function linePlanScore(model: BoardModel, level: BotLevel, base: PlanInput['base'], baseScore: number): number {
+  const outlook = warshipOutlook(model, level);
+  if (!outlook || !fortressStanding(model)) return baseScore;
+  if (outlook.convertible > 0 && outlook.handKnights < outlook.convertible) return baseScore;
+  const devCardScore = base.plans.find((plan) => plan.kind === 'devCard')?.score ?? 0;
+  return Math.max(baseScore, devCardScore + LINE_PRIORITY_EPSILON);
+}
+
+/**
  * 船線計畫（最多一個）。船線到過 beachhead、而且那裡可以蓋時是蓋村落（`siteBlocked` 擋掉了其他以它為目標的
  * 計畫）；否則是沿最短路徑造船到目前的目標，成本是這一段的船。自己的行動階段只考慮 `legalShips` 裡的第一步，
  * 這一刻放不了（海盜擋住）就不產生，免得為做不了的一步存牌。戰船不到門檻時只規劃到接上堡壘的前一格；已經停在
@@ -476,7 +495,7 @@ export function pirateLinePlans({ model, level, base }: PlanInput): Plan[] {
         nextCost: COSTS.settlement,
         value,
         eta: rounds,
-        score: value / (1 + rounds),
+        score: linePlanScore(model, level, base, value / (1 + rounds)),
         immediate: true,
       },
     ];
@@ -502,7 +521,7 @@ export function pirateLinePlans({ model, level, base }: PlanInput): Plan[] {
       nextCost: SHIP_COST,
       value: LINE_VALUE,
       eta: rounds,
-      score: LINE_VALUE / (1 + rounds),
+      score: linePlanScore(model, level, base, LINE_VALUE / (1 + rounds)),
       immediate: false,
     },
   ];
@@ -527,12 +546,40 @@ export function pirateLineStep(turn: TurnContext, plan: Plan): BotCommand | null
 // ---------------------------------------------------------------------------
 
 /**
+ * 戰船的防禦價值（劇本 bot spec §5.6）：多一艘戰船時，巡弋海盜攻擊沿岸建築的戰力（兩骰較小值）正好等於
+ * 新戰船數的骰值就不再輸（少棄 `1 + 城市數` 張牌）。只讀公開盤面與自己的手牌張數，保持 B-FAIR。
+ */
+function warshipDefenseValue(model: BoardModel, base: PlanInput['base'], outlook: WarshipOutlook): number {
+  if (model.view.board.pirate === null || model.view.devDeckSize <= 0) return 0;
+  const slot = pirateView(model);
+  if (!slot || slot.route.length === 0) return 0;
+  const ownedWarships = slot.warships[model.selfId]?.length ?? 0;
+  const warships = ownedWarships + outlook.handKnights;
+  if (warships >= SURE_WARSHIPS - 1) return 0;
+  const knightProb = outlook.deckKnights / model.view.devDeckSize;
+  if (knightProb <= 0) return 0;
+  const exposed = slot.route.filter((hex) =>
+    model.hexVertices[hex]!.some((vertex) => {
+      const building = model.view.board.buildings[vertex];
+      return building?.player === model.selfId && !pirateVertexLocked(model, vertex);
+    }),
+  ).length;
+  if (exposed === 0) return 0;
+  const cities = model.view.board.buildings.filter((building) => building?.player === model.selfId && building.city).length;
+  const owed = 1 + cities;
+  const expectedDiscard = 0.5 * (owed + Math.min(handSize(base.hand), owed));
+  // min(d1, d2) === warships + 1 的機率為 (11 - 2 * warships) / 36。
+  const winReduction = (11 - 2 * warships) / 36;
+  const rolls = DEFENSE_ROUNDS * model.view.players.length;
+  return rolls * (exposed / slot.route.length) * winReduction * expectedDiscard * knightProb * DEFENSE_CARD_VP;
+}
+
+/**
  * 戰船計畫（最多一個）：自己的堡壘還沒收復、手上的騎士湊不到門檻、而且船線上還有手上騎士改裝不完的船時，
  * 買一張發展卡。這次補得上的戰船數是「距門檻的差」與「多出來可改裝的船」取小。
  *
- * 價值：船線已經停在接上堡壘的前一格（只差戰船就能前進）時是 `WARSHIP_VALUE`；否則是
- * `WARSHIP_VALUE × 補得上的戰船數 / 門檻 / (1 + 停下來之前還要造的船數)`，離得遠時很低，免得它排上主要計畫、
- * 保留的羊毛擋掉造船。船線走不通時沒有這個計畫。base 的發展卡計畫照舊，兩者的下一步相同。
+ * 價值：船線停在接上堡壘的前一格時取 `WARSHIP_VALUE`，否則依補得上的數量與距離打折；再加上降低巡弋海盜
+ * 棄牌損失的防禦估值（`warshipDefenseValue`）。
  */
 export function pirateWarshipPlans({ model, level, base }: PlanInput): Plan[] {
   const outlook = warshipOutlook(model, level);
@@ -543,7 +590,8 @@ export function pirateWarshipPlans({ model, level, base }: PlanInput): Plan[] {
   if (usable <= 0 || !Number.isFinite(remaining)) return [];
   const waiting = lineContext(model)!.next === 'fortress' && remaining === 1;
   const ahead = Math.max(0, remaining - 1);
-  const value = waiting ? WARSHIP_VALUE : (WARSHIP_VALUE * usable) / outlook.threshold / (1 + ahead);
+  const offense = waiting ? WARSHIP_VALUE : (WARSHIP_VALUE * usable) / outlook.threshold / (1 + ahead);
+  const value = offense + warshipDefenseValue(model, base, outlook);
   const cost = addCosts(COSTS.devCard);
   const rounds = etaRounds(base.hand, cost, base.yield, base.rates, model.view.players.length, base.kinds);
   return [

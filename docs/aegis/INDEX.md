@@ -5,6 +5,7 @@ Entries are workspace records, not authoritative runtime decisions.
 
 | Date | Kind | Path | Title |
 | --- | --- | --- | --- |
+| 2026-12-04 | work | docs/aegis/work/2026-12-04-v0.4.8-todos.md | v0.4.8 release work record: Wave 1–3 PRs (#263–#270 and docs/player-notes sync), verification & benchmark summary, empirical omission of S3 setup fog EV, and deferred version bump / tag / pr-assets release actions |
 | 2026-11-29 | plan | docs/aegis/plans/2026-11-29-seafarers-scenario-bots.md | Per-slice implementation plan for the Seafarers scenario bots (v0.4.7): user-confirmed defaults, dependency graph and PR order, P0 and SB0a–SB8 with files, hooks, tests, acceptance and risks, the opening-slice sync checklist, merge and gate rules |
 | 2026-11-28 | spec | docs/aegis/specs/2026-11-28-seafarers-scenario-bots.md | Easy and standard bots for the eight further Seafarers scenarios (v0.4.7): user decisions, baseline probe, shared fallback table and island-bonus generalisation, per-scenario strategy, relaxed Q1/Q2 gates and per-scenario delivery slices |
 | 2026-11-28 | work | docs/aegis/work/2026-11-28-seafarers-scenario-bots.md | Seafarers scenario bots (v0.4.7) implementation record: SB0a–SB7b slice by slice (golden and test infrastructure, fallbacks, the eight scenario strategies, release-gate and calibration numbers, deviations), and the SB8 wrap-up with the final per-scenario results table, deferred items and unconfirmed deviations |

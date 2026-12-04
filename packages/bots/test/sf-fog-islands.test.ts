@@ -37,15 +37,18 @@ import { etaRounds, type KindTable, type Plan } from '../src/economy.ts';
 import { turnContext } from '../src/heuristic.ts';
 import { botModulesOf } from '../src/modules/registry.ts';
 import type { TurnContext } from '../src/modules/types.ts';
-import { seafarersFreeRouteCandidates } from '../src/modules/seafarers/actions.ts';
+import { seafarersActions, seafarersFreeRouteCandidates } from '../src/modules/seafarers/actions.ts';
 import { seafarersAnswerFrame } from '../src/modules/seafarers/frames.ts';
 import { seafarersPlanStep } from '../src/modules/seafarers/plan.ts';
 import {
+  blocksExploreTarget,
   explorePaths,
+  exploreTarget,
   FOG_EXPLORE,
   fogExplorePlans,
   fogHexValue,
   fogRemaining,
+  onExploreRoute,
   type ExploreKind,
   type FogRemaining,
 } from '../src/modules/seafarers/scenarios/fog.ts';
@@ -773,7 +776,7 @@ describe('Fog Islands: the exploration plan', { timeout: GAME_TIMEOUT }, () => {
     }
   }
 
-  it('offers the next road and the next ship to Road Building', () => {
+  it('offers the next road and the next ship to Road Building, and scores ships approaching explore targets', () => {
     for (const kind of KINDS) {
       const state = frontierBoard(kind, 2);
       state.pending = { kind: 'freeRoads', actor: SELF, remaining: 2, granted: 2 };
@@ -785,13 +788,109 @@ describe('Fog Islands: the exploration plan', { timeout: GAME_TIMEOUT }, () => {
         const only = Object.create(turn, { economy: { value: { ...economy, plans: [plan] } } }) as TurnContext;
         const edge = (kind === 'road' ? plan.roads : plan.ships!)[0]!;
         const type = kind === 'road' ? 'build.road' : 'build.ship';
-        const step = seafarersFreeRouteCandidates(only).find(
+        const candidates = seafarersFreeRouteCandidates(only);
+        const step = candidates.find(
           ({ item }) => item.type === type && (item as unknown as { edge: number }).edge === edge,
         )!;
         expect(step.score, `${level} ${kind}`).toBeCloseTo(100 + plan.score, 10);
+        if (kind === 'ship') {
+          expect(exploreTarget(plan)).toBe(plan.ships!.at(-1));
+          expect(candidates.some(({ item, score }) => item.type === 'build.ship' && score > 0 && score < 100)).toBe(true);
+        }
         expect(applyCommand(cloneState(state), SELF, step.item as never, seededRng(3)).ok).toBe(true);
       }
     }
+  });
+
+  it('protects active seafarers.explore ship routes from island ship moves in seafarersActions', () => {
+    const empty = emptyBoard();
+    const topo = topologyOf(empty);
+    const coast = topo.vertices.flatMap((info, vertex) =>
+      info.hexes.some((hex) => empty.board.layout.terrain[hex] !== 'sea') &&
+      info.edges.some((edge) => empty.board.layout.terrain[topo.edges[edge]!.hexes[0]!] === 'sea' || empty.board.layout.terrain[topo.edges[edge]!.hexes[1] ?? -1] === 'sea')
+        ? [vertex]
+        : [],
+    );
+    let checked = 0;
+    for (const start of coast) {
+      if (checked > 0) break;
+      const base = cloneState(empty);
+      settle(base, SELF, start);
+      const routes = fogExplorePlans({ model: turnFor(base).model, level: 'standard', base: turnFor(base).economy }).filter(
+        (plan) => (plan.ships?.length ?? 0) >= 2,
+      );
+      for (const route of routes) {
+        const state = cloneState(base);
+        const built = route.ships!.slice(0, -1);
+        for (const edge of built) ship(state, SELF, edge);
+        // 已知島嶼已有跨海聚落目標，比較有探索計畫與無探索計畫時對探索路徑起點的移船保護。
+        const activeTurn = turnFor(state);
+        const movedActive = seafarersActions(activeTurn).filter(({ item }) => item.type === 'ship.move');
+        const activePlans = activeTurn.economy.plans;
+        for (const edge of built) {
+          if (onExploreRoute(activeTurn.model, activePlans, edge)) {
+            expect(movedActive.some(({ item }) => (item as unknown as { from: number }).from === edge)).toBe(false);
+            checked += 1;
+          }
+        }
+        const blind = Object.create(activeTurn, {
+          economy: { value: { ...activeTurn.economy, plans: activePlans.filter((plan) => plan.kind !== FOG_EXPLORE) } },
+        }) as TurnContext;
+        for (const edge of built) expect(onExploreRoute(blind.model, blind.economy.plans, edge)).toBe(false);
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  it('does not move a ship onto an active exploreTarget edge when fogOnMove is false', () => {
+    const empty = emptyBoard();
+    const topo = topologyOf(empty);
+    const coast = topo.vertices.flatMap((info, vertex) =>
+      info.hexes.some((hex) => empty.board.layout.terrain[hex] !== 'sea') &&
+      info.edges.some((edge) => empty.board.layout.terrain[topo.edges[edge]!.hexes[0]!] === 'sea' || empty.board.layout.terrain[topo.edges[edge]!.hexes[1] ?? -1] === 'sea')
+        ? [vertex]
+        : [],
+    );
+    let checked = 0;
+    for (const start of coast) {
+      if (checked > 0) break;
+      const base = cloneState(empty);
+      settle(base, SELF, start);
+      const explore1 = fogExplorePlans({ model: turnFor(base).model, level: 'standard', base: turnFor(base).economy }).find(
+        (plan) => (plan.ships?.length ?? 0) === 1,
+      );
+      if (!explore1) continue;
+      const targetEdge = exploreTarget(explore1);
+      // 找另一條海邊放可移動的船（不碰迷霧格），且將對岸某格改為森林讓島嶼聚落目標正好經過 targetEdge。
+      const [va, vb] = topo.edges[targetEdge]!.vertices;
+      const farVertex = topo.vertices[va]!.edges.some((e) => base.board.roads[e]) ? vb : va;
+      const fogSet = new Set(fogOf(base));
+      const newLand = topo.vertices[farVertex]!.hexes.find(
+        (h) => !fogSet.has(h) && base.board.layout.terrain[h] === 'sea',
+      );
+      if (newLand === undefined) continue;
+      const otherShipEdge = topo.vertices[start]!.edges.find(
+        (e) => e !== targetEdge && fogHexesAtEdge(base, e).length === 0 && topo.edges[e]!.hexes.some((h) => base.board.layout.terrain[h] === 'sea'),
+      );
+      if (otherShipEdge === undefined) continue;
+      const state = cloneState(base);
+      state.board.layout.terrain[newLand] = 'forest';
+      state.board.layout.numbers[newLand] = 6;
+      ship(state, SELF, otherShipEdge);
+      const turn = turnFor(state);
+      const islandPlan = turn.economy.plans.find((p) => p.kind === 'seafarers.islandSettlement' && p.ships?.[0] === targetEdge);
+      const fogPlan = turn.economy.plans.find((p) => p.kind === FOG_EXPLORE && (p.ships?.length ?? 0) > 0 && exploreTarget(p) === targetEdge);
+      if (!islandPlan || !fogPlan) continue;
+      checked += 1;
+      expect(blocksExploreTarget(turn.model, turn.economy.plans, targetEdge)).toBe(true);
+      expect(seafarersActions(turn).some(({ item }) => item.type === 'ship.move' && (item as unknown as { to: number }).to === targetEdge)).toBe(false);
+      // 對照：沒有探索計畫時，islandShipMoves 會把船移進 targetEdge。
+      const blind = Object.create(turn, {
+        economy: { value: { ...turn.economy, plans: turn.economy.plans.filter((p) => p.kind !== FOG_EXPLORE) } },
+      }) as TurnContext;
+      expect(seafarersActions(blind).some(({ item }) => item.type === 'ship.move' && (item as unknown as { to: number }).to === targetEdge)).toBe(true);
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 });
 

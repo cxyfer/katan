@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PROFILES, getProfile, type ProfileDefinition } from '@katan/rules';
 import {
   BASE_RESPONSE_COMMANDS,
@@ -90,6 +90,40 @@ describe('bot ruleset support', () => {
       'tb-barbarian-attack-2025',
       'tb-traders-barbarians-2025',
     ]);
+  });
+
+  // 補齊伺服器 reason:'profile' 閘門（botsCanPlay === false 與 botLevelsFor === []）：SB7b 開放所有 Seafarers 劇本後，
+  // 伺服器端原本測未開放劇本的測試已移除，改在這裡顯式鎖定真實不可玩 profile 與模組 supports 拒絕時的行為。
+  it('refuses unavailable profiles and clears botLevelsFor (server reason: profile gate)', () => {
+    try {
+      const unplayable = PROFILES.filter((profile) => !botsCanPlay(profile));
+      expect(unplayable.map((profile) => profile.id)).toEqual([
+        'tb-event-cards-2025',
+        'tb-event-cards-friendly-robber-2025',
+        'tb-event-cards-harbors-2025',
+        'tb-event-cards-friendly-robber-harbors-2025',
+      ]);
+      for (const profile of unplayable) {
+        expect(botsCanPlay(profile), profile.id).toBe(false);
+        expect(botLevelsFor(profile), profile.id).toEqual([]);
+      }
+
+      // 已註冊的模組 supports 回 false 時同樣擋下（例如未開放的 Seafarers 劇本，或組合層 supports 關閉）。
+      const unsupportedScenario: ProfileDefinition = {
+        ...getProfile('sf-new-shores-2025')!,
+        scenario: 'unknown-scenario' as ProfileDefinition['scenario'],
+      };
+      expect(botsCanPlay(unsupportedScenario)).toBe(false);
+      expect(botLevelsFor(unsupportedScenario)).toEqual([]);
+
+      const sfck = getProfile('sf-ck-new-shores-2025')!;
+      expect(botLevelsFor(sfck)).toEqual(['easy', 'standard']);
+      vi.spyOn(BOT_MODULES.get('seafarersCitiesKnights')!, 'supports').mockReturnValue(false);
+      expect(botsCanPlay(sfck)).toBe(false);
+      expect(botLevelsFor(sfck)).toEqual([]);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });
 

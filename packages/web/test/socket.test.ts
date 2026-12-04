@@ -55,6 +55,10 @@ describe('parseServerMessage', () => {
       type: 'unsubscribed',
       payload: { roomId: null },
     });
+    expect(parseServerMessage('{"type":"superseded","payload":{"roomId":"r1"}}')).toEqual({
+      type: 'superseded',
+      payload: { roomId: 'r1' },
+    });
     expect(parseServerMessage('{"type":"not-a-message"}')).toBeNull();
     expect(parseServerMessage('not json')).toBeNull();
     expect(parseServerMessage('"string"')).toBeNull();

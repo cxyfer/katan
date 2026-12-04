@@ -745,6 +745,11 @@ export const en: Catalog = {
   'play.pairedActor': 'Paired play: Player {actor} of 2 is acting',
   'play.turnClock': 'Advisory turn clock: {seconds}s',
   'play.turnClockNone': 'No turn clock',
+  'play.turnClock.remaining': 'Advisory turn clock: {time} left',
+  'play.turnClock.remainingShort': '{time} left',
+  'play.turnClock.overdue': 'Advisory turn clock overdue by {time}',
+  'play.turnClock.overdueBadge': 'Overdue +{time}',
+  'play.turnClock.overdueAnnouncement': 'Advisory turn clock is overdue.',
 
   // --- command lifecycle ---------------------------------------------------
   'command.submitting': 'Submitting… the result is not known yet.',

@@ -140,6 +140,8 @@ export interface TableActions {
   cancelSelection(): void;
   confirmSelection(): Promise<void>;
   setDrawer(drawer: DrawerPanel): void;
+  /** 向伺服器送出控制權取回請求，並在收到權威狀態後解除「已在另一個分頁操作中」的唯讀狀態。 */
+  reclaimControl(): Promise<void>;
 }
 
 export interface TableController {
@@ -208,6 +210,8 @@ export function useTable(options: UseTableOptions): TableController {
    * 這些訊息一律忽略，直到使用者重新進入（resume、再加入同一房）才清除。
    */
   const departedRef = useRef<{ roomId: string | null; gameId: string | null } | null>(null);
+  /** 正在等待控制權取回回應的房間 id；收到該房的最新權威狀態後才解除 `activeElsewhere`。 */
+  const reclaimingRef = useRef<string | null>(null);
   /** Late-bound so `joinRoom` can fetch history without a declaration cycle. */
   const loadChatRef = useRef<TableActions['loadChat'] | null>(null);
 
@@ -628,6 +632,10 @@ export function useTable(options: UseTableOptions): TableController {
       departedRef.current = previous;
       const { roomId, gameId } = currentTableIds();
       if (roomId || gameId) {
+        // 離開前已取消訂閱，恢復訂閱時伺服器會重新登記這條連線為控制者並推送最新狀態。
+        if (roomId && stateRef.current.activeElsewhere && socketRef.current) {
+          reclaimingRef.current = roomId;
+        }
         socketRef.current?.subscribe({
           ...(roomId ? { roomId } : {}),
           ...(gameId ? { gameId } : {}),
@@ -641,6 +649,8 @@ export function useTable(options: UseTableOptions): TableController {
   const clearTable = useCallback((): void => {
     roomIdRef.current = null;
     gameIdRef.current = null;
+    reclaimingRef.current = null;
+    dispatch({ type: 'active-elsewhere', value: false });
     dispatch({ type: 'room', room: null });
     dispatch({ type: 'snapshot', snapshot: null });
     dispatch({ type: 'screen', screen: 'home' });
@@ -747,6 +757,8 @@ export function useTable(options: UseTableOptions): TableController {
     const result = await api.closeRoom(roomId);
     if (result.ok) {
       roomIdRef.current = null;
+      reclaimingRef.current = null;
+      dispatch({ type: 'active-elsewhere', value: false });
       dispatch({ type: 'room', room: null });
       dispatch({ type: 'screen', screen: 'home' });
     } else {
@@ -1204,6 +1216,46 @@ export function useTable(options: UseTableOptions): TableController {
     [dispatch],
   );
 
+  const reclaimControl = useCallback(async (): Promise<void> => {
+    const roomId = roomIdRef.current ?? stateRef.current.room?.id ?? stateRef.current.game?.roomId ?? null;
+    if (!roomId) return;
+    const gameId = gameIdRef.current ?? stateRef.current.game?.gameId ?? stateRef.current.room?.gameId ?? null;
+    reclaimingRef.current = roomId;
+    const client = socketRef.current;
+    if (client) {
+      if (stateRef.current.socketStatus === 'open') {
+        client.send({ type: 'reclaim', payload: { roomId } });
+      } else {
+        // 連線尚未開啟時改送訂閱；待連線恢復，伺服器會登記為最新控制者並推送最新狀態。
+        client.subscribe({
+          roomId,
+          ...(gameId ? { gameId } : {}),
+        });
+      }
+      return;
+    }
+    const roomResult = await api.getRoom(roomId);
+    if (!roomResult.ok) {
+      reclaimingRef.current = null;
+      dispatch({ type: 'toast', notice: noticeFrom(roomResult.error) });
+      return;
+    }
+    if (roomIdRef.current === roomId) dispatch({ type: 'room', room: roomResult.data });
+    if (gameId) {
+      const gameResult = await api.getGame(gameId);
+      if (!gameResult.ok) {
+        reclaimingRef.current = null;
+        dispatch({ type: 'toast', notice: noticeFrom(gameResult.error) });
+        return;
+      }
+      if (gameIdRef.current === gameId) receiveSnapshot(gameResult.data, syncGenerationRef.current, 'refresh');
+    }
+    if (reclaimingRef.current === roomId) {
+      reclaimingRef.current = null;
+      dispatch({ type: 'active-elsewhere', value: false });
+    }
+  }, [api, dispatch, receiveSnapshot]);
+
   const actions = useMemo<TableActions>(
     () => ({
       bootstrap,
@@ -1250,6 +1302,7 @@ export function useTable(options: UseTableOptions): TableController {
       cancelSelection,
       confirmSelection,
       setDrawer,
+      reclaimControl,
     }),
     [
       bootstrap,
@@ -1296,6 +1349,7 @@ export function useTable(options: UseTableOptions): TableController {
       cancelSelection,
       confirmSelection,
       setDrawer,
+      reclaimControl,
     ],
   );
 
@@ -1303,8 +1357,19 @@ export function useTable(options: UseTableOptions): TableController {
   // websocket
   // ---------------------------------------------------------------------
 
+  // 真實瀏覽器連線（未傳 `socketFactory`）必須等到 `session.id` 建立才開 `/ws`，
+  // 避免未登入訪客在首頁立刻觸發 WS 401；注入 `socketFactory` 且未顯式要求 `connectSocket: true`
+  // 時維持掛載即連線，以相容同步操作 `sockets[0].open()` 的既有測試。
+  const socketSessionKey =
+    options.socketFactory && options.connectSocket !== true
+      ? 'injected'
+      : (state.session?.id ?? null);
+
   useEffect(() => {
-    if (options.connectSocket === false) return;
+    if (options.connectSocket === false || !socketSessionKey) return;
+    // 曾斷線再自動重連時，SocketClient 會重送 subscribe 並由伺服器重新授與控制權，
+    // 因此若先前處於 activeElsewhere，需等待該次重訂的權威狀態到達後同步解除唯讀。
+    let wasClosed = false;
     const client = new SocketClient({
       url: socketUrl,
       ...(options.socketFactory ? { factory: options.socketFactory } : {}),
@@ -1312,20 +1377,49 @@ export function useTable(options: UseTableOptions): TableController {
       ...(options.closeWaitMs === undefined ? {} : { closeWaitMs: options.closeWaitMs }),
       onStatus: (status) => {
         dispatch({ type: 'socket-status', status });
-        if (status === 'open') dispatch({ type: 'connection', connection: 'online' });
-        if (status === 'closed') dispatch({ type: 'connection', connection: 'reconnecting' });
-        if (status === 'open') void refreshGame('reconnect');
+        if (status === 'open') {
+          dispatch({ type: 'connection', connection: 'online' });
+          if (wasClosed) {
+            wasClosed = false;
+            const activeRoomId = roomIdRef.current ?? stateRef.current.room?.id ?? stateRef.current.game?.roomId ?? null;
+            if (activeRoomId && stateRef.current.activeElsewhere && !departedRef.current) {
+              reclaimingRef.current = activeRoomId;
+            }
+          }
+          void refreshGame('reconnect');
+        }
+        if (status === 'closed') {
+          wasClosed = true;
+          dispatch({ type: 'connection', connection: 'reconnecting' });
+        }
       },
       onMessage: (message) => {
         switch (message.type) {
           case 'room':
             if (isDeparted(departedRef.current, { roomId: message.payload.id, gameId: message.payload.gameId })) break;
             dispatch({ type: 'room', room: message.payload });
+            // 無進行中對局時收到最新房間檢視即可解除唯讀鎖定；有對局時等隨後的 snapshot 到齊再解除。
+            if (reclaimingRef.current === message.payload.id && !message.payload.gameId) {
+              reclaimingRef.current = null;
+              dispatch({ type: 'active-elsewhere', value: false });
+            }
             break;
           case 'snapshot':
             if (isDeparted(departedRef.current, { roomId: message.payload.roomId, gameId: message.payload.gameId })) break;
             receiveSnapshot(message.payload, syncGenerationRef.current, 'snapshot');
+            if (reclaimingRef.current === message.payload.roomId) {
+              reclaimingRef.current = null;
+              dispatch({ type: 'active-elsewhere', value: false });
+            }
             break;
+          case 'superseded': {
+            if (isDeparted(departedRef.current, { roomId: message.payload.roomId })) break;
+            const activeRoomId = roomIdRef.current ?? stateRef.current.room?.id ?? stateRef.current.game?.roomId ?? null;
+            if (activeRoomId && message.payload.roomId !== activeRoomId) break;
+            reclaimingRef.current = null;
+            dispatch({ type: 'active-elsewhere', value: true });
+            break;
+          }
           case 'events': {
             const payload = message.payload as { gameId: string; revision: number; events: GameEvent[] };
             if (isDeparted(departedRef.current, { gameId: payload.gameId })) break;
@@ -1370,6 +1464,7 @@ export function useTable(options: UseTableOptions): TableController {
             dispatch({ type: 'toast', notice: message.payload });
             break;
           case 'error':
+            reclaimingRef.current = null;
             dispatch({ type: 'toast', notice: message.payload });
             break;
           default:
@@ -1383,7 +1478,7 @@ export function useTable(options: UseTableOptions): TableController {
       client.close();
       socketRef.current = null;
     };
-  }, [options.connectSocket, options.socketFactory, options.unsubscribeTimeoutMs, options.closeWaitMs, refreshGame, receiveSnapshot, socketUrl, dispatch]);
+  }, [options.connectSocket, options.socketFactory, options.unsubscribeTimeoutMs, options.closeWaitMs, refreshGame, receiveSnapshot, socketSessionKey, socketUrl, dispatch]);
 
   useEffect(() => {
     const client = socketRef.current;
@@ -1398,7 +1493,7 @@ export function useTable(options: UseTableOptions): TableController {
       // 離開流程已先取消並等過確認，這裡通常是 `idle`（沒送任何訊息）；進行中的取消訂閱會被共用。
       void client.unsubscribe();
     }
-  }, [currentRoomId, currentGameId]);
+  }, [currentRoomId, currentGameId, socketSessionKey]);
 
   // A room that is already playing (join, reconnect, resume) must pull the
   // authoritative projection rather than assume the client has one.

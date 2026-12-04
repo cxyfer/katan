@@ -305,6 +305,7 @@
   - 翻開陸地後，既有的島嶼聚落計畫自然會接手（§4.2 的過濾不排除 island 0；SB0c 的 I9 驗證這一點）。
 - **`fog.choose`**：選讓自己之後最容易開拓的空格，看碰到自己船路末端的交叉點數和相鄰的已知陸地。
     - 實作註記（SB3，2026-12-01；本節沒有給公式的部分由實作決定，未經使用者確認）：即時獎勵 1 張牌 = 0.18 × 該資源權重；開拓點值 = 0.07 × 剩餘圓片平均點數 × 剩餘陸地板塊平均權重，空格旁蓋不了聚落時為 0。`fog.choose` 先比期望值（§4.3；各格差別只在能不能蓋聚落），再比自己的建築、路與船碰到的交叉點數（不只船路末端），最後比相鄰的已知陸地格數。道路探索上限 3 條。自然對局中 bot 的開局棋子不會停在空格旁，`fog.choose` 只由固定盤面與強迫開局的探測驗證。細節見工作紀錄 SB3。
+    - 實作註記（v0.4.8，2026-12-04，#269）：`packages/bots/src/modules/seafarers/scenarios/fog.ts` 新增 `onExploreRoute` 與 `blocksExploreTarget`（僅在 `!model.profile.fogOnMove` 時阻擋），接進 `islandShipMoves`（`actions.ts`）保護進行中的 `seafarers.explore` 船路與目標邊；`seafarersFreeRouteCandidates` 的 `approachDistances` 也納入 `exploreTarget` 端點。另以 100 局 3p／4p `survey.mjs`（`sf-fog-islands-2025`、`--roles standard:easy --setup-mode fixed`）實測開局迷霧期望值加權，因 `standard` 勝率雙雙退步（3p `54.0% -> 46.0%`、4p `39.0% -> 28.0%`），依 SB8 原則刻意不納入。
 - 強盜和海盜不能進未翻開的格：規則端的 `robberTargets` 和 `pirateTargets` 已經濾掉，bot 的 fold 也不會選到（§4.3）。
 - Q2 指標：`fog.revealed` 的平均次數，以及有翻開的局數比例。基線是 0。
 
@@ -318,6 +319,7 @@
   - 造船走 `seafarers.gift` 計畫，船路上限見 §4.5。
     - 實作註記（SB4，2026-12-01；easy 上限 3 艘已由使用者授權的顧問追認並同步到 §4.5，其餘公式與取捨未經使用者確認）：easy 的禮物航線上限是 3 艘（單一主島聚落到最近的禮物邊至少 3 艘，2 艘時 easy 拿不到任何禮物，過不了 §7.2 的共同門檻）。港口值 = 0.14 × Σ 長期產能 ×（1/新匯率 − 1/現在匯率），現在沒有可放的海岸邊時乘 0.5。移船候選另外略過會拖長「價值高於該禮物」的島嶼或禮物船計畫、或讓自己丟掉最長道路的移法；拿禮物的那一步（移船，或付得起時造船到禮物邊）做完就達到目標分時，不受這兩項限制，由 SF 的 `phase` 直接送出，兩種難度都不經 topK；淨分只算確定的分數：VP 標記 +1 與最長道路依這一步之後的持有者 ±2（判定同 `recomputeAwards`），蓋住的發展牌不算。Road Building 的免費船沒有接管。easy 仍不為島嶼計畫移船。細節見工作紀錄 SB4。
     - 實作註記（SB4，2026-12-01；依獨立顧問建議，未經使用者確認）：沿海聚落計畫（`seafarers.coastSettlement`）在本劇本另外看禮物。出海價值取島嶼出海價值與「在該路口蓋聚落後拿得到的最佳禮物（價值 × 0.9^船數，不看海盜）」較大者；已有出發點、但現有的建築與船在船數上限（standard 4、easy 3）內到不了任何禮物時也規劃，出海價值只算禮物。原因是任一主島海岸路口到最近的禮物至少 3 艘船，原本有出發點之後就不再為禮物靠近。520 局成對量測的平均 `tribe.gift` 1.354 → 1.762（+0.408，95% CI [+0.271, +0.554]），26 組發版大小的種子組有 17 組 ≥ 1.5（原本 8 組），最低 1.05。以上數字量於 `6f3b86a`；`83d6a4f` 補上必勝步之後重量是平均 1.78、17 組 ≥ 1.5、最低 1.1（成對區間沒有重算）。§7.2 的門檻仍是 1.5，沒有調低。其他劇本行為不變。細節見工作紀錄 SB4。
+    - 實作註記（v0.4.8，2026-12-04，#269；更新上列 SB4 註記之未接管與設置缺口）：`noGiftRoute`（`scenarios/tribe.ts`，與 `plan.ts` 同步）改為對齊 `giftAccessValue`（暫時設 `pirate: null` 忽略海盜並要求 `giftValue > 0`，排除 0 價值港口）；`tribeWinningStep` 與新增的 `tribeAnswerPending`（接進 `index.ts` 的 `seafarersAnswerPending`）現已涵蓋 `freeRoads` 免費船、1 次銀行交易（`winningGiftBankTrade`，不因同回合早先交易而自擋致勝）與 `dev.playYearOfPlenty`（`winningGiftYearOfPlenty` + `pending.takeResource`）；`tribeGiftPlans` 已接入 `bandit.ts` 的 `routeValue`；`tribeSetupReachValue` 與 `tribeSetupBonus`（`setup.ts`／`setupShipScore`）上線後，30 局 Q3 `standard` 勝率提升為 3p `76.7% -> 80.0%`、4p `46.7% -> 56.7%`（`tribe.gift` 3p `0.67 -> 0.73/g`、4p `2.13 -> 2.17/g`），`BOTS_SEEDS=10` Q2 維持 44 份禮物。
 - **`harbor.place`**：依 `pending.kind === 'seafarers.harbor'` 分派（§4.3）。選放下後自己最划算的邊（2:1 港口要對上自己產量最高的資源）。暫存的港口（目前沒有合法邊）不需要動作，有合法邊時規則會再開 frame。
 - **可建性**：村落只能蓋在有圓片的格旁（hints）。`siteBlocked` 把沒有碰到任何有圓片格的交叉點視為 blocked，船計畫不會去沒有圓片的小島（§4.2）。
 - **強盜**：只能放有圓片的格，由 §4.3 的 fold 保證。
@@ -346,6 +348,7 @@
 - **布匹耗盡的終局**：第一版不刻意去耗盡部落來提早結束，只把布匹當分數估值。之後要加，另開 follow-up。
 - 沒有最長道路（§4.3 的 `awards`）。
 - Q2 指標：有 `cloth.trade` 的局數比例，以及每局 `cloth.trade` 的平均次數；兩者都只計 `gained > 0` 的事件。
+- 實作註記（v0.4.8，2026-12-04，#269）：`bandit.ts` 新增納入己方 `clothTribePlans`（`routeValue`）與對手 `openTribeRoutes`／`disruptedTribeEdges`（`ReadonlySet<number>`，若對手有等長繞開路徑則不計入，並於 `FRONT_CAP` 前與 `frontier` 合併）；`actions.ts` 的 `islandShipMoves`（`standard`）改以 `tribeMovePlans(turn)`（內部呼叫 `clothTribePlans(..., Infinity)` 且採 `stock + 1`）保護全部活躍未完成部落航線。
 
 ### 5.6 S7 海盜巢穴
 
@@ -407,6 +410,7 @@
   - `W_eff` 的手牌騎士含本回合剛買、下回合才能打的（牌堆那一項已經扣掉它們，不算進手牌就兩邊都漏掉）。
   - `seafarers.warship` 只在堡壘未收復、牌堆非空、手上騎士不到門檻、而且有可改裝的船時產生。船線停在接上前一格時價值 2（同 `seafarers.line`）；否則是 `2 × 補得上的戰船數 / W_eff / (1 + 停下來之前還要造的船數)`。
   - `phase` 直接送做了就獲勝的一步：收復後的城市或聚落；只剩 1 枚 lair、船線戰船 ≥ 7、收復的 1 分就夠時送 `turn.end`。只是「有機會贏」的接上堡壘不例外，仍受門檻限制。
+  - 實作註記（v0.4.8，2026-12-04，#265）：`pirateIslands.ts` 新增 `warshipDefenseValue`（依全部持有戰船 `ownedWarships + outlook.handKnights`、航道沿岸建築暴露率、`1 + cities`、`handSize(base.hand)`、`knightProb` 與 `winReduction` 計入巡弋海盜減損）與 `linePlanScore`（於 `convertible === 0 || handKnights >= convertible` 時讓 `seafarers.line` 優先於 `devCard`，避免弱經濟座位先抽乾騎士牌堆）；60 局 4p `survey.mjs` 實測 `fortress.attacked (warships >= 3)` 達 `678/682`（`99.4%`），並於 `packages/bots/test/sf-pirate-islands-gaps.test.ts` 補齊 `backtrackBlocked: 'noTarget'`／`'phase'` 及門檻下退回接堡壘的固定盤面測試。
 
 ### 5.7 S8 卡坦奇觀
 
@@ -449,6 +453,7 @@
   - `phase` 的致勝步除了 `wonder.build`，也包含層數領先時達到目標分的城市、村落、道路、船與移船；Road Building 的單一致勝免費路線由 `answerPending` 回答。
   - `wonderSite` 的值 =（下一步建築本身的價值 + 1）× 0.9^道路數，依分數保留 3 個；標記只沿道路找（≤ 3 條）。威脅加分 = 3 × 威脅者在該格的產能點數（城市加倍）。
   - 蓋層計畫 `seafarers.wonderLevel` 的 ETA 與保留門檻都只算下一層的費用（`scaleCost(cost, 1)`）。本節「資料來源」的 `4 − level` 只用於認領（含認領例外）比較各牌的完成 ETA；認領時層數是 0，也就是四層。
+  - 實作註記（v0.4.8，2026-12-04，#267、#269）：新增 `BotTradeHooks.allowTrade`（`types.ts`，接進 `wonderAllowTrade`，在對手奇觀層數 `>= 3` 時拒絕交易，即使分數未達 8）；將 `wonderKeepCandidate` 擴充至國內交易（`trade.offer`、`trade.respond`、`trade.settle`）；`wondersPhase` 與 `wondersAnswerPending` 支援多步致勝收官（1 次銀行交易 `winningBankTrade`、`winningYearOfPlenty` + `pending.takeResource`、`winningRoadBuilding` + `freeRoads` 兩步內經 `winningRouteFirstStep` 奪線或解鎖建造）；並新增 `isWonderProtectedEdge` 接進 `standard` 的 `islandShipMoves`（`actions.ts`，於自己未持奇觀且 `grandMonument` 無人持有時保護所需的 5 段路線），另新增 `packages/bots/test/trade-hooks.test.ts`。
 
 ### 5.8 S9 新世界
 

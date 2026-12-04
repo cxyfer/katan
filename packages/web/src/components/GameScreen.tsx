@@ -87,8 +87,13 @@ export function GameScreen({ controller }: { controller: TableController }) {
           floatingTurnFlag={narrow && activeRail === 'actions'} />
         <div className="game__playfield">
           <div className="game__messages">
+            {state.activeElsewhere && (
+              <div className="notice notice--warning" data-testid="active-elsewhere" role="alert">
+                <p>{t('app.activeInAnotherTab')} — {t('app.activeInAnotherTabHelp')}</p>
+                <button type="button" className="button" data-testid="reclaim-control" onClick={() => void controller.actions.reclaimControl()}>{t('app.reclaimControl')}</button>
+              </div>
+            )}
             <PendingPrompt controller={controller} />
-            {state.activeElsewhere && <p className="notice notice--warning" data-testid="active-elsewhere" role="alert">{t('app.activeInAnotherTab')} — {t('app.activeInAnotherTabHelp')}</p>}
             {interrupted && <div className="notice" data-testid="resume-bar">
               <p>{t('play.interrupted')}</p>
               <button type="button" className="button" data-testid="resume-ready" onClick={() => void controller.actions.resumeTable(true)}>{t('play.resumeReady')}</button>

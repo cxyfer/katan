@@ -38,8 +38,16 @@ import { shipEdgesOf } from '../../sea.ts';
 import type { BanditTarget, BotModule, Scored, TurnContext } from '../types.ts';
 import { moduleHints, moduleView } from '../view.ts';
 import { islandSettlementPlans } from './plan.ts';
-import { CLOTH_PER_VP, isClothScenario, stealsCloth } from './scenarios/cloth.ts';
+import {
+  CLOTH_PER_VP,
+  clothTribePlans,
+  disruptedTribeEdges,
+  isClothScenario,
+  openTribeRoutes,
+  stealsCloth,
+} from './scenarios/cloth.ts';
 import { isPirateScenario, pirateWarshipPlay } from './scenarios/pirateIslands.ts';
+import { tribeGiftPlans } from './scenarios/tribe.ts';
 import { wonderDefenseCandidates } from './scenarios/wonders.ts';
 
 /** 每條被封鎖的對手前線邊的價值，以及單一對手最多計幾條。 */
@@ -108,8 +116,14 @@ const FULL_HAND: Hand = { lumber: 9, brick: 9, wool: 9, grain: 9, ore: 9 };
  */
 function routeValue(turn: TurnContext, model: BoardModel, hand?: Hand): number {
   const base = hand === undefined ? turn.economy : { ...turn.economy, hand };
-  const best = islandSettlementPlans({ model, level: turn.level, base })[0];
-  return best ? best.score / PIP_VALUE : 0;
+  const input = { model, level: turn.level, base };
+  const best = Math.max(
+    0,
+    ...islandSettlementPlans(input).map((plan) => plan.score),
+    ...tribeGiftPlans(input).map((plan) => plan.score),
+    ...clothTribePlans(input).map((plan) => plan.score),
+  );
+  return best / PIP_VALUE;
 }
 
 /** 一種手牌假設下的航線：海盜現在擋住的價值，以及把海盜放到 `hex` 之後擋住的價值。 */
@@ -193,14 +207,22 @@ export function pirateOptions(turn: TurnContext): PirateOption[] {
   // 對手的前線以「沒有海盜」的盤面計算，才看得到海盜現在已經擋住的邊。
   const fronts = view.players
     .filter((player) => player.id !== ctx.selfId)
-    .map((player) => ({ lead: leadFactor(turn, player.publicScore), edges: frontier(free, player.id) }))
-    .filter((front) => front.edges.size > 0);
+    .map((player) => ({
+      id: player.id,
+      lead: leadFactor(turn, player.publicScore),
+      edges: frontier(free, player.id),
+      tribes: openTribeRoutes(free, player.id),
+    }))
+    .filter((front) => front.edges.size > 0 || front.tribes.length > 0);
   const frontValue = (hex: number): number => {
     let value = 0;
     for (const front of fronts) {
-      let touching = 0;
-      for (const edge of front.edges) if (model.topo.edges[edge]!.hexes.includes(hex)) touching += 1;
-      value += FRONT_VALUE * Math.min(touching, FRONT_CAP) * front.lead;
+      const blocked = new Set<number>();
+      for (const edge of front.edges) if (model.topo.edges[edge]!.hexes.includes(hex)) blocked.add(edge);
+      if (front.tribes.length > 0) {
+        for (const edge of disruptedTribeEdges(free, front.id, front.tribes, hex)) blocked.add(edge);
+      }
+      value += FRONT_VALUE * Math.min(blocked.size, FRONT_CAP) * front.lead;
     }
     return value;
   };

@@ -31,11 +31,12 @@ import { canAfford, etaRounds, type Plan } from '../src/economy.ts';
 import { handRelief, turnContext } from '../src/heuristic.ts';
 import { botModulesOf } from '../src/modules/registry.ts';
 import type { BotModule, TurnContext } from '../src/modules/types.ts';
-import { seafarersFreeRouteCandidates } from '../src/modules/seafarers/actions.ts';
+import { seafarersActions, seafarersFreeRouteCandidates } from '../src/modules/seafarers/actions.ts';
 import { seafarersBanditCandidates } from '../src/modules/seafarers/bandit.ts';
-import { seafarersPlanStep } from '../src/modules/seafarers/plan.ts';
+import { islandSettlementPlans, seafarersPlanStep } from '../src/modules/seafarers/plan.ts';
 import {
   claimException,
+  isWonderProtectedEdge,
   meetsCondition,
   ownWonder,
   WONDER_KEEP_ETA,
@@ -43,6 +44,7 @@ import {
   WONDER_SITE,
   WONDER_WIN_VALUE,
   wonderActions,
+  wonderAllowTrade,
   wonderDefenseCandidates,
   wonderEta,
   wonderKeepCandidate,
@@ -1490,5 +1492,326 @@ describe('Wonders of Katan: defending with the robber', { timeout: GAME_TIMEOUT 
     const entry = candidates.find((candidate) => candidate.item === weak)!;
     // 城市、3 點：base 分數（至少 6）加上 3 × 6。
     expect(entry.score).toBeGreaterThanOrEqual(24);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 交易守門、國內交易保留、多步致勝收官與巨像護線
+// ---------------------------------------------------------------------------
+
+/** 找到大島上互不鄰接的連續陸地邊序列。 */
+function landPath(state: GameState, length: number, skipVertices: ReadonlySet<number> = new Set()): { vertices: number[]; edges: number[] } {
+  const topo = topologyOf(state);
+  const landEdge = (edge: number): boolean => topo.edges[edge]!.hexes.every((hex) => state.board.layout.islands[hex] === 1);
+  const other = (edge: number, vertex: number): number => topo.edges[edge]!.vertices.find((end) => end !== vertex)!;
+  const dfs = (at: number, left: number, used: number[], edges: number[]): { vertices: number[]; edges: number[] } | null => {
+    if (left === 0) return { vertices: used, edges };
+    for (const edge of topo.vertices[at]!.edges) {
+      if (!landEdge(edge) || state.board.roads[edge]) continue;
+      const next = other(edge, at);
+      if (used.includes(next) || skipVertices.has(next) || state.board.buildings[next] || neighbors(state, next).some((v) => state.board.buildings[v])) {
+        continue;
+      }
+      const found = dfs(next, left - 1, [...used, next], [...edges, edge]);
+      if (found) return found;
+    }
+    return null;
+  };
+  for (let start = 0; start < topo.vertices.length; start++) {
+    if (skipVertices.has(start) || state.board.buildings[start] || neighbors(state, start).some((v) => state.board.buildings[v])) continue;
+    if (!topo.vertices[start]!.hexes.every((hex) => state.board.layout.islands[hex] === 1)) continue;
+    const found = dfs(start, length, [start], []);
+    if (found) return found;
+  }
+  throw new Error(`no land path of length ${length}`);
+}
+
+describe('Wonders of Katan: trade gating and domestic keepCandidate', { timeout: GAME_TIMEOUT }, () => {
+  it('refuses incoming and counter-offer trades with a level >= 3 rival even below score 8', () => {
+    const state = savingBoard('greatWall', { grain: 2, ore: 2, wool: 2 });
+    const [rSpot] = mainSpots(state, 1);
+    settle(state, RIVAL, rSpot!, true);
+    setHand(state, RIVAL, { ore: 1, wool: 1 });
+    claim(state, 'grandTheater', 3, RIVAL);
+    expect(scoreOfView(state, RIVAL)).toBeLessThan(8);
+    expect(wonderAllowTrade(turnFor(state), RIVAL, {}, {})).toBe(false);
+    expect(wonderAllowTrade(turnFor(state), 'p3', {}, {})).toBe(true);
+
+    // 對手第 3 層提出反報價：一律拒絕。
+    const counter = applyCommand(state, RIVAL, { type: 'trade.offer', to: SELF, give: { ore: 1 }, want: { wool: 1 } }, seededRng(1));
+    expect(counter.ok).toBe(true);
+    if (counter.ok) {
+      expect(decide(counter.state, 'standard')).toMatchObject({ type: 'trade.respond', response: 'declined' });
+    }
+
+    // 非行動者回應第 3 層對手的報價：即使公開分數 < 8 仍拒絕。
+    const rivalTurn = emptyBoard();
+    const [p1Spot] = mainSpots(rivalTurn, 1);
+    settle(rivalTurn, SELF, p1Spot!);
+    settle(rivalTurn, RIVAL, mainSpots(rivalTurn, 1)[0]!, true);
+    rivalTurn.turn.seat = 1;
+    rivalTurn.windowId += 1;
+    claim(rivalTurn, 'grandTheater', 3, RIVAL);
+    claim(rivalTurn, 'greatWall', 1, SELF);
+    setHand(rivalTurn, SELF, { grain: 2, ore: 2, wool: 2 });
+    setHand(rivalTurn, RIVAL, { ore: 1, wool: 1 });
+    const offered = applyCommand(rivalTurn, RIVAL, { type: 'trade.offer', to: 'all', give: { ore: 1 }, want: { wool: 1 } }, seededRng(1));
+    expect(offered.ok).toBe(true);
+    if (offered.ok) {
+      expect(
+        createBotPolicy('standard').decide(viewFor(offered.state, SELF), { ...contextOf(SELF), level: 'standard' }),
+      ).toMatchObject({ type: 'trade.respond', response: 'declined' });
+    }
+  });
+
+  it('targets a safe non-threat opponent or skips proposing when a rival is at level >= 3', () => {
+    const state = savingBoard('grandMonument', { grain: 2, ore: 2, wool: 2 });
+    claim(state, 'grandMonument', 1);
+    claim(state, 'grandTheater', 3, RIVAL);
+    claim(state, 'greatWall', 1, 'p3');
+    setHand(state, RIVAL, { grain: 2, ore: 2 });
+    setHand(state, 'p3', { grain: 2, ore: 2 });
+    const offered = decide(state, 'standard')!;
+    expect(offered).toMatchObject({ type: 'trade.offer', to: 'p3' });
+
+    // 安全對手（p3）沒牌時直接略過開價。
+    setHand(state, 'p3', {});
+    expect(decide(state, 'standard')).toEqual({ type: 'turn.end' });
+  });
+
+  it('prevents trading away reserved wonder resources in domestic offers and responses', () => {
+    // 大劇院（第 0 層，3 wool, 1 brick, 1 lumber，價值 0.75）還缺 wool 與 lumber，ETA 在保留門檻內；
+    // 城市（缺 1 ore）價值與 ETA 都更優，因此城市是主要計畫。
+    const state = savingBoard('grandTheater', { wool: 2, brick: 2, lumber: 0, grain: 2, ore: 2 });
+    claim(state, 'grandTheater', 0);
+    expectWithinThreshold(state);
+    expect(turnFor(state).economy.plans[0]!.kind).toBe('city');
+    setHand(state, RIVAL, { ore: 1, wool: 1 });
+    setHand(state, 'p3', { ore: 1, wool: 1 });
+    // 不應把保留的 wool(2) 拿出來交換；只能拿多餘的 brick（有 2 張、只需 1 張）。
+    expect(decide(state, 'standard')).toMatchObject({ type: 'trade.offer', give: { brick: 1 }, want: { ore: 1 } });
+
+    // 沒有多餘的 brick 時不開價，也不接受會吃掉 reserved wool 的反報價。
+    setHand(state, SELF, { wool: 2, brick: 1, lumber: 0, grain: 2, ore: 2 });
+    expect(decide(state, 'standard')).toEqual({ type: 'turn.end' });
+    const counter = applyCommand(state, 'p3', { type: 'trade.offer', to: SELF, give: { ore: 1 }, want: { wool: 1 } }, seededRng(1));
+    expect(counter.ok).toBe(true);
+    if (counter.ok) {
+      expect(decide(counter.state, 'standard')).toMatchObject({ type: 'trade.respond', response: 'declined' });
+      expect(wonderKeepCandidate(turnFor(counter.state), { type: 'trade.settle', offerId: counter.state.offers[0]!.id })).toBe(false);
+    }
+  });
+});
+
+describe('Wonders of Katan: multi-step winning takeover', { timeout: GAME_TIMEOUT }, () => {
+  for (const level of LEVELS) {
+    it(`wins via 1 bank trade + immediate winning wonder.build / build.city / build.settlement (${level})`, () => {
+      // 1. 銀行交易 + wonder.build
+      const wonderBase = ownerBoard(3).state;
+      setHand(wonderBase, SELF, { brick: 3, lumber: 1, grain: 0, wool: 4 });
+      const t1 = decide(wonderBase, level)!;
+      expect(t1).toEqual({ type: 'trade.bank', give: 'wool', receive: 'grain' });
+      const w1 = accept(wonderBase, t1);
+      const b1 = decide(w1, level)!;
+      expect(b1).toEqual({ type: 'wonder.build' });
+      expect(accept(w1, b1).result).toMatchObject({ playerId: SELF, cause: 'wonderComplete' });
+
+      // 2. 銀行交易 + build.city
+      const { state: cityBase, village } = ownerBoard(2, 1);
+      const closeCity = atScore(cityBase, TARGET - 1);
+      setHand(closeCity, SELF, { grain: 2, ore: 2, wool: 4 });
+      const t2 = decide(closeCity, level)!;
+      expect(t2).toEqual({ type: 'trade.bank', give: 'wool', receive: 'ore' });
+      const c2 = accept(closeCity, t2);
+      const b2 = decide(c2, level)!;
+      expect(b2).toEqual({ type: 'build.city', vertex: village });
+      expect(accept(c2, b2).result).toMatchObject({ playerId: SELF, cause: 'wonderLead' });
+
+      // 3. 銀行交易 + build.settlement
+      const { state: settleBase, vertex } = cuttingBoard();
+      const closeSettle = atScore(settleBase, TARGET - 3);
+      setHand(closeSettle, SELF, { lumber: 1, brick: 1, wool: 1, grain: 0, ore: 4 });
+      const t3 = decide(closeSettle, level)!;
+      expect(t3).toEqual({ type: 'trade.bank', give: 'ore', receive: 'grain' });
+      const s3 = accept(closeSettle, t3);
+      const b3 = decide(s3, level)!;
+      expect(b3).toEqual({ type: 'build.settlement', vertex });
+      expect(accept(s3, b3).result).toMatchObject({ playerId: SELF, cause: 'wonderLead' });
+    });
+
+    it(`plays Year of Plenty and takes missing cards when 1-2 bank cards complete a winning build (${level})`, () => {
+      const { state, village } = ownerBoard(2, 1);
+      const close = atScore(state, TARGET - 1);
+      player(close).devCards = ['yearOfPlenty'];
+      // 缺 2 張 ore 蓋城市獲勝，且主要計畫不是城市（奇觀第 3 層分數較高也沒關係，會搶答）。
+      setHand(close, SELF, { grain: 2, ore: 1 });
+      const play = decide(close, level)!;
+      expect(play).toEqual({ type: 'dev.playYearOfPlenty' });
+      let s = accept(close, play);
+      const p1 = decide(s, level)!;
+      expect(p1).toEqual({ type: 'pending.takeResource', resource: 'ore' });
+      s = accept(s, p1);
+      const p2 = decide(s, level)!;
+      expect(p2).toEqual({ type: 'pending.takeResource', resource: 'ore' });
+      s = accept(s, p2);
+      const win = decide(s, level)!;
+      expect(win).toEqual({ type: 'build.city', vertex: village });
+      expect(accept(s, win).result).toMatchObject({ playerId: SELF, cause: 'wonderLead' });
+
+      // 銀行欠缺所需資源時，wondersPhase 不應接管打出豐收之年（先等待自己 open 的報價）。
+      const shortBank = accept(close, { type: 'trade.offer', to: 'all', give: { grain: 1 }, want: { ore: 1 } });
+      shortBank.bank.ore = 1;
+      const offerPhases = Object.fromEntries(viewFor(shortBank, SELF).offers.map((o): [string, OfferPhase] => [o.id, 'collecting']));
+      expect(decide(shortBank, level, { offerPhases })).toBeNull();
+    });
+
+    it(`plays Road Building and places 2 routes to claim Longest Trade Route for the win (${level})`, () => {
+      const state = emptyBoard();
+      const path = landPath(state, 5);
+      settle(state, SELF, path.vertices[0]!);
+      for (const edge of path.edges.slice(0, 3)) buildRoad(state, SELF, edge);
+      claim(state, 'greatWall', 2);
+      claim(state, 'grandTheater', 1, RIVAL);
+      recomputeAwards(state, { ...BASE_AWARD_RULES, longestRouteIncludesShips: true });
+      const close = atScore(state, TARGET - 2);
+      player(close).devCards = ['roadBuilding'];
+      setHand(close, SELF, {});
+
+      const play = decide(close, level)!;
+      expect(play).toEqual({ type: 'dev.playRoadBuilding' });
+      let s = accept(close, play);
+      const r1 = decide(s, level)!;
+      expect(r1.type).toBe('build.road');
+      s = accept(s, r1);
+      expect(s.result).toBeNull();
+      const r2 = decide(s, level)!;
+      expect(r2.type).toBe('build.road');
+      s = accept(s, r2);
+      expect(s.result).toMatchObject({ playerId: SELF, cause: 'wonderLead' });
+    });
+
+    it(`plays Road Building to unlock an immediate winning settlement (${level})`, () => {
+      const state = emptyBoard();
+      const path = landPath(state, 2);
+      // 起點有聚落，再 2 條路到達 path.vertices[2] 蓋村落；p1 領先層數、差 1 分。
+      settle(state, SELF, path.vertices[0]!);
+      claim(state, 'greatWall', 2);
+      claim(state, 'grandTheater', 1, RIVAL);
+      recomputeAwards(state, { ...BASE_AWARD_RULES, longestRouteIncludesShips: true });
+      const close = atScore(state, TARGET - 1);
+      player(close).devCards = ['roadBuilding'];
+      setHand(close, SELF, { ...COSTS.settlement });
+
+      const play = decide(close, level)!;
+      expect(play).toEqual({ type: 'dev.playRoadBuilding' });
+      let s = accept(close, play);
+      s = accept(s, decide(s, level)!);
+      s = accept(s, decide(s, level)!);
+      const build = decide(s, level)!;
+      expect(build.type).toBe('build.settlement');
+      expect(accept(s, build).result).toMatchObject({ playerId: SELF, cause: 'wonderLead' });
+    });
+  }
+});
+
+describe('Wonders of Katan: isWonderProtectedEdge', { timeout: GAME_TIMEOUT }, () => {
+  it('protects edges needed to preserve the 5-segment route for Great Colossus', () => {
+    const state = emptyBoard();
+    const path = landPath(state, 6);
+    settle(state, SELF, path.vertices[0]!);
+    for (const edge of path.edges.slice(0, 5)) buildRoad(state, SELF, edge);
+    onlyOpen(state, ['grandMonument']);
+
+    // 5 段鏈上的每一條邊拿掉後都不足 5，應受保護。
+    let model = turnFor(state).model;
+    for (const edge of path.edges.slice(0, 5)) {
+      expect(isWonderProtectedEdge(model, SELF, edge)).toBe(true);
+    }
+
+    // 延伸到第 6 段：拿掉末端邊仍剩 5 段（不受保護），拿掉中段仍會斷成兩段小於 5（受保護）。
+    buildRoad(state, SELF, path.edges[5]!);
+    model = turnFor(state).model;
+    expect(isWonderProtectedEdge(model, SELF, path.edges[0]!)).toBe(false);
+    expect(isWonderProtectedEdge(model, SELF, path.edges[5]!)).toBe(false);
+    expect(isWonderProtectedEdge(model, SELF, path.edges[2]!)).toBe(true);
+
+    // 自己已認領奇觀、巨像已被別人認領、或不足 5 段、或非自己邊、或非奇觀劇本：皆回 false。
+    const owned = cloneState(state);
+    claim(owned, 'greatWall', 0, SELF);
+    expect(isWonderProtectedEdge(turnFor(owned).model, SELF, path.edges[2]!)).toBe(false);
+
+    const taken = cloneState(state);
+    claim(taken, 'grandMonument', 0, RIVAL);
+    expect(isWonderProtectedEdge(turnFor(taken).model, SELF, path.edges[2]!)).toBe(false);
+
+    const short = emptyBoard();
+    const shortPath = landPath(short, 4);
+    settle(short, SELF, shortPath.vertices[0]!);
+    for (const edge of shortPath.edges) buildRoad(short, SELF, edge);
+    expect(isWonderProtectedEdge(turnFor(short).model, SELF, shortPath.edges[0]!)).toBe(false);
+    expect(isWonderProtectedEdge(model, RIVAL, path.edges[2]!)).toBe(false);
+
+    const otherScenario = emptySeafarersGame(3, 0, 'action');
+    expect(isWonderProtectedEdge(turnFor(otherScenario).model, SELF, 0)).toBe(false);
+  });
+
+  it('prevents island ship moves in seafarersActions from breaking Great Colossus 5-segment route', () => {
+    const base = emptyBoard();
+    const topo = topologyOf(base);
+    const coastSpots = topo.vertices.flatMap((info, vertex) =>
+      info.hexes.some((hex) => base.board.layout.islands[hex] === 1) && info.edges.some((edge) => seaEdge(base, edge))
+        ? [vertex]
+        : [],
+    );
+    let found: { state: GameState; from: number; to: number } | null = null;
+    for (const first of coastSpots) {
+      if (found) break;
+      const start = cloneState(base);
+      settle(start, SELF, first);
+      let at = first;
+      const chain: number[] = [];
+      for (let step = 0; step < 5; step++) {
+        const edge = topo.vertices[at]!.edges.find((candidate) => seaEdge(start, candidate) && !start.board.roads[candidate]);
+        if (edge === undefined) break;
+        buildShip(start, SELF, edge);
+        chain.push(edge);
+        at = topo.edges[edge]!.vertices.find((vertex) => vertex !== at)!;
+      }
+      if (chain.length < 5) continue;
+      for (const second of coastSpots) {
+        if (second === first || neighbors(start, first).includes(second)) continue;
+        if (topo.vertices[second]!.edges.some((edge) => start.board.roads[edge])) continue;
+        const candidate = cloneState(start);
+        settle(candidate, SELF, second);
+        onlyOpen(candidate, ['grandMonument']);
+        recomputeAwards(candidate, { ...BASE_AWARD_RULES, longestRouteIncludesShips: true });
+        const turn = turnFor(candidate);
+        const goal = islandSettlementPlans({ model: turn.model, level: 'standard', base: turn.economy }).find(
+          (plan) => (plan.ships?.length ?? 0) > 0,
+        );
+        if (!goal) continue;
+        const next = goal.ships![0]!;
+        const movable = actionHints(candidate, SELF).modules!.seafarers as {
+          movableShips: { edge: number; targets: number[] }[];
+        };
+        const leaf = chain[4]!;
+        if (!movable.movableShips.find((entry) => entry.edge === leaf)?.targets.includes(next)) continue;
+        if (!isWonderProtectedEdge(turn.model, SELF, leaf)) continue;
+        found = { state: candidate, from: leaf, to: next };
+        break;
+      }
+    }
+    expect(found).not.toBeNull();
+    const { state, from, to } = found!;
+    const hasMove = (board: GameState) =>
+      seafarersActions(turnFor(board)).some(
+        ({ item }) => item.type === 'ship.move' && (item as unknown as { from: number; to: number }).from === from && (item as unknown as { to: number }).to === to,
+      );
+    // 巨像仍無人持有且自己尚未認領奇觀：不移走會讓路線跌破 5 段的船。
+    expect(hasMove(state)).toBe(false);
+    // 對照：巨像已被他人持有時，保護解除，可以移船推進島嶼計畫。
+    const taken = cloneState(state);
+    claim(taken, 'grandMonument', 0, RIVAL);
+    expect(hasMove(taken)).toBe(true);
   });
 });

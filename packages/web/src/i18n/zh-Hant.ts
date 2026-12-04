@@ -741,6 +741,11 @@ export const zhHant: Catalog = {
   'play.pairedActor': '搭檔對局：目前由玩家 {actor}／2 行動',
   'play.turnClock': '建議回合計時：{seconds} 秒',
   'play.turnClockNone': '未啟用回合計時',
+  'play.turnClock.remaining': '建議回合計時：剩餘 {time}',
+  'play.turnClock.remainingShort': '剩 {time}',
+  'play.turnClock.overdue': '建議回合計時已逾時 {time}',
+  'play.turnClock.overdueBadge': '已逾時 +{time}',
+  'play.turnClock.overdueAnnouncement': '建議回合計時已逾時。',
 
   // --- command lifecycle ---------------------------------------------------
   'command.submitting': '送出中…結果尚未確認。',
