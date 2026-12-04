@@ -218,6 +218,7 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
         : `bridge-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${++bridgeNonce}`;
   }
   const inFlightRef = useRef(false);
+  const matchEpochRef = useRef(0);
   const liveEventsRef = useRef<GameEvent[]>([]);
   const lastCommittedRef = useRef<{ matchTag: string; mode: 'live' | 'replay'; seq: number }>({
     matchTag: props.view.matchTag,
@@ -268,10 +269,18 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
 
   // 將平台傳入的 view / viewer / seats / locale / mode 同步進 Katan 的 TableState
   useLayoutEffect(() => {
-    const resetEpoch =
+    const matchOrModeChanged =
       lastCommittedRef.current.matchTag !== props.view.matchTag ||
-      lastCommittedRef.current.mode !== props.mode ||
+      lastCommittedRef.current.mode !== props.mode;
+    const resetEpoch =
+      matchOrModeChanged ||
       (props.mode === 'replay' && props.view.seq < lastCommittedRef.current.seq);
+    if (matchOrModeChanged) {
+      matchEpochRef.current += 1;
+      inFlightRef.current = false;
+      dispatch({ type: 'command', event: { kind: 'clear' } });
+      dispatch({ type: 'selection', selection: EMPTY_SELECTION });
+    }
     if (resetEpoch) {
       replayEpochRef.current = effectiveEpoch;
       syncGenRef.current += 1;
@@ -283,7 +292,7 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
       seq: props.view.seq,
     };
     const currentCmd = stateRef.current.command;
-    if (currentCmd?.status === 'unknown') {
+    if (!matchOrModeChanged && currentCmd?.status === 'unknown') {
       const resolved = resolveAgainstView(currentCmd, props.view, mySeat);
       if (resolved?.outcome === 'accepted') {
         dispatch({
@@ -385,6 +394,12 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
       return null;
     }
     inFlightRef.current = true;
+    const submittedMatchEpoch = matchEpochRef.current;
+    const submittedMatchTag = currentProps.view.matchTag;
+    const isStaleMatch = () =>
+      matchEpochRef.current !== submittedMatchEpoch ||
+      propsRef.current.view.matchTag !== submittedMatchTag ||
+      propsRef.current.mode !== 'live';
     const baseRevision = current.game?.revision ?? currentProps.view.seq;
     const commandId = `${bridgeIdRef.current}-${++commandNonce}`;
     // 初次送出同意或結算時鎖定當下看到的 offerRevision，確保遇 stale 重試不會靜默套用到改版後的新條款。
@@ -407,6 +422,7 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
       event: { kind: 'begin', commandId, labelId, command: outboundCommand, baseRevision },
     });
     const finishAmbiguousAck = () => {
+      if (isStaleMatch()) return null;
       const latestProps = propsRef.current;
       const latestSeat = latestProps.viewer.kind === 'seat' ? latestProps.viewer.seat : null;
       const resolved = resolveAgainstView({ commandId, baseRevision }, latestProps.view, latestSeat);
@@ -435,6 +451,7 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
     };
     try {
       const res = await currentProps.send({ ...outboundCommand, opId: commandId } as KatanCommand);
+      if (isStaleMatch()) return null;
       if (res.ok) {
         const receipt = { commandId, outcome: 'accepted' as const, revision: baseRevision, events: [] };
         dispatch({ type: 'command', event: { kind: 'receipt', receipt } });
@@ -462,9 +479,12 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
       dispatch({ type: 'command', event: { kind: 'receipt', receipt } });
       return receipt;
     } catch {
+      if (isStaleMatch()) return null;
       return finishAmbiguousAck();
     } finally {
-      inFlightRef.current = false;
+      if (matchEpochRef.current === submittedMatchEpoch) {
+        inFlightRef.current = false;
+      }
     }
   }, []);
 

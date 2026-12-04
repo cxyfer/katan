@@ -1366,4 +1366,76 @@ describe('katanClient hosted UI components', () => {
     fireEvent.keyDown(document.body, { key: 'Escape' });
     expect(within(t1).getByTestId('tool-panel-log').hidden).toBe(true);
   });
+
+  it('clears unknown command state on matchTag change and ignores late send resolution from the previous match', async () => {
+    const seats = makeSeats(3);
+    const { state } = advancePastSetup(71);
+    const viewA: KatanHostedView = { ...katanModule.view(state, seatViewer(0)), matchTag: 'match-a', seq: 25 };
+    const viewB: KatanHostedView = { ...katanModule.view(state, seatViewer(0)), matchTag: 'match-b', seq: 1 };
+    const viewC: KatanHostedView = { ...katanModule.view(state, seatViewer(0)), matchTag: 'match-c', seq: 1 };
+
+    let resolvePending!: (result: SendResult) => void;
+    let rejectPending!: (err: unknown) => void;
+    const send = vi.fn(() => new Promise<SendResult>((res, rej) => {
+      resolvePending = res;
+      rejectPending = rej;
+    }));
+
+    const baseProps = {
+      viewer: { kind: 'seat', seat: 0 } as const,
+      legal: [],
+      pending: katanModule.pending(state),
+      deadlines: {},
+      banks: { 0: 300_000, 1: 300_000, 2: 300_000 },
+      timeBankMs: 300_000,
+      eventSeq: 1,
+      queued: null,
+      seats,
+      locale: 'en' as const,
+      t: makeTranslator('en'),
+      serverNow: () => 0,
+      send,
+      mode: 'live' as const,
+    };
+
+    const { rerender } = render(
+      <katanClient.Table {...baseProps} view={viewA} events={[...viewA.initialEvents]} />,
+    );
+
+    // 1. 對局 A 送出指令逾時進入 unknown 狀態
+    fireEvent.click(screen.getByTestId('prompt-roll'));
+    await act(async () => {
+      resolvePending({ ok: false, messageKey: 'platform.err.timeout' });
+    });
+    expect(screen.getByTestId('command-status').getAttribute('data-status')).toBe('unknown');
+
+    // 2. 切換到 seq 更小的對局 B：必須立刻清除 unknown 狀態且解除送出鎖定
+    rerender(<katanClient.Table {...baseProps} view={viewB} events={[...viewB.initialEvents]} eventSeq={2} />);
+    expect(screen.queryByTestId('command-status')).toBeNull();
+
+    // 3. 在對局 B 送出一筆尚未完成的指令，途中切換到對局 C，隨後讓對局 B 的舊請求逾時/失敗返回
+    fireEvent.click(screen.getByTestId('prompt-roll'));
+    rerender(<katanClient.Table {...baseProps} view={viewC} events={[...viewC.initialEvents]} eventSeq={3} />);
+    await act(async () => {
+      resolvePending({ ok: false, messageKey: 'platform.err.timeout' });
+    });
+    expect(screen.queryByTestId('command-status')).toBeNull();
+
+    // 對局 C 自己送出的請求也必須正常運作，且即使前筆改以 reject 遲到也不得干擾
+    fireEvent.click(screen.getByTestId('prompt-roll'));
+    const callsOnC = send.mock.calls.length;
+    expect(callsOnC).toBe(3);
+    rerender(
+      <katanClient.Table
+        {...baseProps}
+        view={{ ...viewC, matchTag: 'match-d' }}
+        events={[...viewC.initialEvents]}
+        eventSeq={4}
+      />,
+    );
+    await act(async () => {
+      rejectPending(new Error('late network drop'));
+    });
+    expect(screen.queryByTestId('command-status')).toBeNull();
+  });
 });
