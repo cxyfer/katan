@@ -363,7 +363,11 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
       sendChat: noopAsync,
       retryChat: noopAsync,
       setChatDraft: () => undefined,
-      toggleMute: (playerId) => dispatch({ type: 'chat', event: { kind: 'toggle-mute', playerId } }),
+      toggleMute: (playerId) =>
+        dispatch({
+          type: 'chat',
+          event: { kind: stateRef.current.chat.muted.includes(playerId) ? 'unmute' : 'mute', playerId },
+        }),
       setTradeAutoDecline: (value) => dispatch({ type: 'trade-auto-decline', value }),
       markNewsSeen: () => undefined,
       selectTarget: (selection) => dispatch({ type: 'selection', selection }),

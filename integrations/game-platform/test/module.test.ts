@@ -81,9 +81,9 @@ describe('katanModule SDK contract', () => {
       determinism: true,
       choose: chooseFastStep,
       seats: ({ seatCount, rng }) =>
-        Array.from({ length: seatCount }, (_, i) => ({
-          attributes: i === 0 ? { preferredColor: rng.pick(PLAYER_COLORS) } : {},
-        })),
+        Array.from({ length: seatCount }, (_, i): SeatInit =>
+          i === 0 ? { attributes: { preferredColor: rng.pick(PLAYER_COLORS) } } : { attributes: {} },
+        ),
     });
     expect(report.failures).toEqual([]);
     expect(report.games).toBe(4);
@@ -168,7 +168,7 @@ describe('katanModule SDK contract', () => {
     expect(vertexWithP1).toBeGreaterThanOrEqual(0);
     const topo = getTopology(hacked.game.board.layout.topologyId);
     const targetHex = topo.vertices[vertexWithP1]!.hexes.find(
-      (hex) => hex !== hacked.game.board.robber && hacked.game.board.terrain[hex] !== 'sea',
+      (hex) => hex !== hacked.game.board.robber && hacked.game.board.layout.terrain[hex] !== 'sea',
     )!;
     const kRes = katanModule.apply(hacked, 0, { type: 'dev.playKnight', hex: targetHex });
     expect(kRes.ok).toBe(true);

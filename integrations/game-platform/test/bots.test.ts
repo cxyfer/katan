@@ -1,5 +1,5 @@
 import { rngFromInt, seatViewer, seedFromString, unpackBotDecision } from '@platform/game-sdk';
-import { trackTable } from '@katan/bots';
+import { trackTable } from '../../../packages/bots/src/tracker.ts';
 import type { GameEvent } from '@katan/rules';
 import { describe, expect, it, vi } from 'vitest';
 import {

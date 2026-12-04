@@ -29,7 +29,7 @@ describe('hosted bundle isolation & build output', () => {
 
     const npmrc = readFileSync(resolve(pkgRoot, '.npmrc'), 'utf8');
     expect(npmrc).toContain('@cxyfer:registry=https://npm.pkg.github.com');
-    expect(npmrc).toContain('//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN:-}');
+    expect(npmrc).toContain('//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}');
     expect(npmrc).not.toMatch(/gh[po]_|github_pat_/);
 
     const hostedEntry = readFileSync(resolve(repoRoot, 'packages/web/src/hosted.ts'), 'utf8');

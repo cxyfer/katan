@@ -324,10 +324,11 @@ describe('katanClient hosted UI components', () => {
     expect(summary.detail).toContain('10 VP');
     expect(katanClient.formatStat?.('victoryPoints', 10, 'en')).toBe('10');
 
+    const ResultsSummary = katanClient.ResultsSummary!;
     const { container } = render(
       <>
         <katanClient.RulesHelp locale="en" t={t} />
-        <katanClient.ResultsSummary
+        <ResultsSummary
           outcome={{
             seats: [
               { seat: 0, result: 'win', team: 'p0' },
