@@ -504,11 +504,14 @@ export type ServerMessage =
    * `entryEpoch` 都是 null。`entryEpoch` 是這個身分在該房「目前」的進房世代，
    * 離開時帶回 `POST /api/rooms/:roomId/leave` 的 body。
    */
-  | { type: 'unsubscribed'; payload: { roomId: string | null; entryEpoch: number | null } };
+  | { type: 'unsubscribed'; payload: { roomId: string | null; entryEpoch: number | null } }
+  /** 同一席位在該房間被較新連線或 `reclaim` 接手控制權；舊連線必須轉為唯讀並提示使用者。 */
+  | { type: 'superseded'; payload: { roomId: string } };
 
 export type ClientMessage =
   | { type: 'ping' }
   | { type: 'subscribe'; payload: { roomId?: string; gameId?: string } }
+  | { type: 'reclaim'; payload: { roomId: string } }
   | { type: 'command'; payload: { gameId: string } & CommandRequest }
   | { type: 'chat'; payload: { roomId: string; clientMessageId: string; text: string } };
 
