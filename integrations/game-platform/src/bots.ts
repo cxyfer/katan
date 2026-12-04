@@ -17,9 +17,6 @@ import { GAME_ID, type KatanCommand, type KatanHostedView } from './module.ts';
 
 export const OFFER_COLLECT_MS = 6_000;
 export const OFFER_PATIENCE_RECHECK_MS = 14_000;
-const MAX_TRACKED_OFFERS = 512;
-
-type OfferStage = 0 | 1 | 2;
 
 const LEVEL_MAP: Record<SdkBotLevel, KatanBotLevel> = {
   easy: 'easy',
@@ -48,31 +45,16 @@ export function reconstructEvents(
   return [...bySeq.values()].sort((a, b) => a.seq - b.seq);
 }
 
-function gameSignature(view: KatanHostedView): string {
-  if (typeof view.matchTag === 'string' && view.matchTag.length > 0) return view.matchTag;
-  return `${view.board.terrain.slice(0, 6).join(',')}:${view.players.map((p) => p.id).join(',')}`;
-}
-
-function stageToPhase(stage: OfferStage): OfferPhase {
-  if (stage === 0) return 'collecting';
-  if (stage === 1) return 'ready';
+function attemptToPhase(attempt: number): OfferPhase {
+  if (attempt <= 0) return 'collecting';
+  if (attempt === 1) return 'ready';
   return 'expired';
 }
 
 export function createKatanBots(): BotProvider<KatanHostedView, KatanCommand, GameEvent> {
-  const offerStages = new Map<string, OfferStage>();
-
-  const setBoundedStage = (key: string, stage: OfferStage): void => {
-    offerStages.delete(key);
-    offerStages.set(key, stage);
-    while (offerStages.size > MAX_TRACKED_OFFERS) {
-      const oldest = offerStages.keys().next().value;
-      if (oldest === undefined) break;
-      offerStages.delete(oldest);
-    }
-  };
-
-  const makePolicy = (sdkLevel: SdkBotLevel): BotPolicy<KatanHostedView, KatanCommand, GameEvent, BotDecision<KatanCommand>> => {
+  const makePolicy = (
+    sdkLevel: SdkBotLevel,
+  ): BotPolicy<KatanHostedView, KatanCommand, GameEvent, BotDecision<KatanCommand>> => {
     const katanLevel = LEVEL_MAP[sdkLevel];
     const underlying = createBotPolicy(katanLevel);
 
@@ -84,22 +66,17 @@ export function createKatanBots(): BotProvider<KatanHostedView, KatanCommand, Ga
         const botView: GameView = { ...input.view, events };
         if (botView.result) return { cmd: null };
 
-        const sig = gameSignature(input.view);
-        const prefix = `${sig}:${selfId}:`;
+        // 完全無狀態：依平台於同一 (version, window) 下提供的 recheckAttempt 判斷提案階段，
+        // 讓跨 worker BotPool 實例結果完全一致，也不會因他人的 trade.respond 提前結束收集期。
+        const attempt = input.recheckAttempt ?? 0;
+        const phase = attemptToPhase(attempt);
+
         const myOpen = botView.offers.filter(
           (offer) => offer.from === selfId && offer.status === 'open' && offer.windowId === botView.windowId,
         );
-        const openKeys = new Set(myOpen.map((offer) => `${prefix}${offer.id}:${offer.revision}`));
-        for (const existingKey of [...offerStages.keys()]) {
-          if (existingKey.startsWith(prefix) && !openKeys.has(existingKey)) {
-            offerStages.delete(existingKey);
-          }
-        }
-
         const offerPhases: Record<string, OfferPhase> = {};
         for (const offer of myOpen) {
-          const key = `${prefix}${offer.id}:${offer.revision}`;
-          offerPhases[offer.id] = stageToPhase(offerStages.get(key) ?? 0);
+          offerPhases[offer.id] = phase;
         }
 
         const seed = input.rng.u32();
@@ -126,16 +103,8 @@ export function createKatanBots(): BotProvider<KatanHostedView, KatanCommand, Ga
 
         if (waitingOnOwnOffers) {
           const primary = myOpen[0]!;
-          const key = `${prefix}${primary.id}:${primary.revision}`;
-          const stage = offerStages.get(key) ?? 0;
-          if (stage === 0) {
-            setBoundedStage(key, 1);
-            return { cmd: null, recheckAfterMs: OFFER_COLLECT_MS };
-          }
-          if (stage === 1) {
-            setBoundedStage(key, 2);
-            return { cmd: null, recheckAfterMs: OFFER_PATIENCE_RECHECK_MS };
-          }
+          if (attempt <= 0) return { cmd: null, recheckAfterMs: OFFER_COLLECT_MS };
+          if (attempt === 1) return { cmd: null, recheckAfterMs: OFFER_PATIENCE_RECHECK_MS };
           return { type: 'trade.withdraw', offerId: primary.id };
         }
 

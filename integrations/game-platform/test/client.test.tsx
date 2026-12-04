@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COMMAND_ERROR_CODES, createPlayerStats } from '@katan/rules';
 import type { GameEvent } from '@katan/protocol';
 import { OMNISCIENT, rngFromInt, seatViewer, seedFromString } from '@platform/game-sdk';
-import { interpolate, type Locale, type TableSeat } from '@platform/ui-kit';
+import { interpolate, type Locale, type SendResult, type TableSeat } from '@platform/ui-kit';
 import { resolvePortalTarget } from '@katan/web/hosted';
 import katanEntry, { katanClient } from '../src/client.tsx';
 import { KATAN_MESSAGES } from '../src/messages.ts';
-import { GAME_ID, RULESET_BASE, katanModule } from '../src/module.ts';
+import { GAME_ID, RULESET_BASE, katanModule, type KatanHostedState } from '../src/module.ts';
 
 // jsdom 缺少 matchMedia / ResizeObserver / scrollTo；比照 @katan/web 測試環境提供最小實作，
 // 並強制 ?renderer=svg 避免載入無 WebGL 的 3D Canvas。
@@ -191,9 +191,10 @@ describe('katanClient hosted UI components', () => {
     expect(screen.getByTestId('tool-panel-sound').hidden).toBe(false);
     expect(screen.getByTestId('sound-mute')).toBeTruthy();
 
-    // Portal helper 在託管環境應定位到 .katan-table-root 而非 document.body
+    // Portal helper 在託管環境應透過 contextRoot 或祖先 .katan-table-root 定位，不應靠全域 querySelector
     expect(resolvePortalTarget(root)).toBe(root);
-    expect(resolvePortalTarget(null)).toBe(root);
+    expect(resolvePortalTarget(null, root)).toBe(root);
+    expect(resolvePortalTarget(null)).toBe(document.body);
   });
 
   it('falls back to document.body in standalone mode (no .katan-table-root)', () => {
@@ -362,5 +363,234 @@ describe('katanClient hosted UI components', () => {
     expect(results.classList.contains('katan-table-root--summary')).toBe(true);
     expect(results.textContent).toContain('Alice wins (10 VP)');
     expect(container.querySelector('[data-testid="game-stats"]')).toBeTruthy();
+  });
+
+  it('guards double-clicks, locks unknown on timeout until seq advances, and maps errors without error.unknown wrapping', async () => {
+    const seats = makeSeats(3);
+    let state = katanModule.setup(RULESET_BASE, { setupMode: 'fixed', orderMode: 'join' }, 3, seedFromString('cmd-guard-test'));
+    const rng = rngFromInt(12);
+    for (let i = 0; i < 12; i++) {
+      const p = katanModule.pending(state)[0]!;
+      const cmd = katanModule.sampleCommand!(katanModule.view(state, seatViewer(p.seat)), p.seat, rng)!;
+      const r = katanModule.apply(state, p.seat, cmd);
+      if (!r.ok) throw new Error(r.code);
+      state = r.state;
+    }
+
+    const view = katanModule.view(state, seatViewer(0));
+    const pending = katanModule.pending(state);
+    let resolveDeferred!: (res: SendResult) => void;
+    const send = vi.fn(
+      () =>
+        new Promise<SendResult>((resolve) => {
+          resolveDeferred = resolve;
+        }),
+    );
+
+    const baseProps = {
+      viewer: { kind: 'seat', seat: 0 } as const,
+      legal: [],
+      pending,
+      deadlines: {},
+      banks: { 0: 300_000, 1: 300_000, 2: 300_000 },
+      timeBankMs: 300_000,
+      events: [...view.initialEvents],
+      eventSeq: 1,
+      queued: null,
+      seats,
+      locale: 'en' as const,
+      t: makeTranslator('en'),
+      serverNow: () => 0,
+      send,
+      mode: 'live' as const,
+    };
+
+    const { rerender } = render(<katanClient.Table {...baseProps} view={view} />);
+    const rollBtn = await screen.findByTestId('prompt-roll');
+
+    // 連續點擊兩次只能送出一次請求
+    fireEvent.click(rollBtn);
+    fireEvent.click(rollBtn);
+    expect(send).toHaveBeenCalledTimes(1);
+
+    // platform.err.timeout 進入 unknown（禁止盲目重送），渲染 command-resolve
+    await act(async () => {
+      resolveDeferred({ ok: false, messageKey: 'platform.err.timeout' });
+    });
+    expect(screen.getByTestId('command-status').getAttribute('data-status')).toBe('unknown');
+    expect(screen.getByTestId('command-resolve')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('prompt-roll'));
+    expect(send).toHaveBeenCalledTimes(1);
+
+    // view.seq 前進後自動解除 unknown 鎖定
+    rerender(<katanClient.Table {...baseProps} view={{ ...view, seq: view.seq + 1 }} eventSeq={2} />);
+    expect(screen.queryByTestId('command-resolve')).toBeNull();
+
+    // 各類決定性拒絕皆直接對映 Katan 錯誤碼，不應被 error.unknown 雙重包裝
+    for (const messageKey of ['platform.err.not-pending', 'katan.err.bad-command'] as const) {
+      send.mockImplementationOnce(async () => ({ ok: false, messageKey }));
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('prompt-roll'));
+      });
+      const status = screen.getByTestId('command-status');
+      expect(status.getAttribute('data-status')).toBe('rejected');
+      expect(status.textContent).not.toContain('unrecognised error');
+      expect(status.textContent).not.toContain('無法辨識的錯誤');
+    }
+
+    // stale-version 進入 stale 並可透過 refreshSnapshot 轉為可重試狀態
+    send.mockImplementationOnce(async () => ({ ok: false, messageKey: 'platform.err.stale-version' }));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('prompt-roll'));
+    });
+    expect(screen.getByTestId('command-status').getAttribute('data-status')).toBe('stale');
+    expect(screen.getByTestId('command-status').textContent).not.toContain('unrecognised error');
+    fireEvent.click(screen.getByTestId('command-refresh'));
+    expect(screen.getByTestId('command-status').getAttribute('data-status')).toBe('rejected');
+  });
+
+  it('renders TimerRing HUD only when live deadlines exist', async () => {
+    const seats = makeSeats(3);
+    const state = katanModule.setup(RULESET_BASE, { setupMode: 'fixed', orderMode: 'join' }, 3, seedFromString('timer-hud'));
+    const view = katanModule.view(state, seatViewer(0));
+    const common = {
+      view,
+      viewer: { kind: 'seat', seat: 0 } as const,
+      legal: [],
+      pending: katanModule.pending(state),
+      banks: { 0: 120_000, 1: 120_000, 2: 120_000 },
+      timeBankMs: 120_000,
+      events: [...view.initialEvents],
+      eventSeq: 1,
+      queued: null,
+      seats,
+      locale: 'en' as const,
+      t: makeTranslator('en'),
+      serverNow: () => 10_000,
+      send: async () => ({ ok: true as const }),
+    };
+
+    const { rerender } = render(<katanClient.Table {...common} deadlines={{ 0: 35_000 }} mode="live" />);
+    const timerHud = await screen.findByTestId('hosted-turn-timer');
+    expect(within(timerHud).getByRole('timer')).toBeTruthy();
+    expect(timerHud.textContent).toContain('Player 1');
+
+    // 無截止時間（不計時）與重播模式都不渲染計時器
+    rerender(<katanClient.Table {...common} deadlines={{}} mode="live" />);
+    expect(screen.queryByTestId('hosted-turn-timer')).toBeNull();
+
+    rerender(<katanClient.Table {...common} deadlines={{ 0: 35_000 }} mode="replay" />);
+    expect(screen.queryByTestId('hosted-turn-timer')).toBeNull();
+  });
+
+  it('isolates Dialog portals per KatanHostedTable instance via PortalTargetContext', async () => {
+    const seats = makeSeats(3);
+    let state = katanModule.setup(RULESET_BASE, { setupMode: 'fixed', orderMode: 'join' }, 3, seedFromString('multi-portal'));
+    const rng = rngFromInt(42);
+    for (let i = 0; i < 12; i++) {
+      const p = katanModule.pending(state)[0]!;
+      const cmd = katanModule.sampleCommand!(katanModule.view(state, seatViewer(p.seat)), p.seat, rng)!;
+      const r = katanModule.apply(state, p.seat, cmd);
+      if (!r.ok) throw new Error(r.code);
+      state = r.state;
+    }
+    const forced: KatanHostedState = structuredClone(state);
+    forced.game.turn.phase = 'action';
+    forced.game.turn.dice = [3, 5];
+    forced.game.players[0]!.resources.lumber += 2;
+    forced.game.players[1]!.resources.ore += 2;
+    const offered = katanModule.apply(forced, 0, { type: 'trade.offer', to: 'all', give: { lumber: 1 }, want: { ore: 1 } });
+    if (!offered.ok) throw new Error(offered.code);
+    const offerId = offered.state.game.offers[0]!.id;
+    const consented = katanModule.apply(offered.state, 1, { type: 'trade.respond', offerId, response: 'consented' });
+    if (!consented.ok) throw new Error(consented.code);
+
+    const view = katanModule.view(consented.state, seatViewer(0));
+    const props = {
+      view,
+      viewer: { kind: 'seat', seat: 0 } as const,
+      legal: [],
+      pending: katanModule.pending(consented.state),
+      deadlines: {},
+      banks: { 0: 300_000, 1: 300_000, 2: 300_000 },
+      timeBankMs: 300_000,
+      events: [...view.initialEvents],
+      eventSeq: 1,
+      queued: null,
+      seats,
+      locale: 'en' as const,
+      t: makeTranslator('en'),
+      serverNow: () => 0,
+      send: async () => ({ ok: true as const }),
+      mode: 'live' as const,
+    };
+
+    render(
+      <div data-testid="two-tables">
+        <katanClient.Table {...props} />
+        <katanClient.Table {...props} />
+      </div>,
+    );
+
+    const roots = screen.getAllByTestId('katan-table-root');
+    expect(roots).toHaveLength(2);
+    const table1 = roots[0]!;
+    const table2 = roots[1]!;
+
+    fireEvent.click(within(table2).getByTestId('tool-tab-trade'));
+    fireEvent.click(within(table2).getByTestId(`settle-${offerId}`));
+
+    const dialog = within(table2).getByTestId('settle-dialog');
+    expect(table2.contains(dialog)).toBe(true);
+    expect(table1.contains(dialog)).toBe(false);
+    expect(document.activeElement).toBe(dialog);
+  });
+
+  it('disables exchange and trade submission controls in seat-perspective replay mode', async () => {
+    const seats = makeSeats(3);
+    let state = katanModule.setup(RULESET_BASE, { setupMode: 'fixed', orderMode: 'join' }, 3, seedFromString('replay-readonly'));
+    const rng = rngFromInt(31);
+    for (let i = 0; i < 12; i++) {
+      const p = katanModule.pending(state)[0]!;
+      const cmd = katanModule.sampleCommand!(katanModule.view(state, seatViewer(p.seat)), p.seat, rng)!;
+      const r = katanModule.apply(state, p.seat, cmd);
+      if (!r.ok) throw new Error(r.code);
+      state = r.state;
+    }
+    const forced: KatanHostedState = structuredClone(state);
+    forced.game.turn.phase = 'action';
+    forced.game.turn.dice = [2, 6];
+    forced.game.players[0]!.resources.lumber = 4;
+
+    const view = katanModule.view(forced, seatViewer(0));
+    render(
+      <katanClient.Table
+        view={view}
+        viewer={{ kind: 'seat', seat: 0 }}
+        legal={[]}
+        pending={katanModule.pending(forced)}
+        deadlines={{}}
+        banks={{ 0: 300_000, 1: 300_000, 2: 300_000 }}
+        timeBankMs={300_000}
+        events={[...view.initialEvents]}
+        eventSeq={1}
+        queued={null}
+        seats={seats}
+        locale="en"
+        t={makeTranslator('en')}
+        serverNow={() => 0}
+        send={async () => ({ ok: false, messageKey: 'replay.readonly' })}
+        mode="replay"
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId('tool-tab-exchange'));
+    expect((screen.getByTestId('bank-submit') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId('bank-hold')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('tool-tab-trade'));
+    expect((screen.getByTestId('create-offer') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId('trade-hold')).toBeTruthy();
   });
 });

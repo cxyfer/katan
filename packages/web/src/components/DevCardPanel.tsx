@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useContext, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '../i18n/context.tsx';
 import { blocksNewCommands } from '../state/commands.ts';
@@ -7,7 +7,7 @@ import { followUpsHeld, shownBank } from '../state/table.ts';
 import type { TableController } from '../state/useTable.ts';
 import { GameIcon } from './GameArt.tsx';
 import { DevCardArt } from './DevCardArt.tsx';
-import { resolvePortalTarget } from './portalTarget.ts';
+import { PortalTargetContext, resolvePortalTarget } from './portalTarget.ts';
 import '../styles/card-drag.css';
 
 const PLAYABLE = new Set(['knight', 'roadBuilding', 'yearOfPlenty', 'monopoly']);
@@ -52,6 +52,7 @@ export function DevCardPanel({ controller, embedded = false, handStyle, handExpa
   onCardDrag?: (phase: 'start' | 'cancel' | 'drop') => void;
 }) {
   const t = useT();
+  const portalRoot = useContext(PortalTargetContext);
   const { state, actions } = controller;
   const [inspected, setInspected] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragView | null>(null);
@@ -204,8 +205,9 @@ export function DevCardPanel({ controller, embedded = false, handStyle, handExpa
     ? null
     : (document.fullscreenElement ??
       panelRef.current?.closest('[data-board-stage]') ??
-      document.querySelector('[data-board-stage]') ??
-      resolvePortalTarget(panelRef.current));
+      portalRoot?.querySelector('[data-board-stage]') ??
+      (portalRoot ? null : document.querySelector('[data-board-stage]')) ??
+      resolvePortalTarget(panelRef.current, portalRoot));
   const dragLayer = drag && stage ? createPortal(<div className="card-drag" data-testid="card-drag" data-armed={drag.armed ? 'true' : undefined}>
     <div className="card-drag__held" style={{ left: drag.x, top: drag.y }} aria-hidden="true">
       <div className={`card-drag__ghost development-card--${drag.card}`}>

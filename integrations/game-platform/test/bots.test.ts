@@ -75,7 +75,7 @@ describe('katanBots provider', () => {
     }
   });
 
-  it('progresses open trade offer phases purely (6_000 -> 14_000 -> expired) without Date.now()', () => {
+  it('progresses open trade offer phases statelessly via recheckAttempt across BotProvider instances without Date.now()', () => {
     const dateNowSpy = vi.spyOn(Date, 'now').mockImplementation(() => {
       throw new Error('Date.now must not be called in pure bot policy');
     });
@@ -102,24 +102,85 @@ describe('katanBots provider', () => {
         .filter((e): e is GameEvent => e !== null);
       const offerId = v0.offers.find((o) => o.status === 'open')!.id;
 
-      const bots = createKatanBots();
+      // 不同的 createKatanBots() 實例依 recheckAttempt 0 -> 1 -> 2 必須產出完全相同的決策
+      const botsA = createKatanBots();
+      const botsB = createKatanBots();
+      const botsC = createKatanBots();
+
       const d1 = unpackBotDecision(
-        bots.policies.normal!.decide({ view: v0, seat: 0, legal: [], budgetMs: 200, rng: rngFromInt(1), events: ev0 }),
+        botsA.policies.normal!.decide({ view: v0, seat: 0, legal: [], budgetMs: 200, rng: rngFromInt(1), events: ev0, recheckAttempt: 0 }),
         commandSchema,
       );
       expect(d1).toEqual({ cmd: null, recheckAfterMs: OFFER_COLLECT_MS });
 
+      // 中途有人回應（view.seq 前進、recheckAttempt 重置為 0）仍應保持 collecting，不得提前退場或結算
+      const responded = katanModule.apply(offered.state, 1, { type: 'trade.respond', offerId, response: 'declined' });
+      expect(responded.ok).toBe(true);
+      if (!responded.ok) return;
+      const v0AfterReply = katanModule.view(responded.state, seatViewer(0));
+      const ev0AfterReply = [...fullHistory, ...responded.events]
+        .map((e) => katanModule.redact(e, seatViewer(0)))
+        .filter((e): e is GameEvent => e !== null);
+      const dAfterReply = unpackBotDecision(
+        createKatanBots().policies.normal!.decide({
+          view: v0AfterReply,
+          seat: 0,
+          legal: [],
+          budgetMs: 200,
+          rng: rngFromInt(4),
+          events: ev0AfterReply,
+          recheckAttempt: 0,
+        }),
+        commandSchema,
+      );
+      expect(dAfterReply).toEqual({ cmd: null, recheckAfterMs: OFFER_COLLECT_MS });
+
       const d2 = unpackBotDecision(
-        bots.policies.normal!.decide({ view: v0, seat: 0, legal: [], budgetMs: 200, rng: rngFromInt(2), events: ev0 }),
+        botsB.policies.normal!.decide({
+          view: v0AfterReply,
+          seat: 0,
+          legal: [],
+          budgetMs: 200,
+          rng: rngFromInt(2),
+          events: ev0AfterReply,
+          recheckAttempt: 1,
+        }),
         commandSchema,
       );
       expect(d2).toEqual({ cmd: null, recheckAfterMs: OFFER_PATIENCE_RECHECK_MS });
 
       const d3 = unpackBotDecision(
-        bots.policies.normal!.decide({ view: v0, seat: 0, legal: [], budgetMs: 200, rng: rngFromInt(3), events: ev0 }),
+        botsC.policies.normal!.decide({
+          view: v0AfterReply,
+          seat: 0,
+          legal: [],
+          budgetMs: 200,
+          rng: rngFromInt(3),
+          events: ev0AfterReply,
+          recheckAttempt: 2,
+        }),
         commandSchema,
       );
       expect(d3.cmd).toEqual({ type: 'trade.withdraw', offerId });
+
+      // 無提案時的 optional trade.counter：非行動者回傳 { cmd: null } 且不排程 recheck
+      const v1NoOffer = katanModule.view(forced, seatViewer(1));
+      const ev1NoOffer = history
+        .map((e) => katanModule.redact(e, seatViewer(1)))
+        .filter((e): e is GameEvent => e !== null);
+      const counterDecision = unpackBotDecision(
+        botsA.policies.normal!.decide({
+          view: v1NoOffer,
+          seat: 1,
+          legal: [],
+          budgetMs: 200,
+          rng: rngFromInt(9),
+          events: ev1NoOffer,
+          recheckAttempt: 0,
+        }),
+        commandSchema,
+      );
+      expect(counterDecision).toEqual({ cmd: null });
       expect(dateNowSpy).not.toHaveBeenCalled();
     } finally {
       dateNowSpy.mockRestore();

@@ -1,7 +1,7 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '../i18n/context.tsx';
-import { resolvePortalTarget } from './portalTarget.ts';
+import { PortalTargetContext, resolvePortalTarget } from './portalTarget.ts';
 
 /**
  * Modal dialog with the two accessibility behaviours that are easy to miss:
@@ -27,6 +27,7 @@ export function Dialog({
   labelledBy?: string;
 }) {
   const t = useT();
+  const portalRoot = useContext(PortalTargetContext);
   const anchorRef = useRef<HTMLSpanElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const restoreRef = useRef<Element | null>(null);
@@ -77,7 +78,7 @@ export function Dialog({
             <div className="dialog__body">{children}</div>
           </div>
         </div>,
-        resolvePortalTarget(anchorRef.current),
+        resolvePortalTarget(anchorRef.current, portalRoot),
       )}
     </>
   );

@@ -97,6 +97,35 @@
   .katan-table-root .screen--game > .table-fullscreen-error {
     translate: calc(-1 * env(safe-area-inset-right, 0px)) env(safe-area-inset-top, 0px);
   }
+  .katan-table-root .hosted-turn-timer {
+    position: absolute;
+    top: 10px;
+    right: 14px;
+    z-index: 45;
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    align-items: center;
+    pointer-events: none;
+  }
+  .katan-table-root .hosted-turn-timer__item {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    padding: .25rem .6rem .25rem .35rem;
+    background: #102b30eb;
+    border: 1px solid #8fa38b55;
+    border-radius: 999px;
+    box-shadow: 0 6px 18px #02111855;
+    font-size: .75rem;
+    color: var(--text);
+  }
+  .katan-table-root .hosted-turn-timer__name {
+    max-width: 9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 @layer base {

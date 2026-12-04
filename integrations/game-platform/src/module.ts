@@ -25,8 +25,6 @@ import {
 import { fallbackDecision } from '@katan/bots';
 import type { GameOrderMode } from '@katan/protocol';
 import {
-  makeRng,
-  rngStateFromSeed,
   type ApplyResult,
   type GameModule,
   type HiddenFact,
@@ -65,12 +63,14 @@ export interface KatanPrivateEventFact {
   visibleTo: SeatId[];
 }
 
+export type RngTuple = [number, number, number, number];
+
 export interface KatanHostedState {
   rulesetId: string;
   setupMode: SetupMode;
   orderMode: GameOrderMode;
   matchTag: string;
-  rngState: number;
+  rngState: RngTuple;
   seatToPlayerId: string[];
   initialEvents: GameEvent[];
   lastPrivateFacts: KatanPrivateEventFact[];
@@ -212,23 +212,65 @@ function platformSeatFromPlayerId(playerId: string): SeatId {
   return parsed;
 }
 
-function nextRng(seed: number): { rng: KatanRng; nextSeed: () => number } {
-  let a = seed >>> 0;
+function rotl32(x: number, k: number): number {
+  return ((x << k) | (x >>> (32 - k))) >>> 0;
+}
+
+function mix32(z: number): number {
+  let h = Math.imul(z ^ (z >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+function xoshiroStep(s: RngTuple): number {
+  const result = Math.imul(rotl32(Math.imul(s[1], 5), 7), 9) >>> 0;
+  const t = (s[1] << 9) >>> 0;
+  s[2] = (s[2] ^ s[0]) >>> 0;
+  s[3] = (s[3] ^ s[1]) >>> 0;
+  s[1] = (s[1] ^ s[2]) >>> 0;
+  s[0] = (s[0] ^ s[3]) >>> 0;
+  s[2] = (s[2] ^ t) >>> 0;
+  s[3] = rotl32(s[3], 11);
+  return result;
+}
+
+/**
+ * 吸收完整 seed 位元組並以 domain tag 分離公開版圖與私有遊戲亂數流，
+ * 避免從公開資訊回推未公開發展卡牌堆與後續擲骰。
+ */
+function seedRngState(seed: Uint8Array, domain: string): RngTuple {
+  const dom = new TextEncoder().encode(domain);
+  const st: RngTuple = [0x9e3779b9, 0x243f6a88, 0xb7e15162, 0x3c6ef372];
+  let idx = 0;
+  const absorb = (byte: number) => {
+    const lane = idx & 3;
+    st[lane] = mix32((st[lane]! ^ byte) + Math.imul(idx + 1, 0x9e3779b9));
+    idx++;
+  };
+  for (const b of dom) absorb(b);
+  absorb(0xff);
+  absorb(seed.length & 0xff);
+  absorb((seed.length >>> 8) & 0xff);
+  absorb((seed.length >>> 16) & 0xff);
+  for (const b of seed) absorb(b);
+  if ((st[0] | st[1] | st[2] | st[3]) === 0) st[0] = 0x9e3779b9;
+  for (let i = 0; i < 16; i++) xoshiroStep(st);
+  return st;
+}
+
+function nextRng(seed: RngTuple): { rng: KatanRng; nextState: () => RngTuple } {
+  const st: RngTuple = [seed[0], seed[1], seed[2], seed[3]];
   const rng: KatanRng = {
     int(maxExclusive: number): number {
       if (maxExclusive <= 0) throw new Error('maxExclusive must be positive');
       const limit = Math.floor(0x100000000 / maxExclusive) * maxExclusive;
       for (;;) {
-        a = (a + 0x6d2b79f5) >>> 0;
-        let t = a;
-        t = Math.imul(t ^ (t >>> 15), t | 1);
-        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-        const value = (t ^ (t >>> 14)) >>> 0;
+        const value = xoshiroStep(st);
         if (value < limit) return value % maxExclusive;
       }
     },
   };
-  return { rng, nextSeed: () => a >>> 0 };
+  return { rng, nextState: () => [st[0], st[1], st[2], st[3]] };
 }
 
 /** 兩階段無衝突配對玩家偏好顏色：第一輪依座位序先搶先得，第二輪為衝突或未設定者補上剩餘顏色。 */
@@ -272,10 +314,12 @@ function setup(
   }
   const parsed = (rulesetId === RULESET_PAIRED ? pairedOptionsSchema : baseOptionsSchema).parse(options ?? {});
   const profileId = rulesetId === RULESET_PAIRED ? 'base-paired-2025' : 'base-2025';
-  const sdkRng = makeRng(rngStateFromSeed(seed));
-  const initialSeed = sdkRng.u32();
-  const matchTag = (sdkRng.u32() ^ (initialSeed >>> 1)).toString(16).padStart(8, '0');
-  const { rng, nextSeed } = nextRng(initialSeed);
+
+  // 公開版圖與對局 tag 使用獨立 domain RNG；發展卡牌堆與後續對局轉移改用私有 domain RNG。
+  const boardRng = nextRng(seedRngState(seed, 'katan:board')).rng;
+  const tagState = seedRngState(seed, 'katan:tag');
+  const matchTag = (xoshiroStep(tagState) ^ xoshiroStep(tagState)).toString(16).padStart(8, '0');
+  const { rng: playRng, nextState: nextPlayState } = nextRng(seedRngState(seed, 'katan:play'));
 
   const colors = resolveSeatColors(seatCount, seats);
   const seatToPlayerId = Array.from({ length: seatCount }, (_, seat) => `p${seat}`);
@@ -284,14 +328,15 @@ function setup(
     nickname: `P${seat + 1}`,
     color: colors[seat]!,
   }));
-  const orderedPlayers = parsed.orderMode === 'random' ? shuffle(initialPlayers, rng) : initialPlayers;
+  const orderedPlayers = parsed.orderMode === 'random' ? shuffle(initialPlayers, boardRng) : initialPlayers;
 
   const game = createGame({
     profileId,
     players: orderedPlayers,
     setupMode: parsed.setupMode,
-    rng,
+    rng: boardRng,
   });
+  game.devDeck = shuffle(requireProfile(profileId).devDeck, playRng);
   const initialEvents = game.log.slice();
   game.log = [];
 
@@ -300,7 +345,7 @@ function setup(
     setupMode: parsed.setupMode,
     orderMode: parsed.orderMode,
     matchTag,
-    rngState: nextSeed(),
+    rngState: nextPlayState(),
     seatToPlayerId,
     initialEvents,
     lastPrivateFacts: [],
@@ -329,28 +374,37 @@ function pending(s: KatanHostedState): Pending[] {
   if (s.game.turn.phase === 'preroll') {
     return [{ seat: actorSeat, kind: 'turn.preroll', timeoutClass: 'turn' }];
   }
-  const list: Pending[] = [{ seat: actorSeat, kind: 'turn.action', timeoutClass: 'turn' }];
+  const activeItem: Pending = { seat: actorSeat, kind: 'turn.action', timeoutClass: 'turn' };
   if (s.game.turn.phase === 'action') {
-    const eligibleSeats = new Set<SeatId>();
-    for (const offer of s.game.offers) {
-      if (offer.status !== 'open' || offer.windowId !== s.game.windowId) continue;
-      for (const player of s.game.players) {
-        if (player.id === actorId || player.id === offer.from) continue;
-        if (offer.to === 'all' || offer.to === player.id) {
-          eligibleSeats.add(platformSeatFromPlayerId(player.id));
+    const profile = requireProfile(s.game.profileId);
+    const pairedBlocked = profile.paired && s.game.turn.pairedActor === 2;
+    if (!pairedBlocked) {
+      const respondSeats = new Set<SeatId>();
+      for (const offer of s.game.offers) {
+        if (offer.status !== 'open' || offer.windowId !== s.game.windowId) continue;
+        for (const player of s.game.players) {
+          if (player.id === actorId || player.id === offer.from) continue;
+          if (offer.to === 'all' || offer.to === player.id) {
+            respondSeats.add(platformSeatFromPlayerId(player.id));
+          }
         }
       }
-    }
-    for (const seat of [...eligibleSeats].sort((a, b) => a - b)) {
-      list.push({
-        seat,
-        kind: 'trade.respond',
-        timeoutClass: 'response',
-        optional: true,
-      });
+      const optionalItems: Pending[] = [];
+      for (const player of s.game.players) {
+        if (player.id === actorId) continue;
+        const seat = platformSeatFromPlayerId(player.id);
+        optionalItems.push({
+          seat,
+          kind: respondSeats.has(seat) ? 'trade.respond' : 'trade.counter',
+          timeoutClass: 'response',
+          optional: true,
+        });
+      }
+      optionalItems.sort((a, b) => a.seat - b.seat);
+      return [activeItem, ...optionalItems];
     }
   }
-  return list;
+  return [activeItem];
 }
 
 function apply(prev: KatanHostedState, seat: SeatId, cmd: KatanCommand): ApplyResult<KatanHostedState, GameEvent> {
@@ -361,7 +415,7 @@ function apply(prev: KatanHostedState, seat: SeatId, cmd: KatanCommand): ApplyRe
   if (!parsed.success) return err('bad-command');
   if (!pending(prev).some((item) => item.seat === seat)) return err('E_NOT_YOUR_TURN');
 
-  const { rng, nextSeed } = nextRng(prev.rngState);
+  const { rng, nextState } = nextRng(prev.rngState);
   const outcome = applyCommand(prev.game, actorId, parsed.data, rng);
   if (!outcome.ok) return err(outcome.error.code);
 
@@ -387,7 +441,7 @@ function apply(prev: KatanHostedState, seat: SeatId, cmd: KatanCommand): ApplyRe
     ok: true,
     state: {
       ...prev,
-      rngState: nextSeed(),
+      rngState: nextState(),
       lastPrivateFacts,
       game: nextGame,
     },

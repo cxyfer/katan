@@ -260,9 +260,11 @@ describe('katanModule SDK contract', () => {
     expect(settled.ok).toBe(true);
     if (!settled.ok) return;
 
-    // 結算後不應再有 optional trade.respond
+    // 結算後不再有 trade.respond，退回為可主動反提案的 trade.counter
     expect(katanModule.pending(settled.state)).toEqual([
       { seat: 0, kind: 'turn.action', timeoutClass: 'turn' },
+      { seat: 1, kind: 'trade.counter', timeoutClass: 'response', optional: true },
+      { seat: 2, kind: 'trade.counter', timeoutClass: 'response', optional: true },
     ]);
 
     // 驗證達到勝利點數後 outcome 成立、pending 清空且統計鍵與隊伍代號正確
@@ -283,5 +285,157 @@ describe('katanModule SDK contract', () => {
         expect(Object.keys(out!.stats![s.seat]!).sort()).toEqual(['knightsPlayed', 'longestRoad', 'victoryPoints']);
       }
     }
+  });
+
+  it('uses full 32-byte seed entropy and isolates public board stream from private devDeck/dice stream', () => {
+    const seedA = Uint8Array.from({ length: 32 }, (_, i) => (i < 4 ? 0xaa : i + 1));
+    const seedB = Uint8Array.from({ length: 32 }, (_, i) => (i < 4 ? 0xaa : i + 101));
+
+    const stateA = katanModule.setup(RULESET_BASE, { setupMode: 'variable', orderMode: 'random' }, 4, seedA);
+    const stateB = katanModule.setup(RULESET_BASE, { setupMode: 'variable', orderMode: 'random' }, 4, seedB);
+
+    const omniA = katanModule.view(stateA, OMNISCIENT);
+    const omniB = katanModule.view(stateB, OMNISCIENT);
+    expect(omniA.devDeck).not.toEqual(omniB.devDeck);
+    expect(stateA.rngState).not.toEqual(stateB.rngState);
+
+    // 同一 seed replay 必須完全一致
+    const rng = rngFromInt(77);
+    let cur = stateA;
+    const log: Array<{ seat: number; cmd: KatanCommand }> = [];
+    for (let i = 0; i < 16; i++) {
+      const p = katanModule.pending(cur)[0]!;
+      const cmd = katanModule.sampleCommand!(katanModule.view(cur, seatViewer(p.seat)), p.seat, rng)!;
+      const r = katanModule.apply(cur, p.seat, cmd);
+      expect(r.ok).toBe(true);
+      if (!r.ok) break;
+      log.push({ seat: p.seat, cmd });
+      cur = r.state;
+    }
+    const replayed = replay(katanModule, { rulesetId: RULESET_BASE, options: { setupMode: 'variable', orderMode: 'random' }, seatCount: 4, seed: seedA }, log);
+    expect(stateHash(replayed)).toBe(stateHash(cur));
+  });
+
+  it('allows non-active trade.counter offer when offers is empty and blocks it in pairedActor === 2', () => {
+    const seed = seedFromString('counter-offer-5p');
+    let state = katanModule.setup(RULESET_PAIRED, { setupMode: 'official', orderMode: 'join' }, 5, seed);
+    const rng = rngFromInt(55);
+    for (let i = 0; i < 20; i++) {
+      const p = katanModule.pending(state)[0]!;
+      const cmd = katanModule.sampleCommand!(katanModule.view(state, seatViewer(p.seat)), p.seat, rng)!;
+      const r = katanModule.apply(state, p.seat, cmd);
+      if (!r.ok) throw new Error(r.code);
+      state = r.state;
+    }
+
+    const actionState = structuredClone(state);
+    actionState.game.turn.phase = 'action';
+    actionState.game.turn.dice = [2, 6];
+    actionState.game.turn.pairedActor = 1;
+    actionState.game.offers = [];
+    actionState.game.players[1]!.resources.ore += 2;
+
+    const pend = katanModule.pending(actionState);
+    expect(pend[0]).toEqual({ seat: 0, kind: 'turn.action', timeoutClass: 'turn' });
+    expect(pend.slice(1)).toEqual([
+      { seat: 1, kind: 'trade.counter', timeoutClass: 'response', optional: true },
+      { seat: 2, kind: 'trade.counter', timeoutClass: 'response', optional: true },
+      { seat: 3, kind: 'trade.counter', timeoutClass: 'response', optional: true },
+      { seat: 4, kind: 'trade.counter', timeoutClass: 'response', optional: true },
+    ]);
+
+    const counterRes = katanModule.apply(actionState, 1, {
+      type: 'trade.offer',
+      to: 'p0',
+      give: { ore: 1 },
+      want: { lumber: 1 },
+    });
+    expect(counterRes.ok).toBe(true);
+
+    // 5-6 人搭檔第二行動窗口不可進行玩家交易：不發 trade.counter 且非行動者提案被拒
+    const pairedSecond = structuredClone(actionState);
+    pairedSecond.game.turn.pairedActor = 2;
+    expect(katanModule.pending(pairedSecond)).toEqual([
+      { seat: 0, kind: 'turn.action', timeoutClass: 'turn' },
+    ]);
+    const blocked = katanModule.apply(pairedSecond, 1, {
+      type: 'trade.offer',
+      to: 'p0',
+      give: { ore: 1 },
+      want: { lumber: 1 },
+    });
+    expect(blocked.ok).toBe(false);
+  });
+
+  it('redacts raw hidden player fields, dev.bought card, and robber.stole resource across viewers', () => {
+    const seed = seedFromString('raw-redaction');
+    let state = katanModule.setup(RULESET_BASE, { setupMode: 'fixed', orderMode: 'join' }, 3, seed);
+    const rng = rngFromInt(12);
+    for (let i = 0; i < 12; i++) {
+      const p = katanModule.pending(state)[0]!;
+      const cmd = katanModule.sampleCommand!(katanModule.view(state, seatViewer(p.seat)), p.seat, rng)!;
+      const r = katanModule.apply(state, p.seat, cmd);
+      if (!r.ok) throw new Error(r.code);
+      state = r.state;
+    }
+
+    // 1. 原始 view 欄位遮罩：spectator 與非本人座位不得看到 resources/devCards/newDevCards/ownScore/devDeck
+    const s0View = katanModule.view(state, seatViewer(0));
+    expect(s0View.devDeck).toBeUndefined();
+    expect(s0View.players.find((p) => p.id === 'p0')?.resources).toBeDefined();
+    expect(s0View.players.find((p) => p.id === 'p0')?.devCards).toBeDefined();
+    expect(s0View.players.find((p) => p.id === 'p1')?.resources).toBeUndefined();
+    expect(s0View.players.find((p) => p.id === 'p1')?.devCards).toBeUndefined();
+    expect(s0View.players.find((p) => p.id === 'p1')?.newDevCards).toBeUndefined();
+    expect(s0View.players.find((p) => p.id === 'p1')?.ownScore).toBeUndefined();
+
+    const specView = katanModule.view(state, SPECTATOR);
+    expect(specView.devDeck).toBeUndefined();
+    for (const p of specView.players) {
+      expect(p.resources).toBeUndefined();
+      expect(p.devCards).toBeUndefined();
+      expect(p.newDevCards).toBeUndefined();
+      expect(p.ownScore).toBeUndefined();
+    }
+
+    // 2. dev.bought 事件：僅買家與 omniscient 看得到 params.card；其他座位與 spectator 必須剝除
+    const buyState = structuredClone(state);
+    buyState.game.turn.phase = 'action';
+    buyState.game.turn.dice = [3, 5];
+    buyState.game.players[0]!.resources.wool += 1;
+    buyState.game.players[0]!.resources.grain += 1;
+    buyState.game.players[0]!.resources.ore += 1;
+    const bought = katanModule.apply(buyState, 0, { type: 'build.devCard' });
+    expect(bought.ok).toBe(true);
+    if (!bought.ok) return;
+    const boughtRaw = bought.events.find((e) => e.type === 'dev.bought')!;
+    expect(boughtRaw).toBeDefined();
+    expect(katanModule.redact(boughtRaw, seatViewer(0))?.params.card).toBeDefined();
+    expect(katanModule.redact(boughtRaw, OMNISCIENT)?.params.card).toBeDefined();
+    expect(katanModule.redact(boughtRaw, seatViewer(1))?.params.card).toBeUndefined();
+    expect(katanModule.redact(boughtRaw, SPECTATOR)?.params.card).toBeUndefined();
+
+    // 3. robber.stole 事件：僅行搶者(seat 0)、受害者(seat 1)與 omniscient 看得到 params.resource
+    const robState = structuredClone(bought.state);
+    robState.game.players[0]!.devCards.push('knight');
+    robState.game.players[1]!.resources.brick += 1;
+    const vP1 = robState.game.board.buildings.findIndex((b) => b?.player === 'p1');
+    const topo = getTopology(robState.game.board.layout.topologyId);
+    const hex = topo.vertices[vP1]!.hexes.find(
+      (h) => h !== robState.game.board.robber && robState.game.board.layout.terrain[h] !== 'sea',
+    )!;
+    const knightRes = katanModule.apply(robState, 0, { type: 'dev.playKnight', hex });
+    expect(knightRes.ok).toBe(true);
+    if (!knightRes.ok) return;
+    const stealRes = katanModule.apply(knightRes.state, 0, { type: 'pending.steal', victim: 'p1' });
+    expect(stealRes.ok).toBe(true);
+    if (!stealRes.ok) return;
+    const stoleRaw = stealRes.events.find((e) => e.type === 'robber.stole')!;
+    expect(stoleRaw).toBeDefined();
+    expect(katanModule.redact(stoleRaw, seatViewer(0))?.params.resource).toBeDefined();
+    expect(katanModule.redact(stoleRaw, seatViewer(1))?.params.resource).toBeDefined();
+    expect(katanModule.redact(stoleRaw, OMNISCIENT)?.params.resource).toBeDefined();
+    expect(katanModule.redact(stoleRaw, seatViewer(2))?.params.resource).toBeUndefined();
+    expect(katanModule.redact(stoleRaw, SPECTATOR)?.params.resource).toBeUndefined();
   });
 });

@@ -1,4 +1,4 @@
-import { Component, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Component, Suspense, lazy, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useAudio } from '../audio/context.tsx';
 import { useT } from '../i18n/context.tsx';
@@ -25,7 +25,7 @@ import { Legend } from './Legend.tsx';
 import { GameIcon } from './GameArt.tsx';
 import { SvgBoard } from './SvgBoard.tsx';
 import { BoardInspectionLayer } from './BoardInspection.tsx';
-import { resolvePortalTarget } from './portalTarget.ts';
+import { PortalTargetContext, resolvePortalTarget } from './portalTarget.ts';
 import { TOUCH_POINTER_QUERY, useIsMobile } from './useIsMobile.ts';
 import '../styles/board-camera-controls.css';
 
@@ -44,6 +44,7 @@ function cssRect(element: Element): CssRect {
 /** One controller, selection, gesture surface and event cursor across renderers. */
 export function BoardView({ controller }: { controller: TableController }) {
   const t = useT();
+  const portalRoot = useContext(PortalTargetContext);
   const { state, actions } = controller;
   const view = state.game?.view ?? null;
   // 盤面上的棋子與強盜：擲骰演出期間不能先顯示擲骰後的結算（C&K 蠻族攻擊）；
@@ -320,7 +321,7 @@ export function BoardView({ controller }: { controller: TableController }) {
 
       {focusedRoll && createPortal(
         <DicePresentation key={focusedRoll.id} dice={focusedRoll.dice} mandatory={!!view.pending} />,
-        document.fullscreenElement ?? boardRef.current?.closest('[data-testid="game-stage"]') ?? resolvePortalTarget(boardRef.current),
+        document.fullscreenElement ?? boardRef.current?.closest('[data-testid="game-stage"]') ?? resolvePortalTarget(boardRef.current, portalRoot),
       )}
       <div ref={surfaceRef} className="board__surface" data-testid="board-surface" role="region"
         aria-label={t(effective === 'r3f' ? 'a11y.boardRegion3d' : 'a11y.boardRegion')} tabIndex={0} {...controls.surfaceProps}>

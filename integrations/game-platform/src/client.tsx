@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { GameEvent, Locale as KatanLocale, RoomMemberView, RoomView } from '@katan/protocol';
 import type { GameView } from '@katan/rules';
 import {
@@ -8,7 +8,9 @@ import {
   KatanTable,
   GameStatsPanel,
   LocaleProvider,
+  PortalTargetContext,
   SILENT_AUDIO_ENGINE,
+  blocksNewCommands,
   browserStorage,
   catalogs,
   createAudioEngine,
@@ -21,13 +23,15 @@ import {
   type TableActions,
   type TableController,
 } from '@katan/web/hosted';
-import type {
-  GameClientEntry,
-  GameClientModule,
-  Locale,
-  ResultsSummarySeat,
-  TableProps,
-  TableSeat,
+import {
+  TimerRing,
+  useCountdown,
+  type GameClientEntry,
+  type GameClientModule,
+  type Locale,
+  type ResultsSummarySeat,
+  type TableProps,
+  type TableSeat,
 } from '@platform/ui-kit';
 import type { Outcome } from '@platform/game-sdk';
 import { KATAN_MESSAGES } from './messages.ts';
@@ -57,10 +61,15 @@ function platformSeatOf(playerId: string): number {
   return playerId.startsWith('p') && Number.isInteger(n) ? n : 0;
 }
 
-function enrichView(view: KatanHostedView, seats: readonly TableSeat[], events: GameEvent[]): GameView {
+function enrichView(
+  view: KatanHostedView,
+  seats: readonly TableSeat[],
+  events: GameEvent[],
+  readOnly = false,
+): GameView {
   const byId = new Map<string, TableSeat>();
   for (const s of seats) byId.set(`p${s.seat}`, s);
-  return {
+  const next: GameView = {
     ...view,
     players: view.players.map((player) => {
       const seat = byId.get(player.id);
@@ -68,6 +77,8 @@ function enrichView(view: KatanHostedView, seats: readonly TableSeat[], events: 
     }),
     events,
   };
+  if (readOnly) delete next.hints;
+  return next;
 }
 
 function buildSyntheticRoom(
@@ -76,6 +87,7 @@ function buildSyntheticRoom(
   selfId: string | null,
   roomId: string,
   gameId: string,
+  readOnly = false,
 ): RoomView {
   const members: RoomMemberView[] = seats.map((s) => {
     const playerId = `p${s.seat}`;
@@ -99,7 +111,7 @@ function buildSyntheticRoom(
     id: roomId,
     code: 'HOSTED',
     visibility: 'private',
-    status: view.result ? 'completed' : 'playing',
+    status: readOnly ? 'suspended' : view.result ? 'completed' : 'playing',
     hostId: members[0]?.playerId ?? 'p0',
     profileId: view.profileId,
     setupMode: view.setupMode,
@@ -134,11 +146,32 @@ function mergeEvents(existing: readonly GameEvent[], incoming: readonly GameEven
   return [...bySeq.values()].sort((a, b) => a.seq - b.seq).slice(-200);
 }
 
+function mapHostedErrorMessageId(messageKey: string, locale: KatanLocale): string {
+  if (messageKey.startsWith('katan.err.')) {
+    const raw = messageKey.slice('katan.err.'.length);
+    if (raw === 'bad-command' || raw === 'illegal') return 'error.E_INVALID_COMMAND';
+    if (`error.${raw}` in catalogs[locale]) return `error.${raw}`;
+  }
+  switch (messageKey) {
+    case 'platform.err.not-pending':
+      return 'error.E_NOT_YOUR_TURN';
+    case 'platform.err.not-seated':
+      return 'error.E_NOT_SEATED';
+    case 'platform.err.left-match':
+      return 'error.E_SEAT_WITHDRAWN';
+    case 'platform.err.stale-version':
+      return 'error.E_STALE_REVISION';
+    default:
+      return 'error.E_INTERNAL';
+  }
+}
+
 let commandNonce = 0;
 
 function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, GameEvent>) {
   const katanLocale = toKatanLocale(props.locale);
   const selfId = props.viewer.kind === 'seat' ? `p${props.viewer.seat}` : null;
+  const readOnly = props.mode === 'replay' || props.viewer.kind !== 'seat';
 
   const [state, dispatch] = useReducer(tableReducer, undefined, () => initialTableState(katanLocale, ''));
   const stateRef = useRef(state);
@@ -147,6 +180,7 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
   const propsRef = useRef(props);
   propsRef.current = props;
 
+  const inFlightRef = useRef(false);
   const liveEventsRef = useRef<GameEvent[]>([]);
   const lastCommittedRef = useRef<{ matchTag: string; mode: 'live' | 'replay'; seq: number }>({
     matchTag: props.view.matchTag,
@@ -185,13 +219,13 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
   }, [props.view.matchTag, props.view.seq, props.view.initialEvents, props.events, props.eventSeq, props.mode]);
 
   const enrichedView = useMemo(
-    () => enrichView(props.view, props.seats, accumulatedEvents),
-    [props.view, props.seats, accumulatedEvents],
+    () => enrichView(props.view, props.seats, accumulatedEvents, readOnly),
+    [props.view, props.seats, accumulatedEvents, readOnly],
   );
 
   const syntheticRoom = useMemo(
-    () => buildSyntheticRoom(props.view, props.seats, selfId, roomId, gameId),
-    [props.view, props.seats, selfId, roomId, gameId],
+    () => buildSyntheticRoom(props.view, props.seats, selfId, roomId, gameId, readOnly),
+    [props.view, props.seats, selfId, roomId, gameId, readOnly],
   );
 
   // 將平台傳入的 view / viewer / seats / locale / mode 同步進 Katan 的 TableState
@@ -210,6 +244,14 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
       mode: props.mode,
       seq: props.view.seq,
     };
+    const currentCmd = stateRef.current.command;
+    if (currentCmd && props.view.seq > currentCmd.baseRevision) {
+      if (currentCmd.status === 'unknown') {
+        dispatch({ type: 'command', event: { kind: 'clear' } });
+      } else if (currentCmd.status === 'stale') {
+        dispatch({ type: 'command', event: { kind: 'refreshed' } });
+      }
+    }
     dispatch({ type: 'locale', locale: katanLocale });
     dispatch({
       type: 'session',
@@ -267,9 +309,17 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
 
   const submitCommand = useCallback(async (command: CommandPayload, labelId: string) => {
     const currentProps = propsRef.current;
-    if (currentProps.mode === 'replay') return null;
     const current = stateRef.current;
-    if (current.dicePresenting) return null;
+    if (
+      inFlightRef.current ||
+      blocksNewCommands(current.command) ||
+      currentProps.mode !== 'live' ||
+      currentProps.viewer.kind !== 'seat' ||
+      current.dicePresenting
+    ) {
+      return null;
+    }
+    inFlightRef.current = true;
     const baseRevision = current.game?.revision ?? currentProps.view.seq;
     const commandId = `hosted-cmd-${++commandNonce}`;
     dispatch({
@@ -284,9 +334,15 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
         dispatch({ type: 'selection', selection: EMPTY_SELECTION });
         return receipt;
       }
+      if (res.messageKey === 'platform.err.timeout' || res.messageKey === 'platform.err.network') {
+        dispatch({
+          type: 'command',
+          event: { kind: 'transport-failure', error: { messageId: 'error.E_INTERNAL' } },
+        });
+        return null;
+      }
       const localeKey = toKatanLocale(currentProps.locale);
-      const rawCode = res.messageKey.startsWith('katan.err.') ? res.messageKey.slice('katan.err.'.length) : null;
-      const katanMsgKey = rawCode && `error.${rawCode}` in catalogs[localeKey] ? `error.${rawCode}` : currentProps.t(res.messageKey);
+      const katanMsgKey = mapHostedErrorMessageId(res.messageKey, localeKey);
       const receipt = {
         commandId,
         outcome: 'rejected' as const,
@@ -299,9 +355,11 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
     } catch {
       dispatch({
         type: 'command',
-        event: { kind: 'transport-failure', error: { messageId: 'error.E_NETWORK' } },
+        event: { kind: 'transport-failure', error: { messageId: 'error.E_INTERNAL' } },
       });
       return null;
+    } finally {
+      inFlightRef.current = false;
     }
   }, []);
 
@@ -339,9 +397,13 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
       leaveRoom: noopAsync,
       closeRoom: noopAsync,
       openGame: noopAsync,
-      refreshSnapshot: noopAsync,
+      refreshSnapshot: async () => {
+        dispatch({ type: 'command', event: { kind: 'refreshed' } });
+      },
       submitCommand,
-      resolveCommand: noopAsync,
+      resolveCommand: async () => {
+        dispatch({ type: 'command', event: { kind: 'clear' } });
+      },
       retryCommand: async () => {
         const pending = stateRef.current.command;
         if (pending?.status === 'rejected') {
@@ -384,18 +446,108 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
   return <KatanTable controller={controller} hosted />;
 }
 
+function SeatDeadlineBadge({
+  name,
+  deadline,
+  bank,
+  bankTotal,
+  serverNow,
+}: {
+  name: string;
+  deadline: number;
+  bank: number | undefined;
+  bankTotal: number;
+  serverNow: () => number;
+}) {
+  const initialTotalRef = useRef<{ deadline: number; total: number }>({
+    deadline,
+    total: Math.max(1, deadline - serverNow()),
+  });
+  if (initialTotalRef.current.deadline !== deadline) {
+    initialTotalRef.current = { deadline, total: Math.max(1, deadline - serverNow()) };
+  }
+  const remaining = useCountdown(deadline, serverNow);
+  if (remaining === null) return null;
+  return (
+    <div className="hosted-turn-timer__item">
+      <TimerRing
+        remaining={remaining}
+        total={initialTotalRef.current.total}
+        bank={bank}
+        bankTotal={bankTotal}
+        size={34}
+        label={name}
+      />
+      <span className="hosted-turn-timer__name">{name}</span>
+    </div>
+  );
+}
+
+function HostedTurnTimers({
+  mode,
+  deadlines,
+  banks,
+  timeBankMs,
+  seats,
+  serverNow,
+}: {
+  mode: 'live' | 'replay';
+  deadlines: Record<number, number>;
+  banks: Record<number, number>;
+  timeBankMs: number;
+  seats: readonly TableSeat[];
+  serverNow: () => number;
+}) {
+  if (mode !== 'live') return null;
+  const active = Object.entries(deadlines)
+    .map(([key, deadline]) => ({ seat: Number(key), deadline }))
+    .filter((entry) => Number.isInteger(entry.seat) && typeof entry.deadline === 'number' && entry.deadline > 0)
+    .sort((a, b) => a.seat - b.seat);
+  if (active.length === 0) return null;
+  return (
+    <div className="hosted-turn-timer" data-testid="hosted-turn-timer" aria-live="off">
+      {active.map(({ seat, deadline }) => {
+        const name = seats.find((s) => s.seat === seat)?.name ?? `#${seat + 1}`;
+        return (
+          <SeatDeadlineBadge
+            key={seat}
+            name={name}
+            deadline={deadline}
+            bank={banks[seat]}
+            bankTotal={timeBankMs}
+            serverNow={serverNow}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
 export function KatanHostedTable(props: TableProps<KatanHostedView, KatanCommand, GameEvent>) {
   const katanLocale = toKatanLocale(props.locale);
   const storage = useMemo(() => browserStorage(), []);
   const audioEngine = useMemo(() => getAudioEngine(), []);
+  const [portalRoot, setPortalRoot] = useState<HTMLDivElement | null>(null);
 
   return (
-    <div className="katan-table-root" data-testid="katan-table-root">
-      <LocaleProvider locale={katanLocale}>
-        <AudioProvider engine={audioEngine} storage={storage} scene={props.mode === 'live' ? 'island' : null}>
-          <HostedTableBridge {...props} />
-        </AudioProvider>
-      </LocaleProvider>
+    <div ref={setPortalRoot} className="katan-table-root" data-testid="katan-table-root">
+      {portalRoot && (
+        <PortalTargetContext.Provider value={portalRoot}>
+          <LocaleProvider locale={katanLocale}>
+            <AudioProvider engine={audioEngine} storage={storage} scene={props.mode === 'live' ? 'island' : null}>
+              <HostedTableBridge {...props} />
+              <HostedTurnTimers
+                mode={props.mode}
+                deadlines={props.deadlines}
+                banks={props.banks}
+                timeBankMs={props.timeBankMs ?? 300_000}
+                seats={props.seats}
+                serverNow={props.serverNow}
+              />
+            </AudioProvider>
+          </LocaleProvider>
+        </PortalTargetContext.Provider>
+      )}
     </div>
   );
 }

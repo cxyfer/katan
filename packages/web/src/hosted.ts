@@ -2,7 +2,7 @@ import './styles/hosted-root.css';
 
 export { KatanTable } from './components/GameScreen.tsx';
 export { GameStatsPanel } from './components/GameStats.tsx';
-export { resolvePortalTarget } from './components/portalTarget.ts';
+export { PortalTargetContext, resolvePortalTarget } from './components/portalTarget.ts';
 export { LocaleProvider, useLocale, useT } from './i18n/context.tsx';
 export { en, zhHant, catalogs } from './i18n/catalogs.ts';
 export { translateEvent, translateNotice } from './i18n/events.ts';
@@ -18,5 +18,5 @@ export {
   type TableAction,
   type TableState,
 } from './state/table.ts';
-export type { CommandPayload } from './state/commands.ts';
+export { blocksNewCommands, type CommandPayload } from './state/commands.ts';
 export type { TableActions, TableController } from './state/useTable.ts';

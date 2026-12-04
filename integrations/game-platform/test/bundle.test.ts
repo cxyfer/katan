@@ -89,8 +89,12 @@ describe('hosted bundle isolation & build output', () => {
         combinedCss += `${readFileSync(cssPath, 'utf8')}\n`;
       }
       expect(combinedCss).toContain('.katan-table-root');
+      expect(combinedCss).toContain('.katan-table-root [hidden]');
+      expect(combinedCss).toContain('.screen--game .chat__text');
+      expect(combinedCss).toContain('.screen--game .drawer');
       expect(combinedCss).not.toContain(':root');
       expect(combinedCss).not.toContain('#root');
+      expect(combinedCss).not.toMatch(/(?:^|[},])\s*(\[hidden\]|\.chat__text\b|\.drawer\b)/);
 
       const clientDir = join(bundleRoot, 'client');
       const clientJsFiles = readdirSync(clientDir).filter((name) => name.endsWith('.js'));
