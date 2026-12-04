@@ -447,12 +447,11 @@ describe('harbour staging (ep.unload / ep.swap) and anti-loop guard', () => {
   });
 
   it('does not unload cargo to a receiver ship with movesLeft > 0 but no legal steps', () => {
-    const { state, me } = toAction('ep-pirate-lairs-2025', 3, 1);
+    const { state, me } = setup();
     const rival = state.players.map((player) => player.id).find((id) => id !== me)!;
     const slot = slotOf(state);
     enterMovement(state, null);
     slot.fog = [];
-    slot.gold[me] = 0;
     const harbor = slot.harbors.find((entry) => entry.player === me)!;
     harbor.cargo = [];
     const shipA = slot.ships.find((entry) => entry.player === me)!;
@@ -463,13 +462,27 @@ describe('harbour staging (ep.unload / ep.swap) and anti-loop guard', () => {
     slot.turn.ships[shipA.id] = { used: 4, extra: false, done: true, tribute: false, chased: false };
     const shipB = { id: `s${slot.nextShip++}`, player: me, edge: harborSeaEdges[1] ?? harborSeaEdges[0]!, cargo: [] as string[] };
     slot.ships.push(shipB);
-    const seaHex = topo.edges[shipB.edge]!.hexes.find((h) => state.board.layout.terrain[h] === 'sea')!;
-    slot.pirate = { hex: seaHex, owner: rival };
-    slot.turn.ships[shipB.id] = { used: 0, extra: false, done: false, tribute: false, chased: true };
-    const pinnedHint = epHints(viewFor(state, me).hints)!.ships.find((entry) => entry.id === shipB.id)!;
+    // 讓 shipB 只剩 1 MP，並將其所有相鄰海邊塞滿 2 艘其他船：rules 給 steps: []，但 HORIZON=12 仍可穿過滿邊找到外島定居點 (> 0.05)。
+    const adjSeaEdges = new Set(
+      topo.edges[shipB.edge]!.vertices.flatMap((v) => topo.vertices[v]!.edges).filter(
+        (e) => e !== shipB.edge && topo.edges[e]!.hexes.some((h) => state.board.layout.terrain[h] === 'sea'),
+      ),
+    );
+    for (const edge of adjSeaEdges) {
+      while (slot.ships.filter((entry) => entry.id !== shipB.id && entry.edge === edge).length < 2) {
+        slot.ships.push({ id: `s${slot.nextShip++}`, player: rival, edge, cargo: [] });
+      }
+    }
+    slot.turn.ships[shipB.id] = { used: 3, extra: false, done: false, tribute: false, chased: false };
+    const view = viewFor(state, me);
+    const pinnedHint = epHints(view.hints)!.ships.find((entry) => entry.id === shipB.id)!;
     expect(pinnedHint.done).toBe(false);
-    expect(pinnedHint.movesLeft).toBeGreaterThan(0);
+    expect(pinnedHint.movesLeft).toBe(1);
     expect(pinnedHint.steps).toEqual([]);
+    const ep = epView(view)!;
+    const fleet = fleetOf(turnContext(view, { selfId: me, level: 'standard', seed: 1, offerPhases: {} }, 'standard'), epGeometry(view, ep)!);
+    const shipBWithSettler = { ...ep.ships.find((entry) => entry.id === shipB.id)!, cargo: ['settler' as const] };
+    expect(voyagesOf(fleet, shipBWithSettler, 1, false).some((v) => v.kind === 'found' && v.score > 0.05)).toBe(true);
     expect(decide(state, me)?.type).not.toBe('ep.unload');
   });
 });
