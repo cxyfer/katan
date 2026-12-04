@@ -1,0 +1,410 @@
+@layer base, pregame, table;
+@import './table.css' layer(table);
+@import './table-interactions.css' layer(table);
+@import './board-visual.css' layer(table);
+@import './board-targets.css';
+@import './board-3d-effects.css';
+
+@layer table {
+  .katan-table-root .board__surface {
+    position: relative;
+    width: 100%;
+    height: clamp(300px, 60vh, 620px);
+    min-height: 104px;
+    touch-action: none;
+    overflow: hidden;
+  }
+  .katan-table-root .screen--game .board__surface {
+    flex: 1;
+    height: 100%;
+    min-height: 104px;
+  }
+  .katan-table-root .board__surface .board__svg {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    pointer-events: none;
+  }
+  .katan-table-root .board__surface:focus-visible {
+    outline: 2px solid #e5c77e;
+    outline-offset: -3px;
+  }
+  .katan-table-root .board__scene {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .katan-table-root .board__scene canvas {
+    pointer-events: none;
+  }
+  .katan-table-root .board__display-settings {
+    position: relative;
+    color: #e4d4a6;
+    font-size: .65rem;
+  }
+  .katan-table-root .board__display-settings summary {
+    cursor: pointer;
+    padding: 8px;
+    border: 1px solid #a7b49666;
+    border-radius: 5px;
+    background: #0d2c33;
+  }
+  .katan-table-root .board__display-settings[open] {
+    z-index: 48;
+    padding: 10px;
+    max-width: min(290px, 85vw);
+    background: #0d2c33;
+    border: 1px solid #a7b49666;
+    border-radius: 5px;
+  }
+  .katan-table-root .board__display-settings label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 6px 0;
+  }
+  .katan-table-root .board__display-settings select {
+    min-height: 36px;
+    min-width: 0;
+    width: 165px;
+    padding: 4px;
+    font-size: .75rem;
+  }
+  .katan-table-root .board__display-settings p {
+    max-width: 220px;
+    margin: 6px 0;
+  }
+
+  /* 內嵌於 game-platform .match__table 時以彈性容器填滿高度，不以 100dvh 把 .game__dock 推離視窗。 */
+  .katan-table-root .screen--game {
+    flex: 1 1 auto;
+    height: 100%;
+    min-height: 540px;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  }
+  .katan-table-root .screen--game:fullscreen {
+    width: 100vw;
+    height: 100dvh;
+    min-height: 0;
+  }
+  .katan-table-root .screen--game > .game-tools {
+    translate: env(safe-area-inset-left, 0px) calc(-1 * env(safe-area-inset-bottom, 0px));
+  }
+  .katan-table-root .screen--game > .game__orientation {
+    translate: 0 calc(-1 * env(safe-area-inset-bottom, 0px));
+  }
+  .katan-table-root .screen--game > .table-fullscreen-error {
+    translate: calc(-1 * env(safe-area-inset-right, 0px)) env(safe-area-inset-top, 0px);
+  }
+}
+
+@layer base {
+  .katan-table-root {
+    color-scheme: dark;
+    --bg: #0c1d27;
+    --surface: #122b36;
+    --surface-2: #1b3944;
+    --border: #35505a;
+    --text: #f2eddf;
+    --text-muted: #afc1c3;
+    --accent: #e3bd79;
+    --accent-strong: #d9ae65;
+    --danger: #ffaaa0;
+    --warning: #f2ce89;
+    --ok: #a4d4b2;
+    --focus: #ffe0a1;
+    --paper: #f1e7cf;
+    --ink: #302e28;
+    --radius: 14px;
+    --space: 1rem;
+    --font: 'Avenir Next', 'Segoe UI', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+    --font-display: 'Iowan Old Style', 'Palatino Linotype', 'Noto Serif TC', 'Songti TC', Georgia, serif;
+    --shadow: 0 16px 40px #03121b38, inset 0 1px #ffffff05;
+
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-height: 540px;
+    min-width: 0;
+    margin: 0;
+    color: var(--text);
+    font-family: var(--font);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  .katan-table-root.katan-table-root--summary {
+    height: auto;
+    min-height: 0;
+  }
+  .katan-table-root,
+  .katan-table-root *,
+  .katan-table-root *::before,
+  .katan-table-root *::after {
+    box-sizing: border-box;
+  }
+  .katan-table-root h1,
+  .katan-table-root h2,
+  .katan-table-root h3,
+  .katan-table-root p {
+    margin-top: 0;
+  }
+  .katan-table-root h1,
+  .katan-table-root h2,
+  .katan-table-root h3 {
+    line-height: 1.3;
+    text-wrap: balance;
+  }
+  .katan-table-root h1 { font-size: 2rem; }
+  .katan-table-root h2 { font-size: 1.12rem; letter-spacing: .025em; }
+  .katan-table-root h3 { font-size: .98rem; }
+  .katan-table-root p { margin-bottom: .85rem; }
+  .katan-table-root small,
+  .katan-table-root .muted { color: var(--text-muted); }
+  .katan-table-root .error { color: var(--danger); overflow-wrap: anywhere; }
+  .katan-table-root a { color: var(--accent); }
+  .katan-table-root button,
+  .katan-table-root input,
+  .katan-table-root select,
+  .katan-table-root textarea { font: inherit; }
+  .katan-table-root button,
+  .katan-table-root summary,
+  .katan-table-root select { -webkit-tap-highlight-color: transparent; }
+  .katan-table-root button { touch-action: manipulation; }
+  .katan-table-root button svg { vertical-align: middle; }
+  .katan-table-root ::selection { background: #dfb675; color: #122b36; }
+  .katan-table-root :focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+  .katan-table-root .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .katan-table-root .game-icon { flex: 0 0 auto; vertical-align: middle; }
+  .katan-table-root .button {
+    display: inline-flex;
+    gap: .55rem;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: .65rem 1.05rem;
+    border: 1px solid #536a6c;
+    border-radius: 8px;
+    background: #25434b;
+    color: var(--text);
+    font-weight: 650;
+    line-height: 1.35;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background .18s, border-color .18s, box-shadow .18s, transform .18s;
+  }
+  .katan-table-root .button:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: #31535b;
+    box-shadow: 0 3px 14px #0002;
+  }
+  .katan-table-root .button:active:not(:disabled) { transform: translateY(1px); }
+  .katan-table-root .button:disabled { opacity: .48; cursor: not-allowed; }
+  .katan-table-root .button--primary {
+    background: linear-gradient(135deg, #efd29a, #d5a65d);
+    border-color: #edcf92;
+    color: #2a2c26;
+    box-shadow: 0 3px 0 #866338, 0 7px 18px #0002;
+  }
+  .katan-table-root .button--primary:hover:not(:disabled) {
+    color: #222821;
+    background: linear-gradient(135deg, #f6dfae, #e5bc78);
+    border-color: #f5dfa9;
+  }
+  .katan-table-root .button--ghost { background: transparent; border-color: #3c5760; }
+  .katan-table-root .button--chip { padding: .35rem .65rem; min-height: 44px; min-width: 44px; font-size: .83rem; border-radius: 6px; }
+  .katan-table-root .button--tab--active { background: #d9b574; border-color: var(--accent); color: #26302b; }
+  .katan-table-root input,
+  .katan-table-root select,
+  .katan-table-root textarea {
+    min-height: 44px;
+    min-width: 0;
+    max-width: 100%;
+    padding: .65rem .8rem;
+    color: var(--text);
+    background: #0b222d;
+    border: 1px solid #52666a;
+    border-radius: 7px;
+    line-height: 1.4;
+  }
+  .katan-table-root input::placeholder,
+  .katan-table-root textarea::placeholder { color: #9badaf; opacity: 1; }
+  .katan-table-root input:focus,
+  .katan-table-root select:focus,
+  .katan-table-root textarea:focus { border-color: var(--accent); }
+  .katan-table-root input[type='checkbox'] { width: 18px; min-height: 18px; accent-color: var(--accent); vertical-align: middle; }
+  .katan-table-root input[type='number'] { width: 7rem; }
+  .katan-table-root label { display: inline-block; margin-right: .4rem; font-size: .88rem; color: #d5dfda; }
+  .katan-table-root fieldset { border: 1px solid var(--border); border-radius: 9px; margin: 0 0 1rem; padding: 1rem; min-width: 0; }
+  .katan-table-root legend { color: var(--accent); padding: 0 .4rem; font-size: .88rem; }
+  .katan-table-root summary { min-height: 44px; padding: .65rem .2rem; cursor: pointer; color: var(--text-muted); font-size: .85rem; }
+  .katan-table-root summary:hover { color: var(--accent); }
+  .katan-table-root .card,
+  .katan-table-root .panel,
+  .katan-table-root .prompt,
+  .katan-table-root .preview,
+  .katan-table-root .notice,
+  .katan-table-root .command-status,
+  .katan-table-root .toast,
+  .katan-table-root .target-picker {
+    min-width: 0;
+    padding: 1.3rem;
+    margin-bottom: 1.25rem;
+    background: linear-gradient(135deg, #18333e, #122b35);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+  .katan-table-root .card > :last-child,
+  .katan-table-root .panel > :last-child,
+  .katan-table-root .notice > :last-child,
+  .katan-table-root .prompt > :last-child { margin-bottom: 0; }
+  .katan-table-root .panel h2 { display: flex; gap: .5rem; align-items: center; font-size: .95rem; margin-bottom: .9rem; }
+  .katan-table-root .prompt { border-left: 3px solid #7bb9bd; padding: .9rem 1.2rem; }
+  .katan-table-root .prompt--mine { background: linear-gradient(100deg, #594a2b70, #213a3c); border-color: #796a48; border-left: 3px solid var(--accent); }
+  .katan-table-root .prompt h2 { margin-bottom: .4rem; font-size: 1rem; }
+  .katan-table-root .prompt p { font-size: .9rem; margin-bottom: .5rem; }
+  .katan-table-root .notice--warning { border-left: 3px solid var(--warning); }
+  .katan-table-root .notice--error { border-left: 3px solid var(--danger); }
+  .katan-table-root .preview { border-color: #a78b57; background: #283c39; }
+  .katan-table-root .preview__actions,
+  .katan-table-root .command-status__actions,
+  .katan-table-root .offer__actions,
+  .katan-table-root .form-actions { display: flex; flex-wrap: wrap; gap: .65rem; align-items: center; margin-top: .8rem; }
+  .katan-table-root .toast {
+    position: fixed;
+    right: 1.5rem;
+    bottom: 1rem;
+    z-index: 45;
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+    justify-content: space-between;
+    max-width: min(520px, calc(100vw - 2rem));
+    border-color: #70877c;
+    background: #21423f;
+  }
+  .katan-table-root .list,
+  .katan-table-root .action-list,
+  .katan-table-root .hand-card-list,
+  .katan-table-root .card-list,
+  .katan-table-root .seat-list,
+  .katan-table-root .event-log,
+  .katan-table-root .chat__log,
+  .katan-table-root .target-picker__list,
+  .katan-table-root .color-list,
+  .katan-table-root .term-list,
+  .katan-table-root .response-list,
+  .katan-table-root .cost-list,
+  .katan-table-root .award-list { list-style: none; margin: 0; padding: 0; }
+  .katan-table-root .list__row,
+  .katan-table-root .card-list__row,
+  .katan-table-root .term-list li { display: flex; flex-wrap: wrap; gap: .65rem; align-items: center; justify-content: space-between; padding: .8rem 0; border-bottom: 1px solid var(--border); }
+  .katan-table-root .table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  .katan-table-root .table th { font-size: .74rem; color: var(--text-muted); letter-spacing: .06em; font-weight: 500; }
+  .katan-table-root .table th,
+  .katan-table-root .table td { text-align: left; padding: .9rem .7rem; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+  .katan-table-root .table td:first-child { font-weight: 600; }
+  .katan-table-root .badge { display: inline-flex; align-items: center; gap: .3rem; border: 1px solid #6f7f66; background: #a4bd9130; color: #c8dfb8; border-radius: 5px; padding: .1rem .5rem; font-size: .72rem; line-height: 1.7; font-weight: 600; }
+  .katan-table-root .seat__swatch { display: inline-block; flex: 0 0 auto; width: 1rem; height: 1rem; border: 2px solid var(--text); border-radius: 4px; }
+  .katan-table-root .field { display: flex; gap: .5rem; flex-direction: column; margin-bottom: 1rem; }
+  .katan-table-root .field > select,
+  .katan-table-root .field > input:not([type='checkbox']) { width: 100%; }
+  .katan-table-root .field--checkbox { flex-direction: row; align-items: center; }
+  .katan-table-root .field--checkbox label { flex: 1; }
+  .katan-table-root .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-height: 150px; padding: 1.4rem; color: var(--text-muted); background: #0d222a77; border: 1px dashed #3f5960; border-radius: 9px; font-size: .9rem; }
+  .katan-table-root .empty-state > .game-icon { color: #9ba88d; margin-bottom: .65rem; }
+  .katan-table-root .empty-state p { margin: .3rem 0; }
+  .katan-table-root .dialog-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: #03141bd9;
+    backdrop-filter: blur(5px);
+  }
+  .katan-table-root .dialog {
+    width: 100%;
+    max-width: 42rem;
+    max-height: 85dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1.5rem;
+    background: #183440;
+    border: 1px solid #698083;
+    border-radius: 15px;
+    box-shadow: 0 28px 80px #0007;
+  }
+  .katan-table-root .dialog__header { display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
+  @media (max-width: 900px) {
+    .katan-table-root .card,
+    .katan-table-root .panel { padding: 1.1rem; }
+  }
+  @media (max-width: 560px) {
+    .katan-table-root .card,
+    .katan-table-root .panel { padding: 1rem; border-radius: 11px; }
+    .katan-table-root h1 { font-size: 1.6rem; }
+    .katan-table-root .toast { right: 1rem; bottom: .5rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .katan-table-root *,
+    .katan-table-root *::before,
+    .katan-table-root *::after {
+      animation-duration: .001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: .001ms !important;
+      scroll-behavior: auto !important;
+    }
+    .katan-table-root .notice-dismiss__timer {
+      animation-duration: var(--notice-countdown) !important;
+    }
+  }
+}
+
+/* 放在 @layer 外以覆寫未分層的 sound-settings.css（包含小螢幕 fixed 規則） */
+.katan-table-root .game-tools__panel .sound-settings__panel {
+  position: static;
+  top: auto;
+  left: auto;
+  right: auto;
+  width: 100%;
+  margin-top: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.katan-table-root .game-tools__panel .sound-settings__title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 649px) {
+  .katan-table-root .game-tools__panel .sound-settings__panel {
+    position: static;
+    top: auto;
+    left: auto;
+    right: auto;
+    width: 100%;
+    margin-top: 0;
+  }
+}

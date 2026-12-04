@@ -5,7 +5,8 @@
   "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./hosted": "./src/hosted.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

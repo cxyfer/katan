@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ResourceCardArt } from './ResourceCardArt.tsx';
+import { resolvePortalTarget } from './portalTarget.ts';
 import type { HandGain } from './useHandGains.ts';
 import '../styles/hand-gains.css';
 
@@ -48,6 +49,6 @@ export function HandGainOverlay({ gains, anchorRef }: { gains: readonly HandGain
           <ResourceCardArt resource={gain.resource} />
         </div>
       ))}
-    </div>, document.fullscreenElement ?? document.body,
+    </div>, resolvePortalTarget(anchorRef.current),
   );
 }

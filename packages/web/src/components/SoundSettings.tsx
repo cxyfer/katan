@@ -13,13 +13,57 @@ const SLIDERS = [
   { key: 'music', label: 'audio.music', preview: null },
 ] as const;
 
+export function SoundSettingsControls({ headingId }: { headingId?: string }) {
+  const t = useT();
+  const { supported, preferences, updatePreferences, play } = useAudio();
+  const generatedHeadingId = useId();
+  const resolvedHeadingId = headingId ?? generatedHeadingId;
+  const silent = preferences.muted || !supported;
+
+  const setLevel = (key: keyof Pick<AudioPreferences, 'effects' | 'music'>, value: number) => {
+    updatePreferences({ [key]: value, ...(value > 0 && preferences.muted ? { muted: false } : {}) });
+  };
+
+  return (
+    <section className="sound-settings__panel" aria-labelledby={resolvedHeadingId}>
+      <h2 id={resolvedHeadingId} className="sound-settings__title">{t('audio.settingsOpen')}</h2>
+      {!supported && <p className="sound-settings__note notice notice--warning" data-testid="sound-unavailable">{t('audio.unavailable')}</p>}
+      <label className="sound-settings__mute">
+        <input type="checkbox" checked={preferences.muted} disabled={!supported} data-testid="sound-mute"
+          onChange={(event) => updatePreferences({ muted: event.target.checked })} />
+        <span>{t('audio.mute')}</span>
+        <span className="sound-settings__state" aria-hidden="true">{t(preferences.muted ? 'audio.muted' : 'audio.on')}</span>
+      </label>
+      {SLIDERS.map(({ key, label, preview }) => (
+        <label key={key} className="sound-settings__slider">
+          <span className="sound-settings__slider-label">
+            <span>{t(label)}</span>
+            {/* 數值已由 aria-valuetext 朗讀；output 隱含 live region，隱藏以免拖曳時每一格都被播報。 */}
+            <output aria-hidden="true">{t('audio.level', { value: preferences[key] })}</output>
+          </span>
+          <input type="range" min={0} max={100} step={5} value={preferences[key]} disabled={!supported}
+            data-testid={`sound-${key}`} aria-valuetext={t('audio.level', { value: preferences[key] })}
+            onChange={(event) => setLevel(key, Number(event.target.value))}
+            onPointerUp={() => { if (preview) play(preview); }}
+            onKeyUp={(event) => { if (preview && VALUE_KEYS.has(event.key)) play(preview); }} />
+        </label>
+      ))}
+      <button type="button" className="button button--ghost sound-settings__test" disabled={silent || preferences.effects === 0}
+        data-testid="sound-test" onClick={() => play('turn.yours')}>
+        <GameIcon name="sound" size={16} />{t('audio.test')}
+      </button>
+      <p className="sound-settings__note muted">{t('audio.note')}</p>
+    </section>
+  );
+}
+
 /**
  * 音效設定彈出面板：靜音、效果音量、音樂音量與試聽。與語言切換並排出現在
  * 入口、大廳與牌桌，任何畫面都能立即靜音（docs/SPEC.md §8.2）。
  */
 export function SoundSettings({ testId = 'sound-settings' }: { testId?: string }) {
   const t = useT();
-  const { supported, preferences, updatePreferences, play } = useAudio();
+  const { supported, preferences } = useAudio();
   const ref = useRef<HTMLDetailsElement>(null);
   const headingId = useId();
   const silent = preferences.muted || !supported;
@@ -34,10 +78,6 @@ export function SoundSettings({ testId = 'sound-settings' }: { testId?: string }
     return () => document.removeEventListener('pointerdown', onPointer);
   }, []);
 
-  const setLevel = (key: keyof Pick<AudioPreferences, 'effects' | 'music'>, value: number) => {
-    updatePreferences({ [key]: value, ...(value > 0 && preferences.muted ? { muted: false } : {}) });
-  };
-
   return (
     <details className="sound-settings" ref={ref} data-testid={testId} data-muted={silent ? 'true' : 'false'}
       onKeyDown={(event) => {
@@ -50,35 +90,7 @@ export function SoundSettings({ testId = 'sound-settings' }: { testId?: string }
         <GameIcon name={silent ? 'sound-off' : 'sound'} size={19} />
         <span className="sound-settings__summary-label">{t('audio.settings')}</span>
       </summary>
-      <section className="sound-settings__panel" aria-labelledby={headingId}>
-        <h2 id={headingId} className="sound-settings__title">{t('audio.settingsOpen')}</h2>
-        {!supported && <p className="sound-settings__note notice notice--warning" data-testid="sound-unavailable">{t('audio.unavailable')}</p>}
-        <label className="sound-settings__mute">
-          <input type="checkbox" checked={preferences.muted} disabled={!supported} data-testid="sound-mute"
-            onChange={(event) => updatePreferences({ muted: event.target.checked })} />
-          <span>{t('audio.mute')}</span>
-          <span className="sound-settings__state" aria-hidden="true">{t(preferences.muted ? 'audio.muted' : 'audio.on')}</span>
-        </label>
-        {SLIDERS.map(({ key, label, preview }) => (
-          <label key={key} className="sound-settings__slider">
-            <span className="sound-settings__slider-label">
-              <span>{t(label)}</span>
-              {/* 數值已由 aria-valuetext 朗讀；output 隱含 live region，隱藏以免拖曳時每一格都被播報。 */}
-              <output aria-hidden="true">{t('audio.level', { value: preferences[key] })}</output>
-            </span>
-            <input type="range" min={0} max={100} step={5} value={preferences[key]} disabled={!supported}
-              data-testid={`sound-${key}`} aria-valuetext={t('audio.level', { value: preferences[key] })}
-              onChange={(event) => setLevel(key, Number(event.target.value))}
-              onPointerUp={() => { if (preview) play(preview); }}
-              onKeyUp={(event) => { if (preview && VALUE_KEYS.has(event.key)) play(preview); }} />
-          </label>
-        ))}
-        <button type="button" className="button button--ghost sound-settings__test" disabled={silent || preferences.effects === 0}
-          data-testid="sound-test" onClick={() => play('turn.yours')}>
-          <GameIcon name="sound" size={16} />{t('audio.test')}
-        </button>
-        <p className="sound-settings__note muted">{t('audio.note')}</p>
-      </section>
+      <SoundSettingsControls headingId={headingId} />
     </details>
   );
 }

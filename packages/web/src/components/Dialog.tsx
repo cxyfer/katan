@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '../i18n/context.tsx';
+import { resolvePortalTarget } from './portalTarget.ts';
 
 /**
  * Modal dialog with the two accessibility behaviours that are easy to miss:
@@ -26,6 +27,7 @@ export function Dialog({
   labelledBy?: string;
 }) {
   const t = useT();
+  const anchorRef = useRef<HTMLSpanElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const restoreRef = useRef<Element | null>(null);
 
@@ -47,31 +49,36 @@ export function Dialog({
 
   const titleId = labelledBy ?? 'dialog-title';
 
-  return createPortal(
-    <div className="dialog-backdrop">
-      <div
-        className="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        ref={panelRef}
-        {...(testId ? { 'data-testid': testId } : {})}
-      >
-        <header className="dialog__header">
-          <h2 id={titleId}>{title}</h2>
-          <button
-            type="button"
-            className="button button--ghost"
-            aria-label={t('app.close')}
-            onClick={onClose}
+  return (
+    <>
+      <span ref={anchorRef} hidden aria-hidden="true" />
+      {createPortal(
+        <div className="dialog-backdrop">
+          <div
+            className="dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            tabIndex={-1}
+            ref={panelRef}
+            {...(testId ? { 'data-testid': testId } : {})}
           >
-            <span aria-hidden="true">✕</span>
-          </button>
-        </header>
-        <div className="dialog__body">{children}</div>
-      </div>
-    </div>,
-    document.fullscreenElement ?? document.body,
+            <header className="dialog__header">
+              <h2 id={titleId}>{title}</h2>
+              <button
+                type="button"
+                className="button button--ghost"
+                aria-label={t('app.close')}
+                onClick={onClose}
+              >
+                <span aria-hidden="true">✕</span>
+              </button>
+            </header>
+            <div className="dialog__body">{children}</div>
+          </div>
+        </div>,
+        resolvePortalTarget(anchorRef.current),
+      )}
+    </>
   );
 }

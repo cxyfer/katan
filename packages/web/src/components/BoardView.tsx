@@ -25,6 +25,7 @@ import { Legend } from './Legend.tsx';
 import { GameIcon } from './GameArt.tsx';
 import { SvgBoard } from './SvgBoard.tsx';
 import { BoardInspectionLayer } from './BoardInspection.tsx';
+import { resolvePortalTarget } from './portalTarget.ts';
 import { TOUCH_POINTER_QUERY, useIsMobile } from './useIsMobile.ts';
 import '../styles/board-camera-controls.css';
 
@@ -319,7 +320,7 @@ export function BoardView({ controller }: { controller: TableController }) {
 
       {focusedRoll && createPortal(
         <DicePresentation key={focusedRoll.id} dice={focusedRoll.dice} mandatory={!!view.pending} />,
-        document.fullscreenElement ?? boardRef.current?.closest('[data-testid="game-stage"]') ?? document.body,
+        document.fullscreenElement ?? boardRef.current?.closest('[data-testid="game-stage"]') ?? resolvePortalTarget(boardRef.current),
       )}
       <div ref={surfaceRef} className="board__surface" data-testid="board-surface" role="region"
         aria-label={t(effective === 'r3f' ? 'a11y.boardRegion3d' : 'a11y.boardRegion')} tabIndex={0} {...controls.surfaceProps}>

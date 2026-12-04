@@ -8,6 +8,7 @@ import type { ProjectedAnchor } from '../board/render-contract.ts';
 import { inspectDescription, inspectionElements, type BoardInspection as Inspection } from '../board/inspection.ts';
 import { screenConvexHull } from '../board/harbor.ts';
 import { useLocale, useT } from '../i18n/context.tsx';
+import { resolvePortalTarget } from './portalTarget.ts';
 import '../styles/board-inspection.css';
 
 interface Props {
@@ -227,7 +228,7 @@ export function BoardInspectionLayer({ geometry, board, renderer, controls, name
         <h3>{description.title}</h3>
         <p>{description.detail}</p>
         <ul>{description.lines.map((line, index) => <li key={index}>{line}</li>)}</ul>
-      </div>, document.fullscreenElement ?? document.body,
+      </div>, resolvePortalTarget(layerRef.current),
     )}
   </>;
 }
