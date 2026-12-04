@@ -91,15 +91,15 @@ export const PLAYER_NOTES: readonly PlayerNote[] = [
         en: 'Standard computer opponents in Explorers & Pirates offer gold in trades when one resource short of an immediate plan and a direct bank gold buy is unavailable or skipped, keeping at least one coin for tribute.',
       },
       {
-        'zh-Hant': '在探險家與海盜中，電腦對手會在港口卸下並轉運移民與船員，讓多艘船能接力前往目標。',
-        en: 'Computer opponents in Explorers & Pirates unload and transfer settlers and crews at harbours to relay cargo between ships.',
+        'zh-Hant': '在探險家與海盜中，簡單與標準電腦對手會在港口卸下並轉運移民與船員，讓多艘船能接力前往目標。',
+        en: 'Easy and standard computer opponents in Explorers & Pirates unload and transfer settlers and crews at harbours to relay cargo between ships.',
       },
       {
-        'zh-Hant': '在探險家與海盜中，電腦對手放置海盜時會優先阻截載貨任務船以及對手的魚場與香料航線。',
-        en: 'Computer opponents in Explorers & Pirates place the pirate to block loaded mission ships as well as rival fish shoals and spice routes.',
+        'zh-Hant': '在探險家與海盜中，簡單與標準電腦對手放置海盜時會優先阻截載貨任務船以及對手的魚場與香料航線。',
+        en: 'Easy and standard computer opponents in Explorers & Pirates place the pirate to block loaded mission ships as well as rival fish shoals and spice routes.',
       },
       {
-        'zh-Hant': '在探險家與海盜中，「標準」電腦對手派船員登陸海盜巢穴時會將英雄卡平手優勢納入考量。',
+        'zh-Hant': '在探險家與海盜中，「標準」電腦對手派船員登陸海盜巢穴時會將英雄平手優勢納入考量。',
         en: 'Standard computer opponents in Explorers & Pirates factor hero tie-breaks into where they land crews on pirate lairs.',
       },
       {
