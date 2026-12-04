@@ -27,6 +27,32 @@ export interface PlayerNote {
 
 export const PLAYER_NOTES: readonly PlayerNote[] = [
   {
+    version: '0.4.8',
+    date: '2026-12-04',
+    title: {
+      'zh-Hant': '城市與騎士官方 5–6 人版圖、回合計時提示與多視窗接管',
+      en: 'Official 5–6 board for Cities & Knights, turn clock cues and tab handoff',
+    },
+    items: [
+      {
+        'zh-Hant': '5–6 人「城市與騎士」現在也提供「官方 5–6 人版圖」開局選項，與原本的搭檔回合規則並行。',
+        en: 'Cities & Knights for 5–6 players now offers the official 5–6 player board setup alongside classic paired turns.',
+      },
+      {
+        'zh-Hant': '房間設定建議回合計時後，狀態列與玩家清單會顯示即時倒數與逾時提醒；「商人與野蠻人」在沒有劇本面板的變體（例如友善強盜）中不再顯示空白劇本分頁。',
+        en: 'When an advisory turn clock is set, the status strip and player list show a live countdown and an accessible overdue warning; Traders & Barbarians variants without a scenario panel, such as Friendly Robber, hide the empty scenario tab.',
+      },
+      {
+        'zh-Hant': '同一個座位在另一個分頁開啟時，原分頁會顯示已移轉提示，並可點選「在此取回控制權」一鍵接回操作；未登入前造訪首頁也不會提前建立連線。',
+        en: 'When another tab takes over your seat, the displaced tab shows a notice with a one-click “Reclaim control here” button; home-screen visits also wait until you sign in before opening a live connection.',
+      },
+      {
+        'zh-Hant': '航海家劇本與探險家與海盜的「標準」電腦對手更聰明：會規劃奇觀與部落禮物的收官致勝步、護住沿海與部落航線、在港口卸貨換船接力、以金幣向玩家開價，並優先封鎖載貨船與搶奪英雄加分。',
+        en: 'Standard computer opponents in Seafarers scenarios and Explorers & Pirates play sharper tactics, planning endgame wonder and gift wins, protecting coastal and tribe routes, staging cargo at harbours, offering gold in trades, and blocking loaded ships while contesting hero crews.',
+      },
+    ],
+  },
+  {
     version: '0.4.7',
     date: '2026-12-02',
     title: {
