@@ -80,6 +80,9 @@ export interface KatanHostedState {
   rngState: RngTuple;
   seatToPlayerId: string[];
   initialEvents: GameEvent[];
+  /** 保留暫存恢復後仍完整的遊戲事件紀錄（含遮蔽 token），供 Hard bot 與全知/座位投影還原信念狀態。 */
+  eventHistory: GameEvent[];
+  privateFacts: KatanPrivateEventFact[];
   lastPrivateFacts: KatanPrivateEventFact[];
   recentAccepted: RecentAcceptedEntry[];
   game: GameState;
@@ -409,6 +412,8 @@ function setup(
     rngState: nextPlayState(),
     seatToPlayerId,
     initialEvents,
+    eventHistory: [],
+    privateFacts: [],
     lastPrivateFacts: [],
     recentAccepted: [],
     game,
@@ -534,12 +539,21 @@ function apply(prev: KatanHostedState, seat: SeatId, cmd: KatanCommand): ApplyRe
     state: {
       ...prev,
       rngState: nextState(),
+      eventHistory: [...prev.eventHistory, ...events],
+      privateFacts: [...prev.privateFacts, ...lastPrivateFacts],
       lastPrivateFacts,
       recentAccepted,
       game: nextGame,
     },
     events,
   };
+}
+
+function viewEventsFor(s: KatanHostedState, viewer: Viewer): GameEvent[] {
+  const redactedHistory = s.eventHistory
+    .map((ev) => redact(ev, viewer))
+    .filter((ev): ev is GameEvent => ev !== null);
+  return [...s.initialEvents, ...redactedHistory];
 }
 
 function view(s: KatanHostedState, viewer: Viewer): KatanHostedView {
@@ -550,6 +564,7 @@ function view(s: KatanHostedState, viewer: Viewer): KatanHostedView {
     const projected = projectGame(s.game, playerId, hints ? { hints } : {});
     return {
       ...projected,
+      events: viewEventsFor(s, viewer),
       rulesetId: s.rulesetId,
       setupMode: s.setupMode,
       orderMode: s.orderMode,
@@ -578,6 +593,7 @@ function view(s: KatanHostedState, viewer: Viewer): KatanHostedView {
     });
     return {
       ...projected,
+      events: viewEventsFor(s, viewer),
       players,
       rulesetId: s.rulesetId,
       setupMode: s.setupMode,
@@ -595,6 +611,7 @@ function view(s: KatanHostedState, viewer: Viewer): KatanHostedView {
   const projected = projectGame(s.game, '__spectator__');
   return {
     ...projected,
+    events: viewEventsFor(s, viewer),
     rulesetId: s.rulesetId,
     setupMode: s.setupMode,
     orderMode: s.orderMode,
@@ -868,7 +885,7 @@ function hiddenFacts(s: KatanHostedState): HiddenFact[] {
     token: deckSecretToken(s),
     visibleTo: [],
   });
-  for (const evFact of s.lastPrivateFacts) {
+  for (const evFact of s.privateFacts) {
     facts.push({
       id: `event:${evFact.seq}`,
       token: evFact.token,

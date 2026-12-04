@@ -273,4 +273,32 @@ describe('katanBots provider', () => {
       expect(settled.state.game.offers[0]?.status).toBe('completed');
     }
   });
+
+  it('reconstructs continuous seq 1..view.seq for hard bots after snapshot restore even when input.events is empty', () => {
+    const { state } = advancePastSetup(55);
+    const snapshotJson = JSON.stringify(state);
+    const restored = JSON.parse(snapshotJson) as typeof state;
+
+    const restoredView = katanModule.view(restored, seatViewer(0));
+    const events = reconstructEvents(restoredView, []);
+    expect(events.length).toBeGreaterThanOrEqual(restoredView.seq);
+    expect(events[0]?.seq).toBe(1);
+    expect(events.at(-1)?.seq).toBe(restoredView.seq);
+    for (let i = 1; i < events.length; i++) {
+      expect(events[i]!.seq - events[i - 1]!.seq).toBeLessThanOrEqual(1);
+    }
+
+    const decision = unpackBotDecision(
+      katanBots.policies.hard!.decide({
+        view: restoredView,
+        seat: 0,
+        legal: [],
+        budgetMs: 1_500,
+        rng: rngFromInt(99),
+        events: [],
+      }),
+      commandSchema,
+    );
+    expect(decision.cmd).not.toBeNull();
+  });
 });

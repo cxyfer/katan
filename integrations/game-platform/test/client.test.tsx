@@ -1168,4 +1168,157 @@ describe('katanClient hosted UI components', () => {
     expect(status.textContent).toContain('revised or is no longer open');
     expect(status.textContent).not.toContain('unrecognised error');
   });
+
+  it('synchronizes audio mute and volume preferences across coexisting live and replay tables', async () => {
+    const seats = makeSeats(3);
+    const state = katanModule.setup(RULESET_BASE, { setupMode: 'fixed', orderMode: 'join' }, 3, seedFromString('audio-pref-sync'));
+    const view = katanModule.view(state, seatViewer(0));
+    const common = {
+      view,
+      viewer: { kind: 'seat', seat: 0 } as const,
+      legal: [],
+      pending: katanModule.pending(state),
+      deadlines: {},
+      banks: { 0: 300_000, 1: 300_000, 2: 300_000 },
+      timeBankMs: 300_000,
+      events: [...view.initialEvents],
+      eventSeq: 1,
+      queued: null,
+      seats,
+      locale: 'en' as const,
+      t: makeTranslator('en'),
+      serverNow: () => 0,
+      send: async () => ({ ok: true as const }),
+    };
+
+    const engine = getAudioEngine();
+    const prefSpy = vi.spyOn(engine, 'setPreferences');
+
+    try {
+      render(
+        <>
+          <div data-testid="table-live">
+            <katanClient.Table {...common} mode="live" />
+          </div>
+          <div data-testid="table-replay">
+            <katanClient.Table {...common} mode="replay" />
+          </div>
+        </>,
+      );
+
+      const live = screen.getByTestId('table-live');
+      const replay = screen.getByTestId('table-replay');
+
+      fireEvent.click(within(live).getByTestId('tool-tab-sound'));
+      fireEvent.click(within(live).getByTestId('sound-mute'));
+      expect(prefSpy).toHaveBeenLastCalledWith(expect.objectContaining({ muted: true }));
+
+      fireEvent.click(within(replay).getByTestId('tool-tab-sound'));
+      const replayEffects = within(replay).getByTestId('sound-effects') as HTMLInputElement;
+      fireEvent.change(replayEffects, { target: { value: '40' } });
+
+      // replay 桌調整音量時不可用舊的 muted: false 蓋回 live 桌的靜音狀態
+      expect(prefSpy).toHaveBeenLastCalledWith(expect.objectContaining({ muted: true, effects: 0.4 }));
+      expect((within(live).getByTestId('sound-mute') as HTMLInputElement).checked).toBe(true);
+    } finally {
+      prefSpy.mockRestore();
+    }
+  });
+
+  it('reveals hidden scores and active player hand in omniscient replay while keeping controls read-only', async () => {
+    const seats = makeSeats(3);
+    let state = katanModule.setup(RULESET_BASE, { setupMode: 'fixed', orderMode: 'join' }, 3, seedFromString('omniscient-replay'));
+    const rng = rngFromInt(64);
+    for (let i = 0; i < 12; i++) {
+      const p = katanModule.pending(state)[0]!;
+      const cmd = katanModule.sampleCommand!(katanModule.view(state, seatViewer(p.seat)), p.seat, rng)!;
+      const r = katanModule.apply(state, p.seat, cmd);
+      if (!r.ok) throw new Error(r.code);
+      state = r.state;
+    }
+
+    const withSecret: KatanHostedState = structuredClone(state);
+    withSecret.game.players[0]!.resources.ore = 2;
+    withSecret.game.players[1]!.devCards.push('victoryPoint');
+    withSecret.game.turn.phase = 'action';
+    withSecret.game.turn.dice = [2, 6];
+
+    const omniView = katanModule.view(withSecret, OMNISCIENT);
+    render(
+      <katanClient.Table
+        view={omniView}
+        viewer={OMNISCIENT}
+        legal={[]}
+        pending={katanModule.pending(withSecret)}
+        deadlines={{}}
+        banks={{ 0: 300_000, 1: 300_000, 2: 300_000 }}
+        timeBankMs={300_000}
+        events={omniView.events}
+        eventSeq={1}
+        queued={null}
+        seats={seats}
+        locale="en"
+        t={makeTranslator('en')}
+        serverNow={() => 0}
+        send={async () => ({ ok: false, messageKey: 'replay.readonly' })}
+        mode="replay"
+      />,
+    );
+
+    expect(await screen.findByTestId('board-svg')).toBeTruthy();
+    // 主動玩家手牌面板與隱藏勝利點皆應正確呈現
+    expect(screen.getByTestId('hand-panel')).toBeTruthy();
+    expect(screen.getByTestId('hand-count-ore').textContent).toBe('2');
+    expect(screen.getByTestId('players-hidden-vp-1')).toBeTruthy();
+    expect(screen.getByTestId('seat-1').textContent).toContain('3');
+
+    fireEvent.click(screen.getByTestId('tool-tab-trade'));
+    expect((screen.getByTestId('create-offer') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('scopes GameTools Escape handling to the focused table when two tables have tool panels open', async () => {
+    const seats = makeSeats(3);
+    const state = katanModule.setup(RULESET_BASE, { setupMode: 'fixed', orderMode: 'join' }, 3, seedFromString('tool-escape-scope'));
+    const view = katanModule.view(state, seatViewer(0));
+    const common = {
+      view,
+      viewer: { kind: 'seat', seat: 0 } as const,
+      legal: [],
+      pending: katanModule.pending(state),
+      deadlines: {},
+      banks: { 0: 300_000, 1: 300_000, 2: 300_000 },
+      timeBankMs: 300_000,
+      events: [...view.initialEvents],
+      eventSeq: 1,
+      queued: null,
+      seats,
+      locale: 'en' as const,
+      t: makeTranslator('en'),
+      serverNow: () => 0,
+      send: async () => ({ ok: true as const }),
+      mode: 'live' as const,
+    };
+
+    render(
+      <>
+        <div data-testid="tools-table-1">
+          <katanClient.Table {...common} />
+        </div>
+        <div data-testid="tools-table-2">
+          <katanClient.Table {...common} />
+        </div>
+      </>,
+    );
+
+    const t1 = screen.getByTestId('tools-table-1');
+    const t2 = screen.getByTestId('tools-table-2');
+    fireEvent.click(within(t1).getByTestId('tool-tab-log'));
+    fireEvent.click(within(t2).getByTestId('tool-tab-log'));
+    expect(within(t1).getByTestId('event-list')).toBeTruthy();
+    expect(within(t2).getByTestId('event-list')).toBeTruthy();
+
+    fireEvent.keyDown(within(t2).getByTestId('event-list'), { key: 'Escape' });
+    expect(within(t2).queryByTestId('event-list')).toBeNull();
+    expect(within(t1).getByTestId('event-list')).toBeTruthy();
+  });
 });

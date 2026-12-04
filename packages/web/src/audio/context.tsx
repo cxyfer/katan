@@ -26,6 +26,29 @@ const AudioControlsContext = createContext<AudioControls>({
 /** 會觸發「使用者啟用」的事件；在捕獲階段同步解鎖，搶在任何 React 處理之前。 */
 const UNLOCK_EVENTS = ['pointerdown', 'keydown', 'touchend'] as const;
 
+/** 多桌共用同一 `AudioEngine` 時同步各自持有的偏好狀態，避免一桌變更音量覆寫另一桌的靜音或音量設定。 */
+const ENGINE_PREF_LISTENERS = new WeakMap<AudioEngine, Set<(prefs: AudioPreferences) => void>>();
+
+function subscribeEnginePreferences(engine: AudioEngine, listener: (prefs: AudioPreferences) => void): () => void {
+  let listeners = ENGINE_PREF_LISTENERS.get(engine);
+  if (!listeners) {
+    listeners = new Set();
+    ENGINE_PREF_LISTENERS.set(engine, listeners);
+  }
+  listeners.add(listener);
+  return () => {
+    listeners?.delete(listener);
+  };
+}
+
+function broadcastEnginePreferences(engine: AudioEngine, sender: (prefs: AudioPreferences) => void, prefs: AudioPreferences): void {
+  const listeners = ENGINE_PREF_LISTENERS.get(engine);
+  if (!listeners) return;
+  for (const listener of listeners) {
+    if (listener !== sender) listener(prefs);
+  }
+}
+
 export function AudioProvider({ engine = SILENT_AUDIO_ENGINE, storage, scene, children }: {
   engine?: AudioEngine;
   storage: StorageLike;
@@ -34,15 +57,21 @@ export function AudioProvider({ engine = SILENT_AUDIO_ENGINE, storage, scene, ch
 }) {
   const [preferences, setPreferences] = useState(() => readStoredAudio(storage));
   const preferencesRef = useRef(preferences);
+  const syncListener = useCallback((next: AudioPreferences) => {
+    preferencesRef.current = next;
+    setPreferences(next);
+  }, []);
 
   useEffect(() => {
     engine.setPreferences(preferencesRef.current);
+    const unsubscribe = subscribeEnginePreferences(engine, syncListener);
     const unlock = () => engine.unlock();
     for (const type of UNLOCK_EVENTS) document.addEventListener(type, unlock, { capture: true, passive: true });
     return () => {
+      unsubscribe();
       for (const type of UNLOCK_EVENTS) document.removeEventListener(type, unlock, { capture: true });
     };
-  }, [engine]);
+  }, [engine, syncListener]);
 
   // 引擎由入口建立並擁有；這裡不 dispose，StrictMode 的重複掛載才不會關掉唯一的 context。
   // 未指定 scene（undefined，例如由宿主管理多桌實例）時保留外部既定音樂場景。
@@ -58,7 +87,8 @@ export function AudioProvider({ engine = SILENT_AUDIO_ENGINE, storage, scene, ch
     engine.unlock();
     writeStoredAudio(storage, next);
     setPreferences(next);
-  }, [engine, storage]);
+    broadcastEnginePreferences(engine, syncListener, next);
+  }, [engine, storage, syncListener]);
 
   const play = useCallback((cue: SoundCue, delayMs?: number) => engine.play(cue, delayMs), [engine]);
   const rolls = useMemo(() => new RollSoundCoordinator(play), [play]);

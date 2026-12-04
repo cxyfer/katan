@@ -242,18 +242,19 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
 
   const accumulatedEvents = useMemo(() => {
     const initial = props.view.initialEvents ?? [];
+    const viewEvents = props.view.events ?? [];
     if (props.mode === 'replay') {
-      const merged = mergeEvents(initial, props.events, props.view.seq);
+      const merged = mergeEvents(initial, [...viewEvents, ...props.events], props.view.seq);
       liveEventsRef.current = merged;
       return merged;
     }
     if (lastCommittedRef.current.matchTag !== props.view.matchTag || lastCommittedRef.current.mode !== 'live') {
-      liveEventsRef.current = mergeEvents(initial, props.events);
+      liveEventsRef.current = mergeEvents(initial, [...viewEvents, ...props.events]);
     } else {
-      liveEventsRef.current = mergeEvents(liveEventsRef.current, [...initial, ...props.events]);
+      liveEventsRef.current = mergeEvents(liveEventsRef.current, [...initial, ...viewEvents, ...props.events]);
     }
     return liveEventsRef.current;
-  }, [props.view.matchTag, props.view.seq, props.view.initialEvents, props.events, props.eventSeq, props.mode]);
+  }, [props.view.matchTag, props.view.seq, props.view.initialEvents, props.view.events, props.events, props.eventSeq, props.mode]);
 
   const enrichedView = useMemo(
     () => enrichView(props.view, props.seats, accumulatedEvents, readOnly),
@@ -314,13 +315,15 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
         });
       }
     }
+    const handOwnerId =
+      selfId ?? (props.viewer.kind === 'omniscient' ? props.view.turn.playerId : null);
     dispatch({ type: 'locale', locale: katanLocale });
     dispatch({
       type: 'session',
-      player: selfId
+      player: handOwnerId
         ? {
-            id: selfId,
-            nickname: props.seats.find((s) => `p${s.seat}` === selfId)?.name ?? selfId,
+            id: handOwnerId,
+            nickname: props.seats.find((s) => `p${s.seat}` === handOwnerId)?.name ?? handOwnerId,
             locale: katanLocale,
             createdAt: '',
           }
@@ -622,6 +625,8 @@ function SeatDeadlineBadge({
   }
   // 首次掛載（或換新 deadline）時自 deadline 起算以反映實際已消耗的時間銀行；
   // 僅當同一 deadline 之下伺服器扣款更新了 bank，才將起算點改為 serverNow() 避免雙重扣除。
+  // 註：上游平台 MatchActor.deadlines() 目前只下發 (deadline, bank) 而未帶 c.charged，
+  // 因此逾期後若於同回合內執行一次動作並立即重新整理網頁，首次掛載無法區分 bank 是否已扣款。
   const anchorRef = useRef<{ deadline: number; bank: number | undefined; since: number }>({
     deadline,
     bank,

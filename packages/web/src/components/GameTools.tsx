@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/context.tsx';
 import { formatNumber } from '../i18n/format.ts';
 import type { TableController } from '../state/useTable.ts';
+import { PortalTargetContext } from './portalTarget.ts';
 import { ChatPanel } from './ChatPanel.tsx';
 import { EventLog } from './EventLog.tsx';
 import { ExchangePanel } from './ExchangePanel.tsx';
@@ -36,6 +37,7 @@ export function GameTools({ controller, hosted = false, fullscreen }: {
   fullscreen?: { active: boolean; supported: boolean; toggle: () => Promise<void> };
 }) {
   const t = useT();
+  const portalRoot = useContext(PortalTargetContext);
   const [tool, setTool] = useState<Tool | null>(null);
   const openerRef = useRef<HTMLButtonElement | null>(null);
   const { dispatch, state } = controller;
@@ -69,12 +71,19 @@ export function GameTools({ controller, hosted = false, fullscreen }: {
     const handleKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (event.target instanceof Element && event.target.closest('[role="dialog"], dialog')) return;
+      if (
+        portalRoot &&
+        !portalRoot.contains(event.target as Node) &&
+        !portalRoot.contains(document.activeElement)
+      ) {
+        return;
+      }
       event.preventDefault();
       close();
     };
     document.addEventListener('keydown', handleKey);
     return () => document.removeEventListener('keydown', handleKey);
-  }, [effectiveTool, close]);
+  }, [effectiveTool, close, portalRoot]);
 
   return (
     <section className="game-tools" aria-label={t('table.tools')} data-open={effectiveTool !== null ? 'true' : 'false'}>
