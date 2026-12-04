@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { COMMAND_ERROR_CODES, createPlayerStats } from '@katan/rules';
 import type { GameEvent } from '@katan/protocol';
-import { makeRng, rngStateFromSeed, seedFromString } from '@platform/game-sdk';
+import { OMNISCIENT, rngFromInt, seatViewer, seedFromString } from '@platform/game-sdk';
 import { interpolate, type Locale, type TableSeat } from '@platform/ui-kit';
 import { resolvePortalTarget } from '@katan/web/hosted';
 import katanEntry, { katanClient } from '../src/client.ts';
@@ -134,12 +134,10 @@ describe('katanClient hosted UI components', () => {
   it('renders KatanTable inside .katan-table-root without standalone shell chrome', async () => {
     const seats = makeSeats(3);
     const state = katanModule.setup(
-      {
-        rulesetId: RULESET_BASE,
-        seats: seats.map((s) => ({ seat: s.seat, name: s.name })),
-        options: { setupMode: 'variable', orderMode: 'join' },
-      },
-      makeRng(rngStateFromSeed(seedFromString('client-render-test'))),
+      RULESET_BASE,
+      { setupMode: 'variable', orderMode: 'join' },
+      3,
+      seedFromString('client-render-test'),
     );
     const view = katanModule.view(state, { kind: 'seat', seat: 0 });
     const pending = katanModule.pending(state);
@@ -204,19 +202,107 @@ describe('katanClient hosted UI components', () => {
     expect(resolvePortalTarget(anchor)).toBe(document.body);
   });
 
+  it('updates board and event log when stepping backwards in replay mode', async () => {
+    const seats = makeSeats(3);
+    const state0 = katanModule.setup(
+      RULESET_BASE,
+      { setupMode: 'fixed', orderMode: 'join' },
+      3,
+      seedFromString('replay-back-test'),
+    );
+    const rng = rngFromInt(7);
+    const p0 = katanModule.pending(state0)[0]!;
+    const cmd1 = katanModule.sampleCommand!(katanModule.view(state0, seatViewer(p0.seat)), p0.seat, rng)!;
+    expect(cmd1.type).toBe('setup.placeBuilding');
+    const vertex = cmd1.type === 'setup.placeBuilding' ? cmd1.vertex : -1;
+    const res1 = katanModule.apply(state0, p0.seat, cmd1);
+    expect(res1.ok).toBe(true);
+    if (!res1.ok) return;
+    const state1 = res1.state;
+
+    const p1 = katanModule.pending(state1)[0]!;
+    const cmd2 = katanModule.sampleCommand!(katanModule.view(state1, seatViewer(p1.seat)), p1.seat, rng)!;
+    expect(cmd2.type).toBe('setup.placeRoad');
+    const edge = cmd2.type === 'setup.placeRoad' ? cmd2.edge : -1;
+    const res2 = katanModule.apply(state1, p1.seat, cmd2);
+    expect(res2.ok).toBe(true);
+    if (!res2.ok) return;
+    const state2 = res2.state;
+
+    const view0 = katanModule.view(state0, OMNISCIENT);
+    const view1 = katanModule.view(state1, OMNISCIENT);
+    const view2 = katanModule.view(state2, OMNISCIENT);
+    const events1 = res1.events.map((e) => katanModule.redact(e, OMNISCIENT)).filter((e): e is GameEvent => e !== null);
+    const events2 = [...events1, ...res2.events.map((e) => katanModule.redact(e, OMNISCIENT)).filter((e): e is GameEvent => e !== null)];
+
+    const t = makeTranslator('zh-TW');
+    const baseProps = {
+      viewer: OMNISCIENT,
+      legal: [],
+      deadlines: { 0: 0, 1: 0, 2: 0 },
+      banks: { 0: 300_000, 1: 300_000, 2: 300_000 },
+      timeBankMs: 300_000,
+      queued: null,
+      seats,
+      locale: 'zh-TW' as const,
+      t,
+      serverNow: () => 0,
+      send: async () => ({ ok: false as const, messageKey: 'replay.readonly' }),
+      mode: 'replay' as const,
+    };
+
+    const { rerender } = render(
+      <katanClient.Table
+        {...baseProps}
+        view={view2}
+        pending={katanModule.pending(state2)}
+        events={events2}
+        eventSeq={3}
+      />,
+    );
+
+    expect(await screen.findByTestId('board-svg')).toBeTruthy();
+    expect(screen.getByTestId(`building-${vertex}`)).toBeTruthy();
+    expect(screen.getByTestId(`road-${edge}`)).toBeTruthy();
+    fireEvent.click(screen.getByTestId('tool-tab-log'));
+    expect(screen.getByTestId('event-list').querySelectorAll('li')).toHaveLength(3);
+
+    // 往回跳一步（seq 3 -> 2）：道路必須消失，村落保留，日誌縮為 2 筆
+    rerender(
+      <katanClient.Table
+        {...baseProps}
+        view={view1}
+        pending={katanModule.pending(state1)}
+        events={events1}
+        eventSeq={4}
+      />,
+    );
+    expect(screen.getByTestId(`building-${vertex}`)).toBeTruthy();
+    expect(screen.queryByTestId(`road-${edge}`)).toBeNull();
+    expect(screen.getByTestId('event-list').querySelectorAll('li')).toHaveLength(2);
+
+    // 再往回跳到開局（seq 2 -> 1）：村落與道路皆必須消失，日誌縮為 1 筆
+    rerender(
+      <katanClient.Table
+        {...baseProps}
+        view={view0}
+        pending={katanModule.pending(state0)}
+        events={[]}
+        eventSeq={5}
+      />,
+    );
+    expect(screen.queryByTestId(`building-${vertex}`)).toBeNull();
+    expect(screen.queryByTestId(`road-${edge}`)).toBeNull();
+    expect(screen.getByTestId('event-list').querySelectorAll('li')).toHaveLength(1);
+  });
+
   it('renders RulesHelp, ResultsSummary, summary, and formatStat cleanly', () => {
     const t = makeTranslator('en');
     const state = katanModule.setup(
-      {
-        rulesetId: RULESET_BASE,
-        seats: [
-          { seat: 0, name: 'Alice' },
-          { seat: 1, name: 'Bob' },
-          { seat: 2, name: 'Carol' },
-        ],
-        options: { setupMode: 'variable', orderMode: 'join' },
-      },
-      makeRng(rngStateFromSeed(seedFromString('summary-test'))),
+      RULESET_BASE,
+      { setupMode: 'variable', orderMode: 'join' },
+      3,
+      seedFromString('summary-test'),
     );
     const baseView = katanModule.view(state, { kind: 'seat', seat: 0 });
     const viewWithStats = {

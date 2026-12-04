@@ -121,13 +121,15 @@ function buildSyntheticRoom(
   };
 }
 
-function mergeEvents(existing: readonly GameEvent[], incoming: readonly GameEvent[]): GameEvent[] {
+function mergeEvents(existing: readonly GameEvent[], incoming: readonly GameEvent[], maxSeq?: number): GameEvent[] {
   const bySeq = new Map<number, GameEvent>();
+  const accept = (ev: GameEvent | undefined): ev is GameEvent =>
+    !!ev && typeof ev.seq === 'number' && (maxSeq === undefined || ev.seq <= maxSeq);
   for (const ev of existing) {
-    if (ev && typeof ev.seq === 'number') bySeq.set(ev.seq, ev);
+    if (accept(ev)) bySeq.set(ev.seq, ev);
   }
   for (const ev of incoming) {
-    if (ev && typeof ev.seq === 'number') bySeq.set(ev.seq, ev);
+    if (accept(ev)) bySeq.set(ev.seq, ev);
   }
   return [...bySeq.values()].sort((a, b) => a.seq - b.seq).slice(-200);
 }
@@ -137,8 +139,6 @@ let commandNonce = 0;
 function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, GameEvent>) {
   const katanLocale = toKatanLocale(props.locale);
   const selfId = props.viewer.kind === 'seat' ? `p${props.viewer.seat}` : null;
-  const gameId = `hosted-${props.view.matchTag || 'katan'}`;
-  const roomId = `room-${props.view.matchTag || 'katan'}`;
 
   const [state, dispatch] = useReducer(tableReducer, undefined, () => initialTableState(katanLocale, ''));
   const stateRef = useRef(state);
@@ -148,23 +148,41 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
   propsRef.current = props;
 
   const liveEventsRef = useRef<GameEvent[]>([]);
-  const lastMatchTagRef = useRef<string | null>(null);
+  const lastCommittedRef = useRef<{ matchTag: string; mode: 'live' | 'replay'; seq: number }>({
+    matchTag: props.view.matchTag,
+    mode: props.mode,
+    seq: props.view.seq,
+  });
+  const replayEpochRef = useRef(0);
   const syncGenRef = useRef(0);
+
+  // 重播往回跳步（view.seq 變小）或切換模式/對局時遞增 epoch，避免 tableReducer 依同 gameId 丟棄舊 seq 快照。
+  const needsEpochReset =
+    lastCommittedRef.current.matchTag !== props.view.matchTag ||
+    lastCommittedRef.current.mode !== props.mode ||
+    (props.mode === 'replay' && props.view.seq < lastCommittedRef.current.seq);
+  const effectiveEpoch = replayEpochRef.current + (needsEpochReset ? 1 : 0);
+
+  const gameId =
+    props.mode === 'replay'
+      ? `hosted-${props.view.matchTag || 'katan'}:replay-${effectiveEpoch}`
+      : `hosted-${props.view.matchTag || 'katan'}`;
+  const roomId = `room-${props.view.matchTag || 'katan'}`;
 
   const accumulatedEvents = useMemo(() => {
     const initial = props.view.initialEvents ?? [];
     if (props.mode === 'replay') {
-      const merged = mergeEvents(initial, props.events);
+      const merged = mergeEvents(initial, props.events, props.view.seq);
       liveEventsRef.current = merged;
       return merged;
     }
-    if (lastMatchTagRef.current !== props.view.matchTag) {
+    if (lastCommittedRef.current.matchTag !== props.view.matchTag || lastCommittedRef.current.mode !== 'live') {
       liveEventsRef.current = mergeEvents(initial, props.events);
     } else {
       liveEventsRef.current = mergeEvents(liveEventsRef.current, [...initial, ...props.events]);
     }
     return liveEventsRef.current;
-  }, [props.view.matchTag, props.view.initialEvents, props.events, props.eventSeq, props.mode]);
+  }, [props.view.matchTag, props.view.seq, props.view.initialEvents, props.events, props.eventSeq, props.mode]);
 
   const enrichedView = useMemo(
     () => enrichView(props.view, props.seats, accumulatedEvents),
@@ -178,12 +196,20 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
 
   // 將平台傳入的 view / viewer / seats / locale / mode 同步進 Katan 的 TableState
   useEffect(() => {
-    const isNewMatch = lastMatchTagRef.current !== props.view.matchTag;
-    lastMatchTagRef.current = props.view.matchTag;
-    if (isNewMatch) {
+    const resetEpoch =
+      lastCommittedRef.current.matchTag !== props.view.matchTag ||
+      lastCommittedRef.current.mode !== props.mode ||
+      (props.mode === 'replay' && props.view.seq < lastCommittedRef.current.seq);
+    if (resetEpoch) {
+      replayEpochRef.current = effectiveEpoch;
       syncGenRef.current += 1;
       dispatch({ type: 'game-sync', cause: 'open', generation: syncGenRef.current });
     }
+    lastCommittedRef.current = {
+      matchTag: props.view.matchTag,
+      mode: props.mode,
+      seq: props.view.seq,
+    };
     dispatch({ type: 'locale', locale: katanLocale });
     dispatch({
       type: 'session',
@@ -209,7 +235,7 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
         revision: props.view.seq,
         view: enrichedView,
       },
-      cause: isNewMatch ? 'open' : 'snapshot',
+      cause: resetEpoch ? 'open' : 'snapshot',
       generation: syncGenRef.current,
     });
     if (props.mode === 'live' && props.events.length > 0) {
@@ -225,6 +251,7 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
     selfId,
     gameId,
     roomId,
+    effectiveEpoch,
     syntheticRoom,
     enrichedView,
     props.mode,
