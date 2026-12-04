@@ -1,6 +1,7 @@
-import { useLayoutEffect, useState, type CSSProperties, type RefObject } from 'react';
+import { useContext, useLayoutEffect, useState, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ResourceCardArt } from './ResourceCardArt.tsx';
+import { PortalTargetContext, resolvePortalTarget } from './portalTarget.ts';
 import type { HandGain } from './useHandGains.ts';
 import '../styles/hand-gains.css';
 
@@ -12,6 +13,7 @@ interface Placement {
 
 /** Portal 避開收合手牌的裁切；卡片落向資源數量列。純裝飾、不加入焦點或攔截棋盤操作。 */
 export function HandGainOverlay({ gains, anchorRef }: { gains: readonly HandGain[]; anchorRef: RefObject<HTMLElement | null> }) {
+  const portalRoot = useContext(PortalTargetContext);
   const [placements, setPlacements] = useState<Placement[]>([]);
   useLayoutEffect(() => {
     // 隱藏但保留掛載的手機抽屜不可把裝飾 portal 到可見桌面。
@@ -48,6 +50,6 @@ export function HandGainOverlay({ gains, anchorRef }: { gains: readonly HandGain
           <ResourceCardArt resource={gain.resource} />
         </div>
       ))}
-    </div>, document.fullscreenElement ?? document.body,
+    </div>, resolvePortalTarget(anchorRef.current, portalRoot),
   );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useT } from '../i18n/context.tsx';
 import { requiredActionAnnouncement, requiredActionFor } from '../state/pending.ts';
 import type { TableController } from '../state/useTable.ts';
@@ -26,8 +26,28 @@ import { useDevCardChoice } from './useDevCardChoice.ts';
 import '../styles/compact-landscape.css';
 import '../styles/mobile-hand.css';
 
+/** 託管重播或旁觀模式為 `true`，隱藏 OfferRow 等不可操作的互動按鈕。 */
+export const TableReadOnlyContext = createContext(false);
+
 /** 同一張遊戲桌涵蓋橫屏與直屏，切換尺寸不卸載手牌或工具草稿。 */
 export function GameScreen({ controller }: { controller: TableController }) {
+  return <KatanTable controller={controller} />;
+}
+
+/** 遊戲牌桌主畫面；`hosted` 模式由外部平台負責頂欄、離房、暫停與控制權外殼。 */
+export function KatanTable({
+  controller,
+  hosted = false,
+  readOnly = false,
+  revealAllScores = false,
+  hostedOverlay,
+}: {
+  controller: TableController;
+  hosted?: boolean;
+  readOnly?: boolean;
+  revealAllScores?: boolean;
+  hostedOverlay?: ReactNode;
+}) {
   const t = useT();
   const { state } = controller;
   const stageRef = useRef<HTMLDivElement>(null);
@@ -60,8 +80,9 @@ export function GameScreen({ controller }: { controller: TableController }) {
   const interrupted = state.room?.status === 'playing' && state.connection !== 'online';
 
   return (
-    <div className="screen screen--game" id="main" data-testid="game-stage" data-board-stage="" data-layout={compactLandscape ? 'compact-landscape' : undefined}
-      data-hand-dock={narrow || compactLandscape ? 'tally' : undefined} ref={stageRef}>
+    <TableReadOnlyContext.Provider value={readOnly}>
+      <div className="screen screen--game" id="main" data-testid="game-stage" data-board-stage="" data-layout={compactLandscape ? 'compact-landscape' : undefined}
+        data-hand-dock={narrow || compactLandscape ? 'tally' : undefined} ref={stageRef}>
       <div className="table-atmosphere" aria-hidden="true">
         <svg className="table-atmosphere__coast" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" focusable="false">
           <path d="M0 110 100 165 130 230 70 300 145 380 100 455 0 510Z" fill="#082d32" />
@@ -78,31 +99,31 @@ export function GameScreen({ controller }: { controller: TableController }) {
         <div className="table-atmosphere__compass"><GameIcon name="compass" size={150} /></div>
       </div>
 
-      <StatusStrip controller={controller} fullscreen={fullscreen} onLeave={openLeave} />
+      {!hosted && <StatusStrip controller={controller} fullscreen={fullscreen} onLeave={openLeave} />}
       <div aria-live="polite" role="status" className="visually-hidden" data-testid="live-region">{announcement}</div>
       {fullscreen.failed && <p className="table-fullscreen-error notice" role="alert">{t('table.fullscreenFailed')}</p>}
 
       <div className="game__table">
         <PlayersPanel controller={controller} onExpand={openPlayers} collapseRequested={narrow && activeRail === 'actions'}
-          floatingTurnFlag={narrow && activeRail === 'actions'} />
+          floatingTurnFlag={narrow && activeRail === 'actions'} revealAllScores={revealAllScores} />
         <div className="game__playfield">
           <div className="game__messages">
-            {state.activeElsewhere && (
+            {!hosted && state.activeElsewhere && (
               <div className="notice notice--warning" data-testid="active-elsewhere" role="alert">
                 <p>{t('app.activeInAnotherTab')} — {t('app.activeInAnotherTabHelp')}</p>
                 <button type="button" className="button" data-testid="reclaim-control" onClick={() => void controller.actions.reclaimControl()}>{t('app.reclaimControl')}</button>
               </div>
             )}
             <PendingPrompt controller={controller} />
-            {interrupted && <div className="notice" data-testid="resume-bar">
+            {!hosted && interrupted && <div className="notice" data-testid="resume-bar">
               <p>{t('play.interrupted')}</p>
               <button type="button" className="button" data-testid="resume-ready" onClick={() => void controller.actions.resumeTable(true)}>{t('play.resumeReady')}</button>
             </div>}
-            <SuspendPanel controller={controller} />
+            {!hosted && <SuspendPanel controller={controller} />}
             <RegeneratePanel controller={controller} />
             {state.command?.status !== 'accepted' && <CommandStatus controller={controller} />}
-            <PolicyProposalPanel controller={controller} />
-            <AbandonPanel controller={controller} onPropose={proposeEnd} />
+            {!hosted && <PolicyProposalPanel controller={controller} />}
+            {!hosted && <AbandonPanel controller={controller} onPropose={proposeEnd} />}
           </div>
           <div className="game__map"><BoardView controller={controller} /></div>
           <div className="game__preview"><SelectionPreview controller={controller} /></div>
@@ -114,10 +135,12 @@ export function GameScreen({ controller }: { controller: TableController }) {
         {state.command?.status === 'accepted' && <div className="game__receipt" data-testid="accepted-notice"><CommandStatus controller={controller} /></div>}
       </div>
 
-      <GameTools controller={controller} />
-      {leaveStep && <LeaveDialog controller={controller} initialStep={leaveStep} onClose={closeLeave} />}
+      <GameTools controller={controller} hosted={hosted} fullscreen={hosted ? fullscreen : undefined} />
+      {!hosted && leaveStep && <LeaveDialog controller={controller} initialStep={leaveStep} onClose={closeLeave} />}
+      {hostedOverlay}
       <p className="game__orientation"><GameIcon name="refresh" size={14} />{t('table.landscapeHint')}</p>
       <RotatePrompt />
-    </div>
+      </div>
+    </TableReadOnlyContext.Provider>
   );
 }

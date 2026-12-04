@@ -13,6 +13,9 @@ build/
 .vite/
 packages/web/dist/
 packages/server/dist/
+integrations/game-platform/node_modules/
+integrations/game-platform/dist/
+integrations/game-platform/pnpm-lock.yaml
 
 # runtime data (SQLite volumes, uploads)
 .data/

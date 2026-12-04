@@ -1,0 +1,931 @@
+import {
+  COSTS,
+  PLAYER_COLORS,
+  RESOURCES,
+  actionHints,
+  applyCommand,
+  createGame,
+  effectivePending,
+  pendingResponders,
+  projectEvent,
+  projectGame,
+  requireProfile,
+  scoreOf,
+  shuffle,
+  type CardKind,
+  type Command,
+  type GameEvent,
+  type GameState,
+  type GameView,
+  type PlayerColor,
+  type Resource,
+  type Rng as KatanRng,
+  type SetupMode,
+} from '@katan/rules';
+import { fallbackDecision } from '@katan/bots';
+import type { GameOrderMode } from '@katan/protocol';
+import {
+  type ApplyResult,
+  type GameModule,
+  type HiddenFact,
+  type Outcome,
+  type Pending,
+  type Rng,
+  type RulesetDef,
+  type SeatId,
+  type SeatInit,
+  type Viewer,
+} from '@platform/game-sdk';
+import { z } from 'zod';
+
+export const RULES_VERSION = '1';
+export const GAME_ID = 'katan';
+
+export const RULESET_BASE = 'katan/base-2025@1';
+export const RULESET_PAIRED = 'katan/base-paired-2025@1';
+
+export const KATAN_QUICK_PHRASES = [
+  'goodLuck',
+  'niceTrade',
+  'anybodyLumber',
+  'anybodyBrick',
+  'anybodyWool',
+  'anybodyGrain',
+  'anybodyOre',
+  'goodGame',
+] as const;
+
+export type KatanCommand = Command & { opId?: string; offerRevision?: number };
+
+export interface KatanPrivateEventFact {
+  seq: number;
+  token: string;
+  visibleTo: SeatId[];
+}
+
+export type RngTuple = [number, number, number, number];
+
+export interface RecentAcceptedEntry {
+  opId: string | null;
+  actorSeat: SeatId;
+  baseSeq: number;
+  seq: number;
+}
+
+export interface KatanHostedState {
+  rulesetId: string;
+  setupMode: SetupMode;
+  orderMode: GameOrderMode;
+  matchTag: string;
+  rngState: RngTuple;
+  seatToPlayerId: string[];
+  initialEvents: GameEvent[];
+  /** 保留暫存恢復後仍完整的遊戲事件紀錄（含遮蔽 token），供 Hard bot 與全知/座位投影還原信念狀態；容錯省略以相容早期快照。 */
+  eventHistory?: GameEvent[];
+  privateFacts?: KatanPrivateEventFact[];
+  lastPrivateFacts: KatanPrivateEventFact[];
+  recentAccepted: RecentAcceptedEntry[];
+  game: GameState;
+}
+
+export interface KatanHostedView extends GameView {
+  rulesetId: string;
+  setupMode: SetupMode;
+  orderMode: GameOrderMode;
+  matchTag: string;
+  initialEvents: GameEvent[];
+  recentAccepted: readonly RecentAcceptedEntry[];
+  devDeck?: string[];
+  secrets?: {
+    hand?: string;
+    hands?: Record<string, string>;
+    devDeck?: string;
+  };
+}
+
+const resourceSchema = z.enum(['lumber', 'brick', 'wool', 'grain', 'ore']);
+const cardKindSchema = z.enum(['lumber', 'brick', 'wool', 'grain', 'ore', 'paper', 'cloth', 'coin']);
+const countSchema = z.number().int().min(0);
+const cardMapSchema = z
+  .object({
+    lumber: countSchema,
+    brick: countSchema,
+    wool: countSchema,
+    grain: countSchema,
+    ore: countSchema,
+    paper: countSchema,
+    cloth: countSchema,
+    coin: countSchema,
+  })
+  .partial()
+  .strict();
+
+const opIdSchema = z.string().min(1).max(64).optional();
+const offerRevisionSchema = z.number().int().positive().optional();
+
+export const commandSchema: z.ZodType<KatanCommand> = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('setup.placeBuilding'), vertex: z.number().int().min(0), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('setup.placeRoad'), edge: z.number().int().min(0), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('turn.roll'), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('turn.end'), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('build.road'), edge: z.number().int().min(0), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('build.settlement'), vertex: z.number().int().min(0), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('build.city'), vertex: z.number().int().min(0), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('build.devCard'), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('dev.playKnight'), hex: z.number().int().min(0).nullable(), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('dev.playRoadBuilding'), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('dev.playYearOfPlenty'), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('dev.playMonopoly'), resource: resourceSchema, opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('pending.discard'), resources: z.array(cardKindSchema), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('pending.moveRobber'), hex: z.number().int().min(0).nullable(), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('pending.steal'), victim: z.string().min(1), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('pending.takeResource'), resource: resourceSchema, opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('trade.bank'), give: cardKindSchema, receive: cardKindSchema, opId: opIdSchema }).strict(),
+  z
+    .object({
+      type: z.literal('trade.offer'),
+      to: z.string().min(1),
+      give: cardMapSchema,
+      want: cardMapSchema,
+      opId: opIdSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('trade.respond'),
+      offerId: z.string().min(1),
+      response: z.enum(['declined', 'interested', 'consented']),
+      offerRevision: offerRevisionSchema,
+      opId: opIdSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('trade.revise'),
+      offerId: z.string().min(1),
+      give: cardMapSchema,
+      want: cardMapSchema,
+      opId: opIdSchema,
+    })
+    .strict(),
+  z.object({ type: z.literal('trade.withdraw'), offerId: z.string().min(1), opId: opIdSchema }).strict(),
+  z
+    .object({
+      type: z.literal('trade.settle'),
+      offerId: z.string().min(1),
+      counterparty: z.string().min(1).optional(),
+      offerRevision: offerRevisionSchema,
+      opId: opIdSchema,
+    })
+    .strict(),
+]);
+
+const baseOptionsSchema = z.object({
+  setupMode: z.enum(['fixed', 'variable']).default('variable'),
+  orderMode: z.enum(['join', 'random']).default('random'),
+});
+
+const pairedOptionsSchema = z.object({
+  setupMode: z.enum(['fixed', 'variable', 'official']).default('variable'),
+  orderMode: z.enum(['join', 'random']).default('random'),
+});
+
+export const RULESETS: RulesetDef[] = [
+  {
+    id: RULESET_BASE,
+    family: 'katan/base-2025',
+    nameKey: 'katan.ruleset.base-2025',
+    groupKey: 'katan.group.base',
+    seats: { min: 3, max: 4 },
+    options: baseOptionsSchema,
+    rankedEligible: false,
+    quickMatchEligible: true,
+    botLevels: ['easy', 'normal', 'hard'],
+    defaultTiming: 'untimed',
+    timeBankMs: 300_000,
+    graceMs: 120_000,
+  },
+  {
+    id: RULESET_PAIRED,
+    family: 'katan/base-paired-2025',
+    nameKey: 'katan.ruleset.base-paired-2025',
+    groupKey: 'katan.group.base',
+    seats: { min: 5, max: 6 },
+    options: pairedOptionsSchema,
+    rankedEligible: false,
+    quickMatchEligible: true,
+    botLevels: ['easy', 'normal', 'hard'],
+    defaultTiming: 'untimed',
+    timeBankMs: 300_000,
+    graceMs: 120_000,
+  },
+];
+
+function err(code: string): ApplyResult<KatanHostedState, GameEvent> {
+  return { ok: false, code, messageKey: `katan.err.${code}` };
+}
+
+function platformSeatFromPlayerId(playerId: string): SeatId {
+  const parsed = Number.parseInt(playerId.slice(1), 10);
+  if (!playerId.startsWith('p') || !Number.isInteger(parsed) || parsed < 0) {
+    throw new Error(`invalid hosted playerId: ${playerId}`);
+  }
+  return parsed;
+}
+
+const SHA256_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+function rotl32(x: number, k: number): number {
+  return ((x << k) | (x >>> (32 - k))) >>> 0;
+}
+
+function rotr32(x: number, k: number): number {
+  return ((x >>> k) | (x << (32 - k))) >>> 0;
+}
+
+/** 純同步 FIPS 180-4 SHA-256（無 node:crypto 相依），供瀏覽器重播與伺服器確定性派生 RNG。 */
+function sha256Words(msg: Uint8Array): Uint32Array {
+  const paddedLen = Math.ceil((msg.length + 9) / 64) * 64;
+  const buf = new Uint8Array(paddedLen);
+  buf.set(msg);
+  buf[msg.length] = 0x80;
+  const dv = new DataView(buf.buffer);
+  const bitLen = msg.length * 8;
+  dv.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
+  dv.setUint32(paddedLen - 4, bitLen >>> 0, false);
+
+  const h = new Uint32Array([
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+  ]);
+  const w = new Uint32Array(64);
+  for (let off = 0; off < paddedLen; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4, false);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr32(w[i - 15]!, 7) ^ rotr32(w[i - 15]!, 18) ^ (w[i - 15]! >>> 3);
+      const s1 = rotr32(w[i - 2]!, 17) ^ rotr32(w[i - 2]!, 19) ^ (w[i - 2]! >>> 10);
+      w[i] = (w[i - 16]! + s0 + w[i - 7]! + s1) | 0;
+    }
+    let a = h[0]!, b = h[1]!, c = h[2]!, d = h[3]!, e = h[4]!, f = h[5]!, g = h[6]!, hh = h[7]!;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const temp1 = (hh + S1 + ch + SHA256_K[i]! + w[i]!) | 0;
+      const S0 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const temp2 = (S0 + maj) | 0;
+      hh = g; g = f; f = e; e = (d + temp1) | 0;
+      d = c; c = b; b = a; a = (temp1 + temp2) | 0;
+    }
+    h[0] = (h[0]! + a) | 0; h[1] = (h[1]! + b) | 0; h[2] = (h[2]! + c) | 0; h[3] = (h[3]! + d) | 0;
+    h[4] = (h[4]! + e) | 0; h[5] = (h[5]! + f) | 0; h[6] = (h[6]! + g) | 0; h[7] = (h[7]! + hh) | 0;
+  }
+  return h;
+}
+
+function xoshiroStep(s: RngTuple): number {
+  const result = Math.imul(rotl32(Math.imul(s[1], 5), 7), 9) >>> 0;
+  const t = (s[1] << 9) >>> 0;
+  s[2] = (s[2] ^ s[0]) >>> 0;
+  s[3] = (s[3] ^ s[1]) >>> 0;
+  s[1] = (s[1] ^ s[2]) >>> 0;
+  s[0] = (s[0] ^ s[3]) >>> 0;
+  s[2] = (s[2] ^ t) >>> 0;
+  s[3] = rotl32(s[3], 11);
+  return result;
+}
+
+/**
+ * 以 SHA-256 吸收 `domain` 與完整 `seed` 位元組，派生獨立的 `xoshiro128**` 128-bit 狀態，
+ * 徹底隔離公開版圖（`'katan:board'`）、公開對局識別（`'katan:tag'`）與私有牌堆／擲骰（`'katan:play'`）。
+ */
+function seedRngState(seed: Uint8Array, domain: string): RngTuple {
+  const dom = new TextEncoder().encode(domain);
+  const input = new Uint8Array(dom.length + 5 + seed.length);
+  input.set(dom, 0);
+  input[dom.length] = 0xff;
+  new DataView(input.buffer).setUint32(dom.length + 1, seed.length >>> 0, false);
+  input.set(seed, dom.length + 5);
+  const words = sha256Words(input);
+  const st: RngTuple = [words[0]! >>> 0, words[1]! >>> 0, words[2]! >>> 0, words[3]! >>> 0];
+  if ((st[0] | st[1] | st[2] | st[3]) === 0) st[0] = 0x9e3779b9;
+  for (let i = 0; i < 8; i++) xoshiroStep(st);
+  return st;
+}
+
+function nextRng(seed: RngTuple): { rng: KatanRng; nextState: () => RngTuple } {
+  const st: RngTuple = [seed[0], seed[1], seed[2], seed[3]];
+  const rng: KatanRng = {
+    int(maxExclusive: number): number {
+      if (maxExclusive <= 0) throw new Error('maxExclusive must be positive');
+      const limit = Math.floor(0x100000000 / maxExclusive) * maxExclusive;
+      for (;;) {
+        const value = xoshiroStep(st);
+        if (value < limit) return value % maxExclusive;
+      }
+    },
+  };
+  return { rng, nextState: () => [st[0], st[1], st[2], st[3]] };
+}
+
+/** 兩階段無衝突配對玩家偏好顏色：第一輪依座位序先搶先得，第二輪為衝突或未設定者補上剩餘顏色。 */
+export function resolveSeatColors(seatCount: number, seats?: SeatInit[]): PlayerColor[] {
+  const assigned: (PlayerColor | null)[] = Array.from({ length: seatCount }, () => null);
+  const used = new Set<PlayerColor>();
+  for (let i = 0; i < seatCount; i++) {
+    const pref = seats?.[i]?.attributes?.preferredColor as PlayerColor | undefined;
+    if (pref && (PLAYER_COLORS as readonly string[]).includes(pref) && !used.has(pref)) {
+      assigned[i] = pref;
+      used.add(pref);
+    }
+  }
+  const available = PLAYER_COLORS.filter((color) => !used.has(color));
+  let cursor = 0;
+  return assigned.map((color) => color ?? available[cursor++]!);
+}
+
+function handSecretToken(s: KatanHostedState, seat: SeatId): string {
+  const playerId = s.seatToPlayerId[seat]!;
+  const p = s.game.players.find((candidate) => candidate.id === playerId)!;
+  const res = RESOURCES.map((r) => p.resources[r]).join(',');
+  return `secret:katan:hand:${s.matchTag}:${seat}:${s.game.seq}:${res}:${p.devCards.join('.')}:${p.newDevCards.join('.')}`;
+}
+
+function deckSecretToken(s: KatanHostedState): string {
+  return `secret:katan:deck:${s.matchTag}:${s.game.seq}:${s.game.devDeck.join('.')}`;
+}
+
+function setup(
+  rulesetId: string,
+  options: unknown,
+  seatCount: number,
+  seed: Uint8Array,
+  seats?: SeatInit[],
+): KatanHostedState {
+  const def = RULESETS.find((r) => r.id === rulesetId);
+  if (!def) throw new Error(`unknown ruleset ${rulesetId}`);
+  if (seatCount < def.seats.min || seatCount > def.seats.max) {
+    throw new Error(`bad seat count ${seatCount} for ${rulesetId}`);
+  }
+  const parsed = (rulesetId === RULESET_PAIRED ? pairedOptionsSchema : baseOptionsSchema).parse(options ?? {});
+  const profileId = rulesetId === RULESET_PAIRED ? 'base-paired-2025' : 'base-2025';
+
+  // 公開版圖與對局 tag 使用獨立 domain RNG；發展卡牌堆與後續對局轉移改用私有 domain RNG。
+  const boardRng = nextRng(seedRngState(seed, 'katan:board')).rng;
+  const tagState = seedRngState(seed, 'katan:tag');
+  const matchTag = (xoshiroStep(tagState) ^ xoshiroStep(tagState)).toString(16).padStart(8, '0');
+  const { rng: playRng, nextState: nextPlayState } = nextRng(seedRngState(seed, 'katan:play'));
+
+  const colors = resolveSeatColors(seatCount, seats);
+  const seatToPlayerId = Array.from({ length: seatCount }, (_, seat) => `p${seat}`);
+  const initialPlayers = seatToPlayerId.map((id, seat) => ({
+    id,
+    nickname: `P${seat + 1}`,
+    color: colors[seat]!,
+  }));
+  const orderedPlayers = parsed.orderMode === 'random' ? shuffle(initialPlayers, boardRng) : initialPlayers;
+
+  const game = createGame({
+    profileId,
+    players: orderedPlayers,
+    setupMode: parsed.setupMode,
+    rng: boardRng,
+  });
+  game.devDeck = shuffle(requireProfile(profileId).devDeck, playRng);
+  const initialEvents = game.log.slice();
+  game.log = [];
+
+  return {
+    rulesetId,
+    setupMode: parsed.setupMode,
+    orderMode: parsed.orderMode,
+    matchTag,
+    rngState: nextPlayState(),
+    seatToPlayerId,
+    initialEvents,
+    eventHistory: [],
+    privateFacts: [],
+    lastPrivateFacts: [],
+    recentAccepted: [],
+    game,
+  };
+}
+
+function pending(s: KatanHostedState): Pending[] {
+  if (s.game.result !== null || s.game.turn.phase === 'gameOver') return [];
+  const { pending: frame } = effectivePending(s.game);
+  if (frame !== null) {
+    return pendingResponders(frame).map((playerId) => ({
+      seat: platformSeatFromPlayerId(playerId),
+      kind: frame.kind,
+      timeoutClass: 'decision' as const,
+    }));
+  }
+  const setupState = s.game.turn.setup;
+  if (s.game.turn.phase === 'setup' && setupState) {
+    const actorIdx = setupState.order[setupState.index] ?? s.game.turn.seat;
+    const actorId = s.game.players[actorIdx]!.id;
+    return [{ seat: platformSeatFromPlayerId(actorId), kind: 'setup', timeoutClass: 'turn' }];
+  }
+  const actorId = s.game.players[s.game.turn.seat]!.id;
+  const actorSeat = platformSeatFromPlayerId(actorId);
+  if (s.game.turn.phase === 'preroll') {
+    return [{ seat: actorSeat, kind: 'turn.preroll', timeoutClass: 'turn' }];
+  }
+  const activeItem: Pending = { seat: actorSeat, kind: 'turn.action', timeoutClass: 'turn' };
+  if (s.game.turn.phase === 'action') {
+    const profile = requireProfile(s.game.profileId);
+    const pairedBlocked = profile.paired && s.game.turn.pairedActor === 2;
+    if (!pairedBlocked) {
+      const respondSeats = new Set<SeatId>();
+      for (const offer of s.game.offers) {
+        if (offer.status !== 'open' || offer.windowId !== s.game.windowId) continue;
+        for (const player of s.game.players) {
+          if (player.id === actorId || player.id === offer.from) continue;
+          if (offer.to === 'all' || offer.to === player.id) {
+            respondSeats.add(platformSeatFromPlayerId(player.id));
+          }
+        }
+      }
+      const optionalItems: Pending[] = [];
+      for (const player of s.game.players) {
+        if (player.id === actorId) continue;
+        const seat = platformSeatFromPlayerId(player.id);
+        optionalItems.push({
+          seat,
+          kind: respondSeats.has(seat) ? 'trade.respond' : 'trade.counter',
+          timeoutClass: 'response',
+          optional: true,
+        });
+      }
+      optionalItems.sort((a, b) => a.seat - b.seat);
+      return [activeItem, ...optionalItems];
+    }
+  }
+  return [activeItem];
+}
+
+function apply(prev: KatanHostedState, seat: SeatId, cmd: KatanCommand): ApplyResult<KatanHostedState, GameEvent> {
+  if (prev.game.result !== null || prev.game.turn.phase === 'gameOver') return err('E_GAME_OVER');
+  const actorId = prev.seatToPlayerId[seat];
+  if (!actorId) return err('E_INVALID_COMMAND');
+  const parsed = commandSchema.safeParse(cmd);
+  if (!parsed.success) return err('bad-command');
+  if (!pending(prev).some((item) => item.seat === seat)) return err('E_NOT_YOUR_TURN');
+
+  const { opId, offerRevision, ...rest } = parsed.data;
+  const rulesCmd = rest as Command;
+
+  if (rulesCmd.type === 'trade.respond') {
+    const offer = prev.game.offers.find(
+      (candidate) => candidate.id === rulesCmd.offerId && candidate.status === 'open',
+    );
+    if (offer && offer.responses[actorId] === rulesCmd.response) {
+      return err('E_ALREADY_RESPONDED');
+    }
+  }
+
+  // 當客戶端明確鎖定 offerRevision 進行同意或結算（包含遇 stale 後重試）時，若期間提案已改版或關閉，必須以 E_OFFER_CHANGED 拒絕；
+  // 未帶 offerRevision（例如 @katan/bots 原生單步結算反提案）仍依規則引擎正常處理。
+  if (
+    offerRevision !== undefined &&
+    (rulesCmd.type === 'trade.settle' ||
+      (rulesCmd.type === 'trade.respond' && rulesCmd.response === 'consented'))
+  ) {
+    const offer = prev.game.offers.find((candidate) => candidate.id === rulesCmd.offerId);
+    if (!offer || offer.status !== 'open' || offer.revision !== offerRevision) {
+      return err('E_OFFER_CHANGED');
+    }
+  }
+
+  const { rng, nextState } = nextRng(prev.rngState);
+  const outcome = applyCommand(prev.game, actorId, rulesCmd, rng);
+  if (!outcome.ok) return err(outcome.error.code);
+
+  const nextGame = outcome.state;
+  nextGame.log = [];
+
+  const lastPrivateFacts: KatanPrivateEventFact[] = [];
+  const events = outcome.events.map((ev): GameEvent => {
+    if (!ev.private) return ev;
+    const token = `secret:katan:event:${prev.matchTag}:${ev.seq}:${String(ev.private.params.resource ?? '')}`;
+    const visibleTo = ev.private.to.map(platformSeatFromPlayerId);
+    lastPrivateFacts.push({ seq: ev.seq, token, visibleTo });
+    return {
+      ...ev,
+      private: {
+        to: ev.private.to.slice(),
+        params: { ...ev.private.params, secret: token },
+      },
+    };
+  });
+
+  const recentAccepted = [
+    ...prev.recentAccepted.slice(-63),
+    { opId: opId ?? null, actorSeat: seat, baseSeq: prev.game.seq, seq: nextGame.seq },
+  ];
+
+  return {
+    ok: true,
+    state: {
+      ...prev,
+      rngState: nextState(),
+      eventHistory: [...(prev.eventHistory ?? []), ...events],
+      privateFacts: [...storedPrivateFacts(prev), ...lastPrivateFacts],
+      lastPrivateFacts,
+      recentAccepted,
+      game: nextGame,
+    },
+    events,
+  };
+}
+
+function viewEventsFor(s: KatanHostedState, viewer: Viewer): GameEvent[] {
+  const redactedHistory = (s.eventHistory ?? [])
+    .map((ev) => redact(ev, viewer))
+    .filter((ev): ev is GameEvent => ev !== null);
+  return [...s.initialEvents, ...redactedHistory];
+}
+
+function view(s: KatanHostedState, viewer: Viewer): KatanHostedView {
+  if (viewer.kind === 'seat') {
+    const playerId = s.seatToPlayerId[viewer.seat];
+    if (!playerId) throw new Error(`unknown seat ${viewer.seat}`);
+    const hints = s.game.result ? undefined : actionHints(s.game, playerId);
+    const projected = projectGame(s.game, playerId, hints ? { hints } : {});
+    return {
+      ...projected,
+      events: viewEventsFor(s, viewer),
+      rulesetId: s.rulesetId,
+      setupMode: s.setupMode,
+      orderMode: s.orderMode,
+      matchTag: s.matchTag,
+      initialEvents: s.initialEvents,
+      recentAccepted: s.recentAccepted,
+      secrets: {
+        hand: handSecretToken(s, viewer.seat),
+      },
+    };
+  }
+  if (viewer.kind === 'omniscient') {
+    const projected = projectGame(s.game, '__omniscient__');
+    const players = projected.players.map((pv) => {
+      const full = s.game.players.find((p) => p.id === pv.id)!;
+      return {
+        ...pv,
+        resources: { ...full.resources },
+        commodities: { ...full.commodities },
+        devCards: full.devCards.slice(),
+        newDevCards: full.newDevCards.slice(),
+        progressCards: full.progressCards.slice(),
+        newProgressCards: full.newProgressCards.slice(),
+        ownScore: scoreOf(s.game, full.id, { includeHidden: true }),
+      };
+    });
+    return {
+      ...projected,
+      events: viewEventsFor(s, viewer),
+      players,
+      rulesetId: s.rulesetId,
+      setupMode: s.setupMode,
+      orderMode: s.orderMode,
+      matchTag: s.matchTag,
+      initialEvents: s.initialEvents,
+      recentAccepted: s.recentAccepted,
+      devDeck: s.game.devDeck.slice(),
+      secrets: {
+        hands: Object.fromEntries(s.seatToPlayerId.map((id, i) => [id, handSecretToken(s, i)])),
+        devDeck: deckSecretToken(s),
+      },
+    };
+  }
+  const projected = projectGame(s.game, '__spectator__');
+  return {
+    ...projected,
+    events: viewEventsFor(s, viewer),
+    rulesetId: s.rulesetId,
+    setupMode: s.setupMode,
+    orderMode: s.orderMode,
+    matchTag: s.matchTag,
+    initialEvents: s.initialEvents,
+    recentAccepted: s.recentAccepted,
+  };
+}
+
+function redact(e: GameEvent, viewer: Viewer): GameEvent | null {
+  if (viewer.kind === 'omniscient') {
+    if (!e.private) return { seq: e.seq, type: e.type, params: { ...e.params } };
+    return { seq: e.seq, type: e.type, params: { ...e.params, ...e.private.params } };
+  }
+  if (viewer.kind === 'spectator') {
+    return projectEvent(e, '__spectator__');
+  }
+  return projectEvent(e, `p${viewer.seat}`);
+}
+
+function canAffordCost(
+  resources: Record<Resource, number>,
+  cost: Partial<Record<Resource, number>>,
+): boolean {
+  return RESOURCES.every((r) => resources[r] >= (cost[r] ?? 0));
+}
+
+function ownedCounts(v: KatanHostedView, playerId: string): { settlements: number; cities: number; roads: number } {
+  let settlements = 0;
+  let cities = 0;
+  let roads = 0;
+  for (const b of v.board.buildings) {
+    if (!b || b.player !== playerId) continue;
+    if (b.city) cities++;
+    else settlements++;
+  }
+  for (const r of v.board.roads) {
+    if (r?.player === playerId) roads++;
+  }
+  return { settlements, cities, roads };
+}
+
+function legalRobberHexesFromView(v: KatanHostedView): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < v.board.terrain.length; i++) {
+    if (i !== v.board.robber && v.board.terrain[i] !== 'sea') out.push(i);
+  }
+  return out;
+}
+
+function sampleCommand(v: KatanHostedView, seat: SeatId, rng: Rng): KatanCommand | null {
+  const playerId = `p${seat}`;
+  if (v.result) return null;
+  const me = v.players.find((p) => p.id === playerId);
+  if (!me || !me.resources) return null;
+
+  const p = v.pending;
+  if (p) {
+    switch (p.kind) {
+      case 'discard': {
+        if (!p.waitingFor.includes(playerId)) return null;
+        const count = p.required[playerId] ?? 0;
+        const cards: CardKind[] = [];
+        for (const r of RESOURCES) {
+          for (let i = 0; i < me.resources[r]; i++) cards.push(r);
+        }
+        const picked = rng.shuffle(cards).slice(0, count);
+        return { type: 'pending.discard', resources: picked };
+      }
+      case 'moveRobber': {
+        if (p.actor !== playerId) return null;
+        const hexes = legalRobberHexesFromView(v);
+        if (hexes.length === 0) return null;
+        return { type: 'pending.moveRobber', hex: rng.pick(hexes) };
+      }
+      case 'steal': {
+        if (p.actor !== playerId || p.candidates.length === 0) return null;
+        return { type: 'pending.steal', victim: rng.pick(p.candidates) };
+      }
+      case 'yearOfPlenty': {
+        if (p.actor !== playerId) return null;
+        const avail = RESOURCES.filter((r) => v.bank[r] > 0);
+        if (avail.length === 0) return null;
+        return { type: 'pending.takeResource', resource: rng.pick(avail) };
+      }
+      case 'freeRoads': {
+        if (p.actor !== playerId || !v.hints?.legalRoads.length) return null;
+        return { type: 'build.road', edge: rng.pick(v.hints.legalRoads) };
+      }
+      default:
+        return null;
+    }
+  }
+
+  if (v.turn.phase === 'setup') {
+    if (v.turn.playerId !== playerId || !v.hints) return null;
+    if (v.turn.setup?.stage === 'building' && v.hints.legalSettlements.length > 0) {
+      return { type: 'setup.placeBuilding', vertex: rng.pick(v.hints.legalSettlements) };
+    }
+    if (v.turn.setup?.stage === 'road' && v.hints.legalRoads.length > 0) {
+      return { type: 'setup.placeRoad', edge: rng.pick(v.hints.legalRoads) };
+    }
+    return null;
+  }
+
+  if (v.turn.phase === 'preroll') {
+    if (v.turn.playerId !== playerId) return null;
+    const candidates: KatanCommand[] = [];
+    if (v.hints?.canRoll) candidates.push({ type: 'turn.roll' });
+    if (!v.turn.devCardPlayed && me.devCards?.includes('knight')) {
+      const hexes = legalRobberHexesFromView(v);
+      if (hexes.length > 0) candidates.push({ type: 'dev.playKnight', hex: rng.pick(hexes) });
+    }
+    return candidates.length > 0 ? rng.pick(candidates) : null;
+  }
+
+  if (v.turn.phase === 'action') {
+    if (v.turn.playerId !== playerId) {
+      const candidates = v.offers
+        .filter(
+          (offer) =>
+            offer.status === 'open' &&
+            offer.windowId === v.windowId &&
+            offer.from !== playerId &&
+            (offer.to === 'all' || offer.to === playerId),
+        )
+        .map((offer) => ({
+          offer,
+          choices: (['declined', 'interested'] as const).filter(
+            (r) => r !== offer.responses[playerId],
+          ),
+        }))
+        .filter((entry) => entry.choices.length > 0);
+      if (candidates.length === 0) return null;
+      const picked = rng.pick(candidates);
+      return { type: 'trade.respond', offerId: picked.offer.id, response: rng.pick(picked.choices) };
+    }
+
+    const hints = v.hints;
+    if (!hints) return null;
+    const profile = requireProfile(v.profileId);
+    const counts = ownedCounts(v, playerId);
+
+    // 按動作類別抽樣，確保建造與結束回合保有合理權重，隨機局不會拖太長
+    const buckets: KatanCommand[][] = [];
+
+    if (hints.legalSettlements.length > 0 && counts.settlements < profile.pieces.settlements && canAffordCost(me.resources, COSTS.settlement)) {
+      buckets.push([{ type: 'build.settlement', vertex: rng.pick(hints.legalSettlements) }]);
+    }
+    if (hints.legalCities.length > 0 && counts.cities < profile.pieces.cities && canAffordCost(me.resources, COSTS.city)) {
+      buckets.push([{ type: 'build.city', vertex: rng.pick(hints.legalCities) }]);
+    }
+    if (hints.legalRoads.length > 0 && counts.roads < profile.pieces.roads && canAffordCost(me.resources, COSTS.road)) {
+      buckets.push([{ type: 'build.road', edge: rng.pick(hints.legalRoads) }]);
+    }
+    if (v.devDeckSize > 0 && canAffordCost(me.resources, COSTS.devCard)) {
+      buckets.push([{ type: 'build.devCard' }]);
+    }
+
+    const bankTrades: KatanCommand[] = [];
+    for (const give of RESOURCES) {
+      if (me.resources[give] < hints.bankRates[give]) continue;
+      for (const receive of RESOURCES) {
+        if (receive !== give && v.bank[receive] > 0) bankTrades.push({ type: 'trade.bank', give, receive });
+      }
+    }
+    if (bankTrades.length > 0) buckets.push([rng.pick(bankTrades)]);
+
+    if (!v.turn.devCardPlayed && me.devCards?.length) {
+      const devMoves: KatanCommand[] = [];
+      if (me.devCards.includes('knight')) {
+        const hexes = legalRobberHexesFromView(v);
+        if (hexes.length > 0) devMoves.push({ type: 'dev.playKnight', hex: rng.pick(hexes) });
+      }
+      if (me.devCards.includes('roadBuilding') && hints.legalRoads.length > 0 && counts.roads < profile.pieces.roads) {
+        devMoves.push({ type: 'dev.playRoadBuilding' });
+      }
+      if (me.devCards.includes('yearOfPlenty') && RESOURCES.some((r) => v.bank[r] > 0)) {
+        devMoves.push({ type: 'dev.playYearOfPlenty' });
+      }
+      if (me.devCards.includes('monopoly')) {
+        devMoves.push({ type: 'dev.playMonopoly', resource: rng.pick(RESOURCES) });
+      }
+      if (devMoves.length > 0) buckets.push([rng.pick(devMoves)]);
+    }
+
+    const isPairedSecond = profile.paired && v.turn.pairedActor === 2;
+    const myOpen = v.offers.filter((o) => o.from === playerId && o.status === 'open' && o.windowId === v.windowId);
+    if (!isPairedSecond && myOpen.length === 0) {
+      const held = RESOURCES.filter((r) => me.resources![r] > 0);
+      if (held.length > 0) {
+        const giveRes = rng.pick(held);
+        const wantRes = rng.pick(RESOURCES.filter((r) => r !== giveRes));
+        buckets.push([{ type: 'trade.offer', to: 'all', give: { [giveRes]: 1 }, want: { [wantRes]: 1 } }]);
+      }
+    }
+    if (myOpen.length > 0) {
+      buckets.push([{ type: 'trade.withdraw', offerId: myOpen[0]!.id }]);
+    }
+
+    if (hints.canEndTurn) {
+      buckets.push([{ type: 'turn.end' }]);
+    }
+
+    if (buckets.length === 0) return null;
+    const chosenBucket = rng.pick(buckets);
+    return rng.pick(chosenBucket);
+  }
+
+  return null;
+}
+
+function onTimeout(s: KatanHostedState, p: Pending): KatanCommand {
+  const playerId = s.seatToPlayerId[p.seat];
+  if (!playerId) throw new Error(`unknown seat ${p.seat}`);
+  const v = projectGame(s.game, playerId, { hints: actionHints(s.game, playerId) });
+  const cmd = fallbackDecision(v, playerId, []) as KatanCommand | null;
+  if (cmd) return cmd;
+  if (p.optional) {
+    const offer = s.game.offers.find(
+      (o) => o.status === 'open' && o.windowId === s.game.windowId && o.from !== playerId && (o.to === 'all' || o.to === playerId),
+    );
+    if (offer) {
+      return {
+        type: 'trade.respond',
+        offerId: offer.id,
+        response: offer.responses[playerId] === 'declined' ? 'interested' : 'declined',
+      };
+    }
+  }
+  return { type: 'turn.end' };
+}
+
+function outcome(s: KatanHostedState): Outcome | null {
+  const result = s.game.result;
+  if (!result) return null;
+  const winners = result.playerIds ?? (result.playerId ? [result.playerId] : []);
+  const seats = s.seatToPlayerId.map((playerId, seat) => ({
+    seat,
+    team: playerId,
+    result: winners.length === 0 ? ('draw' as const) : winners.includes(playerId) ? ('win' as const) : ('loss' as const),
+  }));
+  const stats = Object.fromEntries(
+    s.seatToPlayerId.map((playerId, seat) => {
+      const player = s.game.players.find((p) => p.id === playerId)!;
+      return [
+        seat,
+        {
+          victoryPoints: scoreOf(s.game, playerId, { includeHidden: true }),
+          longestRoad: player.longestRoadLength,
+          knightsPlayed: player.playedKnights,
+        },
+      ];
+    }),
+  );
+  return {
+    seats,
+    stats,
+    summaryKey: 'katan.outcome.victory',
+  };
+}
+
+function storedPrivateFacts(s: KatanHostedState): KatanPrivateEventFact[] {
+  return s.privateFacts ?? s.lastPrivateFacts ?? [];
+}
+
+function hiddenFacts(s: KatanHostedState): HiddenFact[] {
+  const facts: HiddenFact[] = s.seatToPlayerId.map((_, seat) => ({
+    id: `hand:${seat}`,
+    token: handSecretToken(s, seat),
+    visibleTo: [seat],
+  }));
+  facts.push({
+    id: 'devDeck',
+    token: deckSecretToken(s),
+    visibleTo: [],
+  });
+  for (const evFact of storedPrivateFacts(s)) {
+    facts.push({
+      id: `event:${evFact.seq}`,
+      token: evFact.token,
+      visibleTo: evFact.visibleTo,
+    });
+  }
+  return facts;
+}
+
+export const katanModule: GameModule<KatanHostedState, KatanCommand, KatanHostedView, GameEvent> = {
+  id: GAME_ID,
+  rulesVersion: RULES_VERSION,
+  rulesets: RULESETS,
+  playerFields: [
+    {
+      key: 'preferredColor',
+      options: PLAYER_COLORS,
+      labelKey: 'katan.field.preferredColor',
+      hintKey: 'katan.field.preferredColor.hint',
+    },
+  ],
+  statKeys: [
+    { key: 'victoryPoints', kind: 'number', labelKey: 'katan.stat.victoryPoints' },
+    { key: 'longestRoad', kind: 'number', labelKey: 'katan.stat.longestRoad' },
+    { key: 'knightsPlayed', kind: 'number', labelKey: 'katan.stat.knightsPlayed' },
+  ],
+  resume: 'suspend',
+  quickPhrases: KATAN_QUICK_PHRASES,
+  commandSchema,
+  setup,
+  pending,
+  apply,
+  view,
+  redact,
+  sampleCommand,
+  onTimeout,
+  outcome,
+  hiddenFacts,
+};

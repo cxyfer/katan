@@ -1,6 +1,7 @@
 import { PlaneGeometry } from 'three';
+import boardAtlasUrl from '../../assets/board3d/board-atlas.svg';
 
-export const BOARD_ATLAS_URL = new URL('../../assets/board3d/board-atlas.svg', import.meta.url).href;
+export const BOARD_ATLAS_URL = boardAtlasUrl;
 
 export interface AtlasCell {
   readonly column: number;

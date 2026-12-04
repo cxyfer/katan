@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useContext, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '../i18n/context.tsx';
 import { blocksNewCommands } from '../state/commands.ts';
@@ -7,6 +7,7 @@ import { followUpsHeld, shownBank } from '../state/table.ts';
 import type { TableController } from '../state/useTable.ts';
 import { GameIcon } from './GameArt.tsx';
 import { DevCardArt } from './DevCardArt.tsx';
+import { PortalTargetContext, ownedFullscreenElement, resolvePortalTarget } from './portalTarget.ts';
 import '../styles/card-drag.css';
 
 const PLAYABLE = new Set(['knight', 'roadBuilding', 'yearOfPlenty', 'monopoly']);
@@ -51,9 +52,11 @@ export function DevCardPanel({ controller, embedded = false, handStyle, handExpa
   onCardDrag?: (phase: 'start' | 'cancel' | 'drop') => void;
 }) {
   const t = useT();
+  const portalRoot = useContext(PortalTargetContext);
   const { state, actions } = controller;
   const [inspected, setInspected] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragView | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
   const trackRef = useRef<DragTrack | null>(null);
   useEffect(() => { if (handExpanded === false) setInspected(null); }, [handExpanded]);
   const selfId = state.session?.id ?? null;
@@ -198,7 +201,13 @@ export function DevCardPanel({ controller, embedded = false, handStyle, handExpa
 
   // 拖曳中的卡掛在遊戲舞台上，才不會被手牌的 overflow 裁掉，全螢幕時也看得到。
   // 仿殺戮尖塔：不畫放置框，離開手牌後卡片本身放大發光，提示只是貼在卡下方的小標籤。
-  const stage = typeof document === 'undefined' ? null : document.querySelector('[data-board-stage]') ?? document.body;
+  const stage = typeof document === 'undefined'
+    ? null
+    : (ownedFullscreenElement(panelRef.current, portalRoot) ??
+      panelRef.current?.closest('[data-board-stage]') ??
+      portalRoot?.querySelector('[data-board-stage]') ??
+      (portalRoot ? null : document.querySelector('[data-board-stage]')) ??
+      resolvePortalTarget(panelRef.current, portalRoot));
   const dragLayer = drag && stage ? createPortal(<div className="card-drag" data-testid="card-drag" data-armed={drag.armed ? 'true' : undefined}>
     <div className="card-drag__held" style={{ left: drag.x, top: drag.y }} aria-hidden="true">
       <div className={`card-drag__ghost development-card--${drag.card}`}>
@@ -213,7 +222,7 @@ export function DevCardPanel({ controller, embedded = false, handStyle, handExpa
   </div>, stage) : null;
 
   return (
-    <section className={embedded ? 'devcards devcards--hand' : 'panel devcards'} aria-labelledby="devcards-heading" data-testid="devcards-panel">
+    <section ref={panelRef} className={embedded ? 'devcards devcards--hand' : 'panel devcards'} aria-labelledby="devcards-heading" data-testid="devcards-panel">
       <h2 id="devcards-heading" className={embedded ? 'visually-hidden' : undefined}>{t('play.devCards')}</h2>
       {held.length === 0 && fresh.length === 0 && <p className="muted">{t('play.devCardsEmpty')}</p>}
       <div className="development-lists" tabIndex={!embedded && held.length + fresh.length > 0 ? 0 : undefined}>

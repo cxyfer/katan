@@ -3,6 +3,11 @@
  * 視覺重心只放在全幅場景與遊戲字標；面板一律是安靜的深色黃銅框「告示板」，
  * 唯一的羊皮紙元素是大廳的邀請碼船票。
  */
+.screen [hidden],
+.dialog-backdrop [hidden] {
+  display: none !important;
+}
+
 .pregame {
   --sea-deep: #06202c;
   --brass: #e2b866;

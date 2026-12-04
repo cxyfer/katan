@@ -87,8 +87,8 @@ function TurnFlag({ floating }: { floating: boolean }) {
 }
 
 /** 玩家列只使用公開投影；個人真實分數僅在本人座位呈現。 */
-export function PlayersPanel({ controller, onExpand, collapseRequested = false, floatingTurnFlag = false }: {
-  controller: TableController; onExpand?: () => void; collapseRequested?: boolean; floatingTurnFlag?: boolean;
+export function PlayersPanel({ controller, onExpand, collapseRequested = false, floatingTurnFlag = false, revealAllScores = false }: {
+  controller: TableController; onExpand?: () => void; collapseRequested?: boolean; floatingTurnFlag?: boolean; revealAllScores?: boolean;
 }) {
   const t = useT();
   const { state } = controller;
@@ -246,16 +246,17 @@ export function PlayersPanel({ controller, onExpand, collapseRequested = false, 
       <ol className="seat-list" data-testid="seat-list">
         {players.map((player) => {
           const isTurn = view.turn.playerId === player.id;
-          const isSelf = player.id === selfId;
-          const total = isSelf ? (player.ownScore ?? player.publicScore) : player.publicScore;
+          const isSelf = !revealAllScores && player.id === selfId;
+          const hasOwnScore = (isSelf || revealAllScores) && player.ownScore !== undefined;
+          const total = hasOwnScore ? player.ownScore! : player.publicScore;
           const buildings = view.board.buildings.filter((building) => building?.player === player.id);
           // 海盜巢穴：未收復的堡壘不算村落（它不計分，所以聚落數與總分才對得上）。
           const lockedFortresses = (seafarersView(view)?.pirateIslands?.fortresses ?? []).filter((fortress) => fortress.player === player.id && fortress.lairs > 0).length;
           const settlements = buildings.filter((building) => !building!.city).length - lockedFortresses;
           const cities = buildings.filter((building) => building!.city).length;
-          const hiddenVp = isSelf ? [...(player.devCards ?? []), ...(player.newDevCards ?? [])].filter((card) => card === 'victoryPoint').length : 0;
-          const hiddenBonus = isSelf && player.ownScore !== undefined ? Math.max(0, player.ownScore - player.publicScore - hiddenVp) : 0;
-          const scoreLabel = t(isSelf && player.ownScore !== undefined ? 'play.ownScore' : 'play.publicScore');
+          const hiddenVp = hasOwnScore ? [...(player.devCards ?? []), ...(player.newDevCards ?? [])].filter((card) => card === 'victoryPoint').length : 0;
+          const hiddenBonus = hasOwnScore ? Math.max(0, player.ownScore! - player.publicScore - hiddenVp) : 0;
+          const scoreLabel = t(isSelf ? 'play.ownScore' : hasOwnScore ? 'play.totalScore' : 'play.publicScore');
           const isBot = bots.has(player.id);
           const botLabel = isBot ? botBadgeLabel(t, bots.get(player.id)) : null;
           const isWithdrawn = withdrawnIds.has(player.id);
@@ -305,7 +306,7 @@ export function PlayersPanel({ controller, onExpand, collapseRequested = false, 
                   <span className="seat__name" title={player.nickname}>{player.nickname}{isSelf ? ` (${t('app.you')})` : ''}</span>
                   {isBot && <span className="visually-hidden" data-testid={`seat-bot-${player.seat}`}>{` (${botLabel})`}</span>}
                 </span>
-                <span className={`seat__score${isSelf && player.ownScore !== undefined ? ' seat__own-score' : ''}`} title={scoreLabel}><GameIcon name="crown" size={15} /><span className="visually-hidden">{scoreLabel}: </span>{number(total)}</span>
+                <span className={`seat__score${hasOwnScore ? ' seat__own-score' : ''}`} title={scoreLabel}><GameIcon name="crown" size={15} /><span className="visually-hidden">{scoreLabel}: </span>{number(total)}</span>
               </div>
               <div className="players__details" id={detailsIdForSeat(player.seat)} hidden={!expanded}>
                 {isWithdrawn && <p className="badge seat__withdrawn" data-testid={`seat-withdrawn-${player.seat}`}>
@@ -345,7 +346,7 @@ export function PlayersPanel({ controller, onExpand, collapseRequested = false, 
                     value={number(player.playedKnights)} awarded={largestArmy} />}
                 </div>
                 <div className="players__bonuses">
-                  {isSelf && <ScoreMark icon="crown" label={t('table.playersHiddenVp')} value={number(hiddenVp)} testId="players-hidden-vp" />}
+                  {hasOwnScore && <ScoreMark icon="crown" label={t(isSelf ? 'table.playersHiddenVp' : 'table.playersHiddenVpTotal')} value={number(hiddenVp)} testId={isSelf ? 'players-hidden-vp' : `players-hidden-vp-${player.seat}`} />}
                   {islandPoints > 0 && <ScoreMark icon="compass" testId={`players-islands-${player.seat}`}
                     label={`${t(wording ? `sf.score.islands.${wording}` : 'sf.score.islands')} · ${t(wording ? `sf.score.islandsValue.${wording}` : 'sf.score.islandsValue', { count: number(sea!.islandBonus[player.id]?.length ?? 0), points: number(islandPoints) })} (${t(`sf.score.islandId${(sea!.islandBonus[player.id]?.length ?? 0) === 1 ? '' : 's'}${wording === 'desert' ? '.desert' : ''}`, { ids: (sea!.islandBonus[player.id] ?? []).map(number).join(', ') })})`}
                     value={number(islandPoints)}
@@ -374,7 +375,7 @@ export function PlayersPanel({ controller, onExpand, collapseRequested = false, 
                     label={t('ck.score.progressVp', { points: number(ckPoints.progress) })} value={number(ckPoints.progress)} />}
                   {ckPoints?.merchant && <ScoreMark icon="trade" testId={`players-merchant-${player.seat}`}
                     label={t('ck.score.merchant', { points: number(ckPoints.merchant) })} value={number(ckPoints.merchant)} />}
-                  {hiddenBonus > 0 && <ScoreMark icon="sparkles" label={t('table.playersHiddenBonus')} value={number(hiddenBonus)} />}
+                  {hiddenBonus > 0 && <ScoreMark icon="sparkles" label={t(isSelf ? 'table.playersHiddenBonus' : 'table.playersHiddenBonusTotal')} value={number(hiddenBonus)} />}
                 </div>
               </div>
               {isTurn && <TurnFlag floating={floatingTurnFlag} />}

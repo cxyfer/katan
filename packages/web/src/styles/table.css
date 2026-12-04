@@ -1,5 +1,6 @@
 /* Restored from the last verified immersive build artifact; formatted for review. */
-[hidden] {
+.screen--game [hidden],
+.katan-table-root [hidden] {
   display: none !important;
 }
 .screen--game {
@@ -1260,46 +1261,46 @@
   font-size: .66rem;
   display: inline-block;
 }
-.chat__log {
+.screen--game .chat__log {
   max-height: 250px;
   padding-right: .25rem;
   overflow-y: auto;
 }
-.chat__message {
+.screen--game .chat__message {
   border-bottom: 1px solid var(--border);
   padding: .8rem 0;
 }
-.chat__meta {
+.screen--game .chat__meta {
   color: #a8bdbb;
   font-size: .65rem;
   display: block;
 }
-.chat__text {
+.screen--game .chat__text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: .82rem;
   display: block;
 }
-.chat__message--system {
+.screen--game .chat__message--system {
   color: var(--text-muted);
   font-style: italic;
 }
-.chat__compose {
+.screen--game .chat__compose {
   flex-direction: column;
   gap: .6rem;
   margin-top: .8rem;
   display: flex;
 }
-.chat__compose textarea {
+.screen--game .chat__compose textarea {
   resize: vertical;
   width: 100%;
   min-height: 80px;
   font-size: .8rem;
 }
-.chat__pending {
+.screen--game .chat__pending {
   padding-left: 1rem;
 }
-.drawer {
+.screen--game .drawer {
   display: none;
 }
 .screen--result {

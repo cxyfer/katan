@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { FogKind } from '../board/explorersPirates.ts';
 import { createPortal } from 'react-dom';
 import type { PublicBoardView } from '@katan/rules';
@@ -8,6 +8,7 @@ import type { ProjectedAnchor } from '../board/render-contract.ts';
 import { inspectDescription, inspectionElements, type BoardInspection as Inspection } from '../board/inspection.ts';
 import { screenConvexHull } from '../board/harbor.ts';
 import { useLocale, useT } from '../i18n/context.tsx';
+import { PortalTargetContext, resolvePortalTarget } from './portalTarget.ts';
 import '../styles/board-inspection.css';
 
 interface Props {
@@ -38,6 +39,7 @@ export function inspectionHitSize(outlines: readonly (readonly ProjectedAnchor[]
 export function BoardInspectionLayer({ geometry, board, renderer, controls, nameOf, fallbackFocusRef, fog }: Props) {
   const locale = useLocale();
   const t = useT();
+  const portalRoot = useContext(PortalTargetContext);
   const elements = useMemo(() => inspectionElements(geometry, board, renderer), [geometry, board, renderer]);
   const context = { locale, board, topology: geometry.topology, nameOf, fog };
   const rect = controls.viewport.rect;
@@ -227,7 +229,7 @@ export function BoardInspectionLayer({ geometry, board, renderer, controls, name
         <h3>{description.title}</h3>
         <p>{description.detail}</p>
         <ul>{description.lines.map((line, index) => <li key={index}>{line}</li>)}</ul>
-      </div>, document.fullscreenElement ?? document.body,
+      </div>, resolvePortalTarget(layerRef.current, portalRoot),
     )}
   </>;
 }
