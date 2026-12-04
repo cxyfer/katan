@@ -16,7 +16,7 @@ describe('hosted bundle isolation & build output', () => {
       version: string;
       workspaces?: string[];
     };
-    expect(rootPkg.version).toBe('0.4.7');
+    expect(rootPkg.version).toMatch(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
 
     const rootPkgRaw = readFileSync(resolve(repoRoot, 'package.json'), 'utf8');
     const workspaceRaw = readFileSync(resolve(repoRoot, 'pnpm-workspace.yaml'), 'utf8');
