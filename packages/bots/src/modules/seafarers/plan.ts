@@ -299,12 +299,12 @@ export function coastSettlementPlans({ model, level, base }: PlanInput): Plan[] 
   if (base.left.settlements <= 0) return [];
   const cap = Math.min(level === 'easy' ? EASY_MAX_PLAN_SHIPS : MAX_PLAN_SHIPS, Math.max(0, base.left.ships));
   if (cap === 0) return [];
+  const longTerm = playerYield(model, selfId, true);
   const launched = hasLaunchPoint(model, selfId);
-  if (launched && !noGiftRoute(model, cap)) return [];
+  if (launched && !noGiftRoute(model, cap, base.rates, longTerm)) return [];
   const tribe = isTribeScenario(model);
   const legalNow = new Set(view.hints?.legalSettlements ?? []);
   const claimed = claimedIslands(model);
-  const longTerm = playerYield(model, selfId, true);
   const players = view.players.length;
   const candidates: Plan[] = [];
   for (let vertex = 0; vertex < model.topo.vertices.length; vertex++) {

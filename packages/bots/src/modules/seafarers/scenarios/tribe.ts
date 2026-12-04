@@ -18,6 +18,7 @@
  */
 
 import { RESOURCES, SHIP_COST, type GameView, type HarborType, type ModuleViewMap } from '@katan/rules';
+import { canPlay } from '../../../base/cards.ts';
 import {
   isLandHex,
   isSeaEdge,
@@ -28,9 +29,10 @@ import {
   type BoardModel,
   type Yield,
 } from '../../../board.ts';
-import { canAfford, etaRounds, handOf, PIP_VALUE, scaleCost, type KindTable, type Plan } from '../../../economy.ts';
-import { searchShips, touchesPirate } from '../../../sea.ts';
-import type { BotCommand, PlanInput, Scored, TurnContext } from '../../types.ts';
+import { canAfford, deficitOf, etaRounds, handOf, PIP_VALUE, scaleCost, type KindTable, type Plan } from '../../../economy.ts';
+import { searchShips, shipEdgesOf, shipsLeft, touchesPirate } from '../../../sea.ts';
+import { bankTradeToward } from '../../../trade.ts';
+import type { BotCommand, BotModule, PlanInput, Scored, TurnContext } from '../../types.ts';
 import { moduleHints, moduleView } from '../../view.ts';
 import { ETA_PER_SHIP, MAX_PLAN_SHIPS, PLANS_KEPT } from '../plan.ts';
 import { LONGEST_ROAD_VP, longestRoadAfter as holderAfter } from './awards.ts';
@@ -200,13 +202,59 @@ export function giftAccessValue(
   );
 }
 
+const DEFAULT_RATES: KindTable = { lumber: 4, brick: 4, wool: 4, grain: 4, ore: 4 };
+
 /**
- * 盤面上還有禮物，但自己現有的建築與船在 `cap` 艘內一份都到不了（`giftRoutes`，看海盜；到得了但價值 0 的港口
- * 也算到得了）。非世外部落時為 false。`giftAccessValue` 不看海盜，所以只因海盜暫時擋住而成立時，現有棋子的
- * 航線也會算進每個沿海路口的出海價值。
+ * 盤面上還有禮物，但自己現有的建築與船在 `cap` 艘內一份「有價值（`giftValue > 0`）」的禮物都到不了。
+ * 與 `giftAccessValue` 一樣不看海盜（海盜會被移走，不因此改去蓋沒意義的沿海聚落），也不把價值 0 的港口
+ * 算成可達的禮物。非世外部落時為 false。
  */
-export function noGiftRoute(model: BoardModel, cap: number): boolean {
-  return isTribeScenario(model) && giftsOf(model).length > 0 && giftRoutes(model, cap).length === 0;
+export function noGiftRoute(
+  model: BoardModel,
+  cap: number,
+  rates: KindTable = model.view.hints?.bankRates ?? DEFAULT_RATES,
+  mine: Yield = playerYield(model, model.selfId, true),
+): boolean {
+  if (!isTribeScenario(model) || giftsOf(model).length === 0) return false;
+  const free: BoardModel =
+    model.view.board.pirate === null
+      ? model
+      : { ...model, view: { ...model.view, board: { ...model.view.board, pirate: null } } };
+  return !giftRoutes(free, cap).some(({ gift }) => giftValue(free, gift, rates, mine) > 0);
+}
+
+/**
+ * 世外部落開局選位／選船方向用的禮物接近加權（加權點數）：從 `distance` 中，`extraShips + 船數 ≤ maxReach`
+ * 可拿到的禮物裡，取禮物價值 × `scale` × `discount(ships)` 的最大值（不看海盜；非世外部落回 0）。
+ */
+export function tribeSetupReachValue(
+  model: BoardModel,
+  distance: readonly number[],
+  maxReach: number,
+  discount: (ships: number) => number,
+  scale: number,
+  extraShips = 0,
+): number {
+  if (!isTribeScenario(model)) return 0;
+  const gifts = giftsOf(model);
+  if (gifts.length === 0) return 0;
+  const rates = model.view.hints?.bankRates ?? DEFAULT_RATES;
+  const mine = playerYield(model, model.selfId, true);
+  let best = 0;
+  for (const gift of gifts) {
+    const [a, b] = model.topo.edges[gift.edge]!.vertices;
+    const steps = Math.min(distance[a] ?? Infinity, distance[b] ?? Infinity);
+    const ships = extraShips + 1 + steps;
+    if (ships > maxReach) continue;
+    const value =
+      gift.kind === 'vp'
+        ? GIFT_VP_VALUE
+        : gift.kind === 'devcard'
+          ? GIFT_DEVCARD_VALUE
+          : PORT_PIP_VALUE * portGain(rates, mine, (gift as { harbor: HarborType }).harbor);
+    best = Math.max(best, value * scale * discount(ships));
+  }
+  return best;
 }
 
 /** 禮物計畫的目標邊（路徑的最後一艘）。 */
@@ -315,24 +363,86 @@ export function tribeGiftMoves(turn: TurnContext, protectedPlans: readonly Plan[
   return out;
 }
 
-/** 付費造船到禮物邊就達到目標分的一步（依投影的禮物順序取第一個）；付不起或沒有時回 null。 */
-function winningGiftBuild(turn: TurnContext): BotCommand | null {
+/** 現在造 1 艘船就能拿取並立即達到目標分的禮物邊（依投影的禮物順序取第一個）；`fromHints = false` 用在待決效果中。 */
+function winningGiftEdge(turn: TurnContext, fromHints = true): number | null {
   const { view, model, ctx } = turn;
-  if (!isTribeScenario(model) || !canAfford(handOf(model), SHIP_COST)) return null;
-  // `legalShips` 已扣船的存量，但不檢查費用。
-  const legal = moduleHints(view.hints, 'seafarers')?.legalShips ?? [];
+  if (!isTribeScenario(model)) return null;
+  // `legalShips` 已扣船的存量，但不檢查費用；pending 中沒有 `legalShips` 時改用模型邊集合。
+  const legal = fromHints
+    ? (moduleHints(view.hints, 'seafarers')?.legalShips ?? [])
+    : shipsLeft(model, model.selfId) > 0
+      ? shipEdgesOf(model, model.selfId)
+      : [];
   const gift = giftsOf(model).find((entry) => {
     if (!legal.includes(entry.edge)) return false;
     const length = routeLength(model, ctx.selfId, [], [entry.edge]);
     return winsWithGift(turn, entry, longestRoadAfter(view, ctx.selfId, length));
   });
-  return gift ? { type: 'build.ship', edge: gift.edge } : null;
+  return gift ? gift.edge : null;
 }
 
-/** 做了就達到目標分的拿禮物步：先看不花資源的移船，再看付費造船；沒有時回 null。 */
-export function tribeWinningStep(turn: TurnContext): BotCommand | null {
-  return giftMoves(turn).find((move) => move.wins)?.command ?? winningGiftBuild(turn);
+/** 付費造船到禮物邊就達到目標分的一步；付不起或沒有時回 null。 */
+function winningGiftBuild(turn: TurnContext): BotCommand | null {
+  if (!canAfford(handOf(turn.model), SHIP_COST)) return null;
+  const edge = winningGiftEdge(turn, true);
+  return edge === null ? null : { type: 'build.ship', edge };
 }
+
+/** 一次銀行交易就能湊齊造船費用、進而立即造船拿到禮物獲勝時送出該交易（不因同回合早先交易而自擋致勝）。 */
+function winningGiftBankTrade(turn: TurnContext): BotCommand | null {
+  const { view, economy } = turn;
+  if (winningGiftEdge(turn, true) === null) return null;
+  const missing = deficitOf(economy.hand, SHIP_COST);
+  const need = RESOURCES.reduce((sum, resource) => sum + (missing[resource] ?? 0), 0);
+  if (need !== 1) return null;
+  return bankTradeToward(view, economy, SHIP_COST, SHIP_COST);
+}
+
+/** 銀行有 1–2 張牌能直接湊齊造船費用、進而立即造船拿到禮物獲勝時打出豐收之年。 */
+function winningGiftYearOfPlenty(turn: TurnContext): BotCommand | null {
+  if (!canPlay(turn, 'yearOfPlenty') || winningGiftEdge(turn, true) === null) return null;
+  const { view, economy } = turn;
+  const missing = deficitOf(economy.hand, SHIP_COST);
+  const need = RESOURCES.reduce((sum, resource) => sum + (missing[resource] ?? 0), 0);
+  if (need < 1 || need > 2 || !RESOURCES.every((resource) => view.bank[resource] >= (missing[resource] ?? 0))) {
+    return null;
+  }
+  return { type: 'dev.playYearOfPlenty' };
+}
+
+/** 做了就達到目標分的拿禮物步：先看不花資源的移船，再看付費造船、一次銀行交易或豐收之年；沒有時回 null。 */
+export function tribeWinningStep(turn: TurnContext): BotCommand | null {
+  return (
+    giftMoves(turn).find((move) => move.wins)?.command ??
+    winningGiftBuild(turn) ??
+    winningGiftBankTrade(turn) ??
+    winningGiftYearOfPlenty(turn)
+  );
+}
+
+/**
+ * 世外部落的待決效果搶答：Road Building 免費船可直接放到致勝禮物邊時立即放置，或豐收之年拿取湊齊
+ * 立即致勝造船的資源。
+ */
+export const tribeAnswerPending: NonNullable<BotModule['answerPending']> = (turn, pending) => {
+  const { view, model, ctx } = turn;
+  if (!isTribeScenario(model)) return undefined;
+  if (pending.kind === 'freeRoads' && pending.actor === ctx.selfId && pending.remaining > 0) {
+    const edge = winningGiftEdge(turn, true);
+    return edge === null ? undefined : { type: 'build.ship', edge };
+  }
+  if (pending.kind === 'yearOfPlenty' && pending.actor === ctx.selfId) {
+    if (winningGiftEdge(turn, false) === null) return undefined;
+    const missing = deficitOf(turn.economy.hand, SHIP_COST);
+    const need = RESOURCES.reduce((sum, resource) => sum + (missing[resource] ?? 0), 0);
+    if (need >= 1 && need <= pending.remaining && RESOURCES.every((resource) => view.bank[resource] >= (missing[resource] ?? 0))) {
+      const resource = RESOURCES.find((kind) => (missing[kind] ?? 0) > 0);
+      if (resource) return { type: 'pending.takeResource', resource };
+    }
+    return undefined;
+  }
+  return undefined;
+};
 
 /**
  * `harbor.place`：先選匯率改善最多的港口（2:1 對上自己產量最高的資源時最大），邊則選放下後「其他可放的邊」

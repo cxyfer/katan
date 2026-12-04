@@ -31,9 +31,9 @@ import { canAfford, etaRounds, type Plan } from '../src/economy.ts';
 import { handRelief, turnContext } from '../src/heuristic.ts';
 import { botModulesOf } from '../src/modules/registry.ts';
 import type { BotModule, TurnContext } from '../src/modules/types.ts';
-import { seafarersFreeRouteCandidates } from '../src/modules/seafarers/actions.ts';
+import { seafarersActions, seafarersFreeRouteCandidates } from '../src/modules/seafarers/actions.ts';
 import { seafarersBanditCandidates } from '../src/modules/seafarers/bandit.ts';
-import { seafarersPlanStep } from '../src/modules/seafarers/plan.ts';
+import { islandSettlementPlans, seafarersPlanStep } from '../src/modules/seafarers/plan.ts';
 import {
   claimException,
   isWonderProtectedEdge,
@@ -1753,5 +1753,65 @@ describe('Wonders of Katan: isWonderProtectedEdge', { timeout: GAME_TIMEOUT }, (
 
     const otherScenario = emptySeafarersGame(3, 0, 'action');
     expect(isWonderProtectedEdge(turnFor(otherScenario).model, SELF, 0)).toBe(false);
+  });
+
+  it('prevents island ship moves in seafarersActions from breaking Great Colossus 5-segment route', () => {
+    const base = emptyBoard();
+    const topo = topologyOf(base);
+    const coastSpots = topo.vertices.flatMap((info, vertex) =>
+      info.hexes.some((hex) => base.board.layout.islands[hex] === 1) && info.edges.some((edge) => seaEdge(base, edge))
+        ? [vertex]
+        : [],
+    );
+    let found: { state: GameState; from: number; to: number } | null = null;
+    for (const first of coastSpots) {
+      if (found) break;
+      const start = cloneState(base);
+      settle(start, SELF, first);
+      let at = first;
+      const chain: number[] = [];
+      for (let step = 0; step < 5; step++) {
+        const edge = topo.vertices[at]!.edges.find((candidate) => seaEdge(start, candidate) && !start.board.roads[candidate]);
+        if (edge === undefined) break;
+        buildShip(start, SELF, edge);
+        chain.push(edge);
+        at = topo.edges[edge]!.vertices.find((vertex) => vertex !== at)!;
+      }
+      if (chain.length < 5) continue;
+      for (const second of coastSpots) {
+        if (second === first || neighbors(start, first).includes(second)) continue;
+        if (topo.vertices[second]!.edges.some((edge) => start.board.roads[edge])) continue;
+        const candidate = cloneState(start);
+        settle(candidate, SELF, second);
+        onlyOpen(candidate, ['grandMonument']);
+        recomputeAwards(candidate, { ...BASE_AWARD_RULES, longestRouteIncludesShips: true });
+        const turn = turnFor(candidate);
+        const goal = islandSettlementPlans({ model: turn.model, level: 'standard', base: turn.economy }).find(
+          (plan) => (plan.ships?.length ?? 0) > 0,
+        );
+        if (!goal) continue;
+        const next = goal.ships![0]!;
+        const movable = actionHints(candidate, SELF).modules!.seafarers as {
+          movableShips: { edge: number; targets: number[] }[];
+        };
+        const leaf = chain[4]!;
+        if (!movable.movableShips.find((entry) => entry.edge === leaf)?.targets.includes(next)) continue;
+        if (!isWonderProtectedEdge(turn.model, SELF, leaf)) continue;
+        found = { state: candidate, from: leaf, to: next };
+        break;
+      }
+    }
+    expect(found).not.toBeNull();
+    const { state, from, to } = found!;
+    const hasMove = (board: GameState) =>
+      seafarersActions(turnFor(board)).some(
+        ({ item }) => item.type === 'ship.move' && (item as unknown as { from: number; to: number }).from === from && (item as unknown as { to: number }).to === to,
+      );
+    // 巨像仍無人持有且自己尚未認領奇觀：不移走會讓路線跌破 5 段的船。
+    expect(hasMove(state)).toBe(false);
+    // 對照：巨像已被他人持有時，保護解除，可以移船推進島嶼計畫。
+    const taken = cloneState(state);
+    claim(taken, 'grandMonument', 0, RIVAL);
+    expect(hasMove(taken)).toBe(true);
   });
 });
