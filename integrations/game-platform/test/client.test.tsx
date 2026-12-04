@@ -1193,9 +1193,27 @@ describe('katanClient hosted UI components', () => {
 
     const engine = getAudioEngine();
     const prefSpy = vi.spyOn(engine, 'setPreferences');
+    const storageSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('storage disabled');
+    });
 
     try {
-      render(
+      const { rerender } = render(
+        <div data-testid="table-live">
+          <katanClient.Table {...common} mode="live" />
+        </div>,
+      );
+
+      const live = screen.getByTestId('table-live');
+      fireEvent.click(within(live).getByTestId('tool-tab-sound'));
+      const liveMusic = within(live).getByTestId('sound-music') as HTMLInputElement;
+      fireEvent.change(liveMusic, { target: { value: '20' } });
+      fireEvent.click(within(live).getByTestId('sound-mute'));
+      expect(prefSpy).toHaveBeenLastCalledWith(expect.objectContaining({ muted: true, music: 20 }));
+
+      // 即便 localStorage 寫入失敗，後掛載的 replay 桌仍應繼承目前引擎偏好，不可用舊值蓋回 muted: false
+      const callCountBeforeMount = prefSpy.mock.calls.length;
+      rerender(
         <>
           <div data-testid="table-live">
             <katanClient.Table {...common} mode="live" />
@@ -1206,15 +1224,8 @@ describe('katanClient hosted UI components', () => {
         </>,
       );
 
-      const live = screen.getByTestId('table-live');
       const replay = screen.getByTestId('table-replay');
-
-      fireEvent.click(within(live).getByTestId('tool-tab-sound'));
-      const liveMusic = within(live).getByTestId('sound-music') as HTMLInputElement;
-      fireEvent.change(liveMusic, { target: { value: '20' } });
-      fireEvent.click(within(live).getByTestId('sound-mute'));
-      expect(prefSpy).toHaveBeenLastCalledWith(expect.objectContaining({ muted: true, music: 20 }));
-
+      expect(prefSpy.mock.calls.length).toBe(callCountBeforeMount);
       fireEvent.click(within(replay).getByTestId('tool-tab-sound'));
       expect((within(replay).getByTestId('sound-mute') as HTMLInputElement).checked).toBe(true);
       expect((within(replay).getByTestId('sound-music') as HTMLInputElement).value).toBe('20');
@@ -1226,6 +1237,7 @@ describe('katanClient hosted UI components', () => {
       expect(prefSpy).toHaveBeenLastCalledWith(expect.objectContaining({ muted: true, effects: 0, music: 20 }));
       expect((within(live).getByTestId('sound-mute') as HTMLInputElement).checked).toBe(true);
     } finally {
+      storageSpy.mockRestore();
       prefSpy.mockRestore();
     }
   });
@@ -1271,12 +1283,16 @@ describe('katanClient hosted UI components', () => {
     );
 
     expect(await screen.findByTestId('board-svg')).toBeTruthy();
-    // 主動玩家手牌面板與隱藏勝利點皆應正確呈現
+    // 主動玩家手牌面板與隱藏勝利點皆應正確呈現，且全知重播不將回合玩家標成 (You) 或「Your total」
     expect(screen.getByTestId('hand-panel')).toBeTruthy();
     expect(screen.getByTestId('resource-ore').querySelector('.resource-tally__count')?.textContent).toBe('2');
     expect(screen.getByTestId('resource-card-ore-0')).toBeTruthy();
     expect(screen.getByTestId('resource-card-ore-1')).toBeTruthy();
-    expect(screen.getByTestId('players-hidden-vp-1')).toBeTruthy();
+    expect(screen.getByTestId('players-panel').textContent).not.toContain('(You)');
+    expect(screen.getByTestId('players-hidden-vp-0')).toBeTruthy();
+    expect(screen.getByTestId('players-hidden-vp-1').getAttribute('title')).toContain('Hidden victory-point cards');
+    expect(screen.getByTestId('seat-0').querySelector('.seat__score')?.getAttribute('title')).toBe('Total score');
+    expect(screen.getByTestId('seat-1').querySelector('.seat__score')?.getAttribute('title')).toBe('Total score');
     expect(screen.getByTestId('seat-1').querySelector('.seat__score')?.textContent).toContain('3');
 
     fireEvent.click(screen.getByTestId('tool-tab-trade'));

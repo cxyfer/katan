@@ -26,8 +26,9 @@ const AudioControlsContext = createContext<AudioControls>({
 /** 會觸發「使用者啟用」的事件；在捕獲階段同步解鎖，搶在任何 React 處理之前。 */
 const UNLOCK_EVENTS = ['pointerdown', 'keydown', 'touchend'] as const;
 
-/** 多桌共用同一 `AudioEngine` 時同步各自持有的偏好狀態，避免一桌變更音量覆寫另一桌的靜音或音量設定。 */
+/** 多桌共用同一 `AudioEngine` 時同步各自持有的偏好狀態，並避免後掛載的牌桌以舊設定覆寫共用引擎。 */
 const ENGINE_PREF_LISTENERS = new WeakMap<AudioEngine, Set<(prefs: AudioPreferences) => void>>();
+const ENGINE_PREFS = new WeakMap<AudioEngine, AudioPreferences>();
 
 function subscribeEnginePreferences(engine: AudioEngine, listener: (prefs: AudioPreferences) => void): () => void {
   let listeners = ENGINE_PREF_LISTENERS.get(engine);
@@ -55,7 +56,7 @@ export function AudioProvider({ engine = SILENT_AUDIO_ENGINE, storage, scene, ch
   scene?: MusicScene | null;
   children: ReactNode;
 }) {
-  const [preferences, setPreferences] = useState(() => readStoredAudio(storage));
+  const [preferences, setPreferences] = useState(() => ENGINE_PREFS.get(engine) ?? readStoredAudio(storage));
   const preferencesRef = useRef(preferences);
   const syncListener = useCallback((next: AudioPreferences) => {
     preferencesRef.current = next;
@@ -63,12 +64,22 @@ export function AudioProvider({ engine = SILENT_AUDIO_ENGINE, storage, scene, ch
   }, []);
 
   useEffect(() => {
-    engine.setPreferences(preferencesRef.current);
+    const existing = ENGINE_PREFS.get(engine);
+    if (existing) {
+      preferencesRef.current = existing;
+      setPreferences(existing);
+    } else {
+      ENGINE_PREFS.set(engine, preferencesRef.current);
+      engine.setPreferences(preferencesRef.current);
+    }
     const unsubscribe = subscribeEnginePreferences(engine, syncListener);
     const unlock = () => engine.unlock();
     for (const type of UNLOCK_EVENTS) document.addEventListener(type, unlock, { capture: true, passive: true });
     return () => {
       unsubscribe();
+      if ((ENGINE_PREF_LISTENERS.get(engine)?.size ?? 0) === 0) {
+        ENGINE_PREFS.delete(engine);
+      }
       for (const type of UNLOCK_EVENTS) document.removeEventListener(type, unlock, { capture: true });
     };
   }, [engine, syncListener]);
@@ -82,6 +93,7 @@ export function AudioProvider({ engine = SILENT_AUDIO_ENGINE, storage, scene, ch
   const updatePreferences = useCallback((patch: Partial<AudioPreferences>) => {
     const next = { ...preferencesRef.current, ...patch };
     preferencesRef.current = next;
+    ENGINE_PREFS.set(engine, next);
     // 先同步交給引擎再解鎖：取消靜音的那次點擊本身就能讓 iOS 恢復播放。
     engine.setPreferences(next);
     engine.unlock();

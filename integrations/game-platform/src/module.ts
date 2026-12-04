@@ -80,9 +80,9 @@ export interface KatanHostedState {
   rngState: RngTuple;
   seatToPlayerId: string[];
   initialEvents: GameEvent[];
-  /** 保留暫存恢復後仍完整的遊戲事件紀錄（含遮蔽 token），供 Hard bot 與全知/座位投影還原信念狀態。 */
-  eventHistory: GameEvent[];
-  privateFacts: KatanPrivateEventFact[];
+  /** 保留暫存恢復後仍完整的遊戲事件紀錄（含遮蔽 token），供 Hard bot 與全知/座位投影還原信念狀態；容錯省略以相容早期快照。 */
+  eventHistory?: GameEvent[];
+  privateFacts?: KatanPrivateEventFact[];
   lastPrivateFacts: KatanPrivateEventFact[];
   recentAccepted: RecentAcceptedEntry[];
   game: GameState;
@@ -539,8 +539,8 @@ function apply(prev: KatanHostedState, seat: SeatId, cmd: KatanCommand): ApplyRe
     state: {
       ...prev,
       rngState: nextState(),
-      eventHistory: [...prev.eventHistory, ...events],
-      privateFacts: [...prev.privateFacts, ...lastPrivateFacts],
+      eventHistory: [...(prev.eventHistory ?? []), ...events],
+      privateFacts: [...(prev.privateFacts ?? []), ...lastPrivateFacts],
       lastPrivateFacts,
       recentAccepted,
       game: nextGame,
@@ -550,7 +550,7 @@ function apply(prev: KatanHostedState, seat: SeatId, cmd: KatanCommand): ApplyRe
 }
 
 function viewEventsFor(s: KatanHostedState, viewer: Viewer): GameEvent[] {
-  const redactedHistory = s.eventHistory
+  const redactedHistory = (s.eventHistory ?? [])
     .map((ev) => redact(ev, viewer))
     .filter((ev): ev is GameEvent => ev !== null);
   return [...s.initialEvents, ...redactedHistory];
@@ -885,7 +885,7 @@ function hiddenFacts(s: KatanHostedState): HiddenFact[] {
     token: deckSecretToken(s),
     visibleTo: [],
   });
-  for (const evFact of s.privateFacts) {
+  for (const evFact of s.privateFacts ?? []) {
     facts.push({
       id: `event:${evFact.seq}`,
       token: evFact.token,

@@ -301,4 +301,24 @@ describe('katanBots provider', () => {
     );
     expect(decision.cmd).not.toBeNull();
   });
+
+  it('tolerates legacy snapshots missing eventHistory and privateFacts without throwing', () => {
+    const { state } = advancePastSetup(56);
+    const legacy = JSON.parse(JSON.stringify(state)) as Record<string, unknown>;
+    delete legacy.eventHistory;
+    delete legacy.privateFacts;
+    const restored = legacy as unknown as typeof state;
+
+    const restoredView = katanModule.view(restored, seatViewer(0));
+    expect(restoredView.events).toEqual(restored.initialEvents);
+    expect(katanModule.hiddenFacts?.(restored).length).toBeGreaterThan(0);
+
+    const p = katanModule.pending(restored)[0]!;
+    const cmd = katanModule.sampleCommand!(katanModule.view(restored, seatViewer(p.seat)), p.seat, rngFromInt(12))!;
+    const applied = katanModule.apply(restored, p.seat, cmd);
+    expect(applied.ok).toBe(true);
+    if (applied.ok) {
+      expect(applied.state.eventHistory?.length).toBe(applied.events.length);
+    }
+  });
 });
