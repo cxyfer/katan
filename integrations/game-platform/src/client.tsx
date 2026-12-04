@@ -452,7 +452,7 @@ export function KatanResultsSummary({
 
 export function KatanRulesHelp({ t }: { locale: Locale; t: TableProps['t'] }) {
   return (
-    <div className="katan-rules-help" data-testid="katan-rules-help">
+    <div className="katan-table-root katan-table-root--summary katan-rules-help" data-testid="katan-rules-help">
       <h3>{t('katan.rules.title')}</h3>
       <ul>
         <li>{t('katan.rules.goal')}</li>

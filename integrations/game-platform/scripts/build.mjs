@@ -11,7 +11,7 @@ const manifest = await buildGamePackage({
   id: 'katan',
   version: pkg.version,
   server: resolve(pkgRoot, 'src/server.ts'),
-  client: resolve(pkgRoot, 'src/client.ts'),
+  client: resolve(pkgRoot, 'src/client.tsx'),
   outDir: resolve(pkgRoot, 'dist'),
   reservedNames: ['katan', '卡坦島'],
 });

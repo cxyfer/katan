@@ -6,7 +6,7 @@ import type { GameEvent } from '@katan/protocol';
 import { OMNISCIENT, rngFromInt, seatViewer, seedFromString } from '@platform/game-sdk';
 import { interpolate, type Locale, type TableSeat } from '@platform/ui-kit';
 import { resolvePortalTarget } from '@katan/web/hosted';
-import katanEntry, { katanClient } from '../src/client.ts';
+import katanEntry, { katanClient } from '../src/client.tsx';
 import { KATAN_MESSAGES } from '../src/messages.ts';
 import { GAME_ID, RULESET_BASE, katanModule } from '../src/module.ts';
 
@@ -353,7 +353,9 @@ describe('katanClient hosted UI components', () => {
       </>,
     );
 
-    expect(screen.getByTestId('katan-rules-help')).toBeTruthy();
+    const rulesHelp = screen.getByTestId('katan-rules-help');
+    expect(rulesHelp.classList.contains('katan-table-root')).toBe(true);
+    expect(rulesHelp.classList.contains('katan-rules-help')).toBe(true);
     const results = screen.getByTestId('katan-results-summary');
     expect(results.classList.contains('katan-table-root')).toBe(true);
     expect(results.classList.contains('katan-table-root--summary')).toBe(true);
