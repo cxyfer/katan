@@ -1210,15 +1210,20 @@ describe('katanClient hosted UI components', () => {
       const replay = screen.getByTestId('table-replay');
 
       fireEvent.click(within(live).getByTestId('tool-tab-sound'));
+      const liveMusic = within(live).getByTestId('sound-music') as HTMLInputElement;
+      fireEvent.change(liveMusic, { target: { value: '20' } });
       fireEvent.click(within(live).getByTestId('sound-mute'));
-      expect(prefSpy).toHaveBeenLastCalledWith(expect.objectContaining({ muted: true }));
+      expect(prefSpy).toHaveBeenLastCalledWith(expect.objectContaining({ muted: true, music: 20 }));
 
       fireEvent.click(within(replay).getByTestId('tool-tab-sound'));
-      const replayEffects = within(replay).getByTestId('sound-effects') as HTMLInputElement;
-      fireEvent.change(replayEffects, { target: { value: '40' } });
+      expect((within(replay).getByTestId('sound-mute') as HTMLInputElement).checked).toBe(true);
+      expect((within(replay).getByTestId('sound-music') as HTMLInputElement).value).toBe('20');
 
-      // replay 桌調整音量時不可用舊的 muted: false 蓋回 live 桌的靜音狀態
-      expect(prefSpy).toHaveBeenLastCalledWith(expect.objectContaining({ muted: true, effects: 0.4 }));
+      const replayEffects = within(replay).getByTestId('sound-effects') as HTMLInputElement;
+      fireEvent.change(replayEffects, { target: { value: '0' } });
+
+      // replay 桌於靜音狀態將效果音量調至 0 時不可用舊的 muted: false / music 蓋回 live 桌設定
+      expect(prefSpy).toHaveBeenLastCalledWith(expect.objectContaining({ muted: true, effects: 0, music: 20 }));
       expect((within(live).getByTestId('sound-mute') as HTMLInputElement).checked).toBe(true);
     } finally {
       prefSpy.mockRestore();
@@ -1268,9 +1273,11 @@ describe('katanClient hosted UI components', () => {
     expect(await screen.findByTestId('board-svg')).toBeTruthy();
     // 主動玩家手牌面板與隱藏勝利點皆應正確呈現
     expect(screen.getByTestId('hand-panel')).toBeTruthy();
-    expect(screen.getByTestId('hand-count-ore').textContent).toBe('2');
+    expect(screen.getByTestId('resource-ore').querySelector('.resource-tally__count')?.textContent).toBe('2');
+    expect(screen.getByTestId('resource-card-ore-0')).toBeTruthy();
+    expect(screen.getByTestId('resource-card-ore-1')).toBeTruthy();
     expect(screen.getByTestId('players-hidden-vp-1')).toBeTruthy();
-    expect(screen.getByTestId('seat-1').textContent).toContain('3');
+    expect(screen.getByTestId('seat-1').querySelector('.seat__score')?.textContent).toContain('3');
 
     fireEvent.click(screen.getByTestId('tool-tab-trade'));
     expect((screen.getByTestId('create-offer') as HTMLButtonElement).disabled).toBe(true);
@@ -1314,11 +1321,19 @@ describe('katanClient hosted UI components', () => {
     const t2 = screen.getByTestId('tools-table-2');
     fireEvent.click(within(t1).getByTestId('tool-tab-log'));
     fireEvent.click(within(t2).getByTestId('tool-tab-log'));
-    expect(within(t1).getByTestId('event-list')).toBeTruthy();
-    expect(within(t2).getByTestId('event-list')).toBeTruthy();
+    expect(within(t1).getByTestId('tool-panel-log').hidden).toBe(false);
+    expect(within(t2).getByTestId('tool-panel-log').hidden).toBe(false);
 
     fireEvent.keyDown(within(t2).getByTestId('event-list'), { key: 'Escape' });
-    expect(within(t2).queryByTestId('event-list')).toBeNull();
-    expect(within(t1).getByTestId('event-list')).toBeTruthy();
+    expect(within(t2).getByTestId('tool-panel-log').hidden).toBe(true);
+    expect(within(t2).getByTestId('tool-tab-log').getAttribute('aria-expanded')).toBe('false');
+    expect(within(t1).getByTestId('tool-panel-log').hidden).toBe(false);
+    expect(within(t1).getByTestId('tool-tab-log').getAttribute('aria-expanded')).toBe('true');
+
+    // 點擊 t1 非可聚焦區域使 document.activeElement 退回 body 後再按 Escape，仍只關閉最近操作的 t1
+    fireEvent.pointerDown(within(t1).getByTestId('event-list'));
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(within(t1).getByTestId('tool-panel-log').hidden).toBe(true);
   });
 });

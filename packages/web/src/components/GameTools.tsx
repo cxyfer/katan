@@ -30,6 +30,8 @@ const CK_TOOL = { id: 'citiesKnights', label: 'ck.panel.title', icon: 'shield' }
 const SOUND_TOOL = { id: 'sound', label: 'audio.settings', icon: 'sound' } as const;
 type Tool = (typeof TOOLS)[number]['id'] | typeof CK_TOOL.id | typeof SOUND_TOOL.id;
 
+let lastActivePortalRoot: HTMLElement | null = null;
+
 /** 次要面板保留掛載，開關與切換都不丟失交易表單等區域草稿。 */
 export function GameTools({ controller, hosted = false, fullscreen }: {
   controller: TableController;
@@ -67,16 +69,41 @@ export function GameTools({ controller, hosted = false, fullscreen }: {
   }, [chatOpen, dispatch]);
 
   useEffect(() => {
+    if (!portalRoot) return;
+    const markActive = () => {
+      lastActivePortalRoot = portalRoot;
+    };
+    portalRoot.addEventListener('pointerdown', markActive, { capture: true });
+    portalRoot.addEventListener('click', markActive, { capture: true });
+    portalRoot.addEventListener('focusin', markActive, { capture: true });
+    return () => {
+      portalRoot.removeEventListener('pointerdown', markActive, { capture: true });
+      portalRoot.removeEventListener('click', markActive, { capture: true });
+      portalRoot.removeEventListener('focusin', markActive, { capture: true });
+      if (lastActivePortalRoot === portalRoot) lastActivePortalRoot = null;
+    };
+  }, [portalRoot]);
+
+  useEffect(() => {
     if (effectiveTool === null) return;
     const handleKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (event.target instanceof Element && event.target.closest('[role="dialog"], dialog')) return;
-      if (
-        portalRoot &&
-        !portalRoot.contains(event.target as Node) &&
-        !portalRoot.contains(document.activeElement)
-      ) {
-        return;
+      if (portalRoot) {
+        const rawTarget = event.target instanceof Node ? event.target : null;
+        const activeEl = document.activeElement;
+        const targetNode =
+          rawTarget &&
+          rawTarget !== document &&
+          rawTarget !== document.documentElement &&
+          rawTarget !== document.body
+            ? rawTarget
+            : activeEl && activeEl !== document.body && activeEl !== document.documentElement
+              ? activeEl
+              : lastActivePortalRoot;
+        if (!targetNode || !portalRoot.contains(targetNode)) {
+          return;
+        }
       }
       event.preventDefault();
       close();
