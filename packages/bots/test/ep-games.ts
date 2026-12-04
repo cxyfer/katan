@@ -11,7 +11,7 @@ import { epHints } from '../src/modules/explorersPirates/view.ts';
 import { BOT_WINDOW_COMMAND_LIMIT, botSeats, mixedLevels, runBotGame, viewFor, withFallbackSeat } from './harness.ts';
 import { explorersPiratesKit } from './modules/explorersPirates.ts';
 
-const MOVEMENT_COMMANDS = ['ep.moveShip', 'ep.extraMove', 'ep.found', 'ep.load', 'ep.chase', 'ep.dropCrew', 'ep.pickCrew', 'ep.loadFish', 'ep.loadSpice', 'ep.deliver', 'ep.fishRoll', 'trade.respond', 'trade.withdraw', 'turn.end'];
+const MOVEMENT_COMMANDS = ['ep.moveShip', 'ep.extraMove', 'ep.found', 'ep.load', 'ep.unload', 'ep.swap', 'ep.chase', 'ep.dropCrew', 'ep.pickCrew', 'ep.loadFish', 'ep.loadSpice', 'ep.deliver', 'ep.fishRoll', 'trade.respond', 'trade.withdraw', 'turn.end'];
 
 export interface Stats {
   players: number;

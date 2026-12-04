@@ -172,7 +172,8 @@ TEST_POSTGRES_URL=postgres://user:pass@host:5432/db pnpm --filter @katan/server 
   ships, lairs, the Council of Katan and mission tracks, in both boards.
   Never combined with Seafarers; easy and standard computer opponents can be added.
 
-- **Cities & Knights** for 3–6 players (CK25/CK56-25 2025 editions): the
+- **Cities & Knights** for 3–6 players (CK25/CK56-25 2025 editions, with fixed,
+  variable or official 5–6 board setup): the
   event die and barbarians, knights, walls, commodities, city improvements,
   metropolises, the 54 progress cards (23 playable types, two scored when
   drawn) and the merchant, with a 13-point goal, in both the 3D and SVG

@@ -44,11 +44,11 @@ export function clothSiteBlocked(model: BoardModel, vertex: number): boolean {
  * 接不回自己建築的船。貿易關係只認「從自己的建築沿自己的船」的通路（不穿過別人的建築），所以被對手建築
  * 切斷的船不能當船路徑的起點；新船一接上它，整段又算進通路（`searchShips` 的 `detached`）。
  */
-function detachedShips({ topo, selfId, view }: BoardModel): ReadonlySet<number> {
+function detachedShips({ topo, view }: BoardModel, playerId: string): ReadonlySet<number> {
   const { buildings, roads } = view.board;
-  const ownShip = (edge: number): boolean => !!roads[edge]?.ship && roads[edge]!.player === selfId;
+  const ownShip = (edge: number): boolean => !!roads[edge]?.ship && roads[edge]!.player === playerId;
   const connected = new Set<number>();
-  const queue = buildings.flatMap((building, vertex) => (building?.player === selfId ? [vertex] : []));
+  const queue = buildings.flatMap((building, vertex) => (building?.player === playerId ? [vertex] : []));
   const seen = new Set(queue);
   for (let head = 0; head < queue.length; head++) {
     for (const edge of topo.vertices[queue[head]!]!.edges) {
@@ -56,7 +56,7 @@ function detachedShips({ topo, selfId, view }: BoardModel): ReadonlySet<number> 
       connected.add(edge);
       for (const next of topo.edges[edge]!.vertices) {
         const building = buildings[next];
-        if (seen.has(next) || (building && building.player !== selfId)) continue;
+        if (seen.has(next) || (building && building.player !== playerId)) continue;
         seen.add(next);
         queue.push(next);
       }
@@ -83,14 +83,14 @@ export function expectedCloth(remaining: number, sharers: number, pips: number, 
  * 部落計畫：船路徑 ≤ 4 艘（easy ≤ 3，而且不超過船的存量）到一個還沒建立關係、還有布匹的部落。成本只有船，
  * 最後一艘造好時就建立關係；自己的布匹是單數時這 1 枚立即湊成 1 分。別人的船占住的邊由船路 BFS 繞開。
  */
-export function clothTribePlans({ model, level, base }: PlanInput): Plan[] {
+export function clothTribePlans({ model, level, base }: PlanInput, keep = PLANS_KEPT): Plan[] {
   if (!isClothScenario(model)) return [];
   const { view, selfId } = model;
   const cloth = moduleView(view, 'seafarers')?.cloth;
   if (!cloth) return [];
   const cap = Math.min(level === 'easy' ? EASY_MAX_PLAN_SHIPS : MAX_PLAN_SHIPS, Math.max(0, base.left.ships));
   if (cap === 0) return [];
-  const search = searchShips(model, selfId, cap, { detached: detachedShips(model) });
+  const search = searchShips(model, selfId, cap, { detached: detachedShips(model, selfId) });
   const linked = new Set(cloth.links[selfId] ?? []);
   const held = cloth.cloth[selfId] ?? 0;
   const players = view.players.length;
@@ -120,7 +120,57 @@ export function clothTribePlans({ model, level, base }: PlanInput): Plan[] {
     });
   });
   candidates.sort((a, b) => b.score - a.score || a.vertex! - b.vertex!);
-  return candidates.slice(0, PLANS_KEPT);
+  return Number.isFinite(keep) ? candidates.slice(0, keep) : candidates;
+}
+
+export interface OpenTribeRoute {
+  readonly vertex: number;
+  readonly ships: number;
+  readonly edges: readonly number[];
+}
+
+/**
+ * `playerId` 目前還沒連上、且仍有布匹的部落最短航線列表（距離 ≤ `maxShips`）。
+ * 供海盜評分識別對手尚未完成的部落航線。
+ */
+export function openTribeRoutes(model: BoardModel, playerId: string, maxShips = MAX_PLAN_SHIPS): OpenTribeRoute[] {
+  if (!isClothScenario(model)) return [];
+  const cloth = moduleView(model.view, 'seafarers')?.cloth;
+  if (!cloth) return [];
+  const linked = new Set(cloth.links[playerId] ?? []);
+  const search = searchShips(model, playerId, maxShips, { detached: detachedShips(model, playerId) });
+  const out: OpenTribeRoute[] = [];
+  cloth.tribes.forEach((tribe, index) => {
+    if (tribe.cloth <= 0 || linked.has(index)) return;
+    const ships = search.distance[tribe.vertex]!;
+    if (ships === 0 || ships > maxShips) return;
+    const edges = roadPath(search, tribe.vertex).filter((edge) => !model.view.board.roads[edge]);
+    if (edges.length > 0) out.push({ vertex: tribe.vertex, ships, edges });
+  });
+  return out;
+}
+
+/**
+ * 若把海盜放到 `hex`（從無海盜的 `free` 出發），會實際拉長或切斷 `playerId` 未完成部落航線的接觸海邊集合；
+ * 若對手仍有等長替代路線可以繞開 `hex`、完全不增加最短船數，則不計入（回傳空集合）。
+ */
+export function disruptedTribeEdges(
+  free: BoardModel,
+  playerId: string,
+  routes: readonly OpenTribeRoute[],
+  hex: number,
+  maxShips = MAX_PLAN_SHIPS,
+): ReadonlySet<number> {
+  const touched = routes.filter((route) => route.edges.some((edge) => free.topo.edges[edge]!.hexes.includes(hex)));
+  const edges = new Set<number>();
+  if (touched.length === 0) return edges;
+  const blocked: BoardModel = { ...free, view: { ...free.view, board: { ...free.view.board, pirate: hex } } };
+  const search = searchShips(blocked, playerId, maxShips, { detached: detachedShips(blocked, playerId) });
+  for (const route of touched) {
+    if (search.distance[route.vertex]! <= route.ships) continue;
+    for (const edge of route.edges) if (free.topo.edges[edge]!.hexes.includes(hex)) edges.add(edge);
+  }
+  return edges;
 }
 
 /**
@@ -131,7 +181,7 @@ export function onTribeRoute(model: BoardModel, plans: readonly Plan[], edge: nu
   const routes = plans.filter((plan) => plan.kind === CLOTH_TRIBE);
   if (routes.length === 0) return false;
   const depth = Math.max(...routes.map((plan) => plan.ships!.length));
-  const lifted = searchShips(model, model.selfId, depth, { moving: edge, detached: detachedShips(model) });
+  const lifted = searchShips(model, model.selfId, depth, { moving: edge, detached: detachedShips(model, model.selfId) });
   return routes.some((plan) => lifted.distance[plan.vertex!]! > plan.ships!.length);
 }
 
