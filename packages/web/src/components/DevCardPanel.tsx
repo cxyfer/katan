@@ -7,7 +7,7 @@ import { followUpsHeld, shownBank } from '../state/table.ts';
 import type { TableController } from '../state/useTable.ts';
 import { GameIcon } from './GameArt.tsx';
 import { DevCardArt } from './DevCardArt.tsx';
-import { PortalTargetContext, resolvePortalTarget } from './portalTarget.ts';
+import { PortalTargetContext, ownedFullscreenElement, resolvePortalTarget } from './portalTarget.ts';
 import '../styles/card-drag.css';
 
 const PLAYABLE = new Set(['knight', 'roadBuilding', 'yearOfPlenty', 'monopoly']);
@@ -203,7 +203,7 @@ export function DevCardPanel({ controller, embedded = false, handStyle, handExpa
   // 仿殺戮尖塔：不畫放置框，離開手牌後卡片本身放大發光，提示只是貼在卡下方的小標籤。
   const stage = typeof document === 'undefined'
     ? null
-    : (document.fullscreenElement ??
+    : (ownedFullscreenElement(panelRef.current, portalRoot) ??
       panelRef.current?.closest('[data-board-stage]') ??
       portalRoot?.querySelector('[data-board-stage]') ??
       (portalRoot ? null : document.querySelector('[data-board-stage]')) ??

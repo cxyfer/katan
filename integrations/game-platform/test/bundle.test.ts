@@ -1,9 +1,9 @@
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { buildGamePackage } from '@platform/game-build';
 import { gameManifest } from '@platform/game-sdk';
 
 const testDir = dirname(fileURLToPath(import.meta.url));
@@ -39,30 +39,23 @@ describe('hosted bundle isolation & build output', () => {
     expect(hostedEntry).not.toMatch(/styles\.css/);
   });
 
-  it('builds a valid SDK v6 bundle with scoped CSS, assets, license files, and production JSX', { timeout: 120_000 }, async () => {
+  it('executes scripts/build.mjs to emit a valid SDK v6 bundle with scoped CSS, assets, and license files', { timeout: 120_000 }, () => {
     const outDir = mkdtempSync(join(tmpdir(), 'katan-bundle-test-'));
     try {
-      const pkg = JSON.parse(readFileSync(resolve(pkgRoot, 'package.json'), 'utf8')) as { version: string };
-      const manifest = await buildGamePackage({
-        id: 'katan',
-        version: pkg.version,
-        server: resolve(pkgRoot, 'src/server.ts'),
-        client: resolve(pkgRoot, 'src/client.tsx'),
-        outDir,
-        reservedNames: ['katan', '卡坦島'],
+      execFileSync(process.execPath, [resolve(pkgRoot, 'scripts/build.mjs')], {
+        cwd: pkgRoot,
+        env: { ...process.env, KATAN_BUNDLE_OUT_DIR: outDir },
+        stdio: 'pipe',
       });
 
       const bundleRoot = join(outDir, 'katan');
-      copyFileSync(resolve(repoRoot, 'LICENSE'), join(bundleRoot, 'LICENSE'));
-      copyFileSync(resolve(repoRoot, 'NOTICE'), join(bundleRoot, 'NOTICE'));
-
-      const parsedManifest = gameManifest.parse(
+      const manifest = gameManifest.parse(
         JSON.parse(readFileSync(join(bundleRoot, 'manifest.json'), 'utf8')),
       );
-      expect(parsedManifest.id).toBe('katan');
-      expect(parsedManifest.version).toBe('0.5.0');
-      expect(parsedManifest.format).toBe(6);
-      expect(parsedManifest.reservedNames).toEqual(['katan', '卡坦島']);
+      expect(manifest.id).toBe('katan');
+      expect(manifest.version).toBe('0.5.0');
+      expect(manifest.format).toBe(6);
+      expect(manifest.reservedNames).toEqual(['katan', '卡坦島']);
 
       expect(existsSync(join(bundleRoot, 'LICENSE'))).toBe(true);
       expect(existsSync(join(bundleRoot, 'NOTICE'))).toBe(true);
@@ -94,6 +87,8 @@ describe('hosted bundle isolation & build output', () => {
       expect(combinedCss).toContain('.screen--game .drawer');
       expect(combinedCss).not.toContain(':root');
       expect(combinedCss).not.toContain('#root');
+      expect(combinedCss).not.toContain('.screen [hidden]');
+      expect(combinedCss).not.toContain('.dialog-backdrop [hidden]');
       expect(combinedCss).not.toMatch(/(?:^|[},])\s*(\[hidden\]|\.chat__text\b|\.drawer\b)/);
 
       const clientDir = join(bundleRoot, 'client');

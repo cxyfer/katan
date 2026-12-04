@@ -131,6 +131,12 @@ export function TradePanel({ controller, embedded = false }: { controller: Table
   const nameOf = (playerId: string) => (playerId === 'all' ? t('play.tradeToAll') : playerName(playerId));
   // 全桌暫停（§4.8）或房間尚未載入時不開放新提案；殘留的提案由 submitCommand 統一擋下。
   const holdReason = tableHoldReason(state);
+  const readOnly = holdReason !== null;
+  const isTurnActor =
+    view.turn.playerId === selfId &&
+    view.turn.phase === 'action' &&
+    view.turn.pairedActor !== 2 &&
+    !view.pending;
 
   const bump = (
     setter: (value: Terms) => void,
@@ -315,13 +321,20 @@ export function TradePanel({ controller, embedded = false }: { controller: Table
               showHint(offer.id, t(messageId, { missing: shortfallText(missing) }))
             }
             onSubmit={(command, labelId) => void actions.submitCommand(command, labelId)}
-            onSettle={(offer) =>
+            readOnly={readOnly}
+            isTurnActor={isTurnActor}
+            onSettle={(offer) => {
+              const viewerTerms = offerTermsForViewer(offer, selfId);
+              const sideGoods = viewerGoods(offer, selfId);
+              const terms = viewerTerms
+                ? `${formatTradeMap(locale, viewerTerms.give, sideGoods.give)} → ${formatTradeMap(locale, viewerTerms.want, sideGoods.want)}`
+                : `${formatTradeMap(locale, offer.give, offer.giveGoods)} → ${formatTradeMap(locale, offer.want, offer.wantGoods)}`;
               setPendingSettle({
                 offerId: offer.id,
-                terms: `${formatTradeMap(locale, offer.give, offer.giveGoods)} → ${formatTradeMap(locale, offer.want, offer.wantGoods)}`,
+                terms,
                 counterparty,
-              })
-            }
+              });
+            }}
           />
         ))}
       </div>
@@ -381,6 +394,8 @@ function OfferRow({
   hint,
   onShortfall,
   onSubmit,
+  readOnly,
+  isTurnActor,
   onSettle,
 }: {
   offer: Offer;
@@ -395,6 +410,8 @@ function OfferRow({
   hint: ReactNode;
   onShortfall: (missing: OfferShortfall, messageId: string) => void;
   onSubmit: (command: { type: string } & Record<string, unknown>, labelId: string) => void;
+  readOnly: boolean;
+  isTurnActor: boolean;
   onSettle: (offer: Offer) => void;
 }) {
   const t = useT();
@@ -408,8 +425,12 @@ function OfferRow({
     .filter(([, response]) => response === 'consented')
     .map(([playerId]) => playerId);
   const canSettle =
-    isMine &&
-    (offer.to === 'all' ? consented.length > 0 : offer.responses[offer.to] === 'consented');
+    !readOnly &&
+    isTurnActor &&
+    offer.status === 'open' &&
+    (isMine
+      ? (offer.to === 'all' ? consented.length > 0 : offer.responses[offer.to] === 'consented')
+      : (offer.to === selfId && offer.responses[selfId] === 'consented'));
 
   return (
     <article className="offer" data-testid={`offer-${offer.id}`}>
@@ -443,7 +464,7 @@ function OfferRow({
         ))}
       </ul>
       <div className="offer__actions">
-        {isRecipient && offer.status === 'open' && (
+        {!readOnly && isRecipient && offer.status === 'open' && (
           <>
             <button
               type="button"
@@ -478,7 +499,7 @@ function OfferRow({
             </button>
           </>
         )}
-        {isMine && (
+        {!readOnly && isMine && offer.status === 'open' && (
           <>
             <button
               type="button"

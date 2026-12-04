@@ -398,7 +398,7 @@ describe('katanModule SDK contract', () => {
       expect(p.ownScore).toBeUndefined();
     }
 
-    // 2. dev.bought 事件：僅買家與 omniscient 看得到 params.card；其他座位與 spectator 必須剝除
+    // 2. build.devCard 事件：僅買家與 omniscient 看得到 params.card；其他座位與 spectator 必須剝除
     const buyState = structuredClone(state);
     buyState.game.turn.phase = 'action';
     buyState.game.turn.dice = [3, 5];
@@ -408,7 +408,7 @@ describe('katanModule SDK contract', () => {
     const bought = katanModule.apply(buyState, 0, { type: 'build.devCard' });
     expect(bought.ok).toBe(true);
     if (!bought.ok) return;
-    const boughtRaw = bought.events.find((e) => e.type === 'dev.bought')!;
+    const boughtRaw = bought.events.find((e) => e.type === 'build.devCard')!;
     expect(boughtRaw).toBeDefined();
     expect(katanModule.redact(boughtRaw, seatViewer(0))?.params.card).toBeDefined();
     expect(katanModule.redact(boughtRaw, OMNISCIENT)?.params.card).toBeDefined();
@@ -437,5 +437,78 @@ describe('katanModule SDK contract', () => {
     expect(katanModule.redact(stoleRaw, OMNISCIENT)?.params.resource).toBeDefined();
     expect(katanModule.redact(stoleRaw, seatViewer(2))?.params.resource).toBeUndefined();
     expect(katanModule.redact(stoleRaw, SPECTATOR)?.params.resource).toBeUndefined();
+  });
+
+  it('rejects duplicate identical trade.respond with E_ALREADY_RESPONDED without advancing seq', () => {
+    const seed = seedFromString('dup-respond');
+    let state = katanModule.setup(RULESET_BASE, { setupMode: 'fixed', orderMode: 'join' }, 3, seed);
+    const rng = rngFromInt(19);
+    for (let i = 0; i < 12; i++) {
+      const p = katanModule.pending(state)[0]!;
+      const cmd = katanModule.sampleCommand!(katanModule.view(state, seatViewer(p.seat)), p.seat, rng)!;
+      const r = katanModule.apply(state, p.seat, cmd);
+      if (!r.ok) throw new Error(r.code);
+      state = r.state;
+    }
+    const actionState = structuredClone(state);
+    actionState.game.turn.phase = 'action';
+    actionState.game.turn.dice = [3, 5];
+    actionState.game.players[0]!.resources.lumber += 2;
+
+    const offered = katanModule.apply(actionState, 0, {
+      type: 'trade.offer',
+      to: 'all',
+      give: { lumber: 1 },
+      want: { ore: 1 },
+    });
+    expect(offered.ok).toBe(true);
+    if (!offered.ok) return;
+    const offerId = offered.state.game.offers[0]!.id;
+
+    const firstReply = katanModule.apply(offered.state, 1, { type: 'trade.respond', offerId, response: 'interested' });
+    expect(firstReply.ok).toBe(true);
+    if (!firstReply.ok) return;
+
+    const dupReply = katanModule.apply(firstReply.state, 1, { type: 'trade.respond', offerId, response: 'interested' });
+    expect(dupReply.ok).toBe(false);
+    if (!dupReply.ok) {
+      expect(dupReply.code).toBe('E_ALREADY_RESPONDED');
+    }
+    expect(firstReply.state.game.seq).toBe(offered.state.game.seq + 1);
+  });
+
+  it('keeps devDeck and first roll identical for the same 32-byte seed across different board/order RNG consumption', () => {
+    const fixedSeed = Uint8Array.from({ length: 32 }, (_, i) => (i * 17 + 5) & 0xff);
+    let sFixed = katanModule.setup(RULESET_BASE, { setupMode: 'fixed', orderMode: 'join' }, 3, fixedSeed);
+    let sVar = katanModule.setup(RULESET_BASE, { setupMode: 'variable', orderMode: 'random' }, 3, fixedSeed);
+
+    const deckFixed = katanModule.view(sFixed, OMNISCIENT).devDeck;
+    const deckVar = katanModule.view(sVar, OMNISCIENT).devDeck;
+    expect(deckFixed).toEqual(deckVar);
+    expect(sFixed.rngState).toEqual(sVar.rngState);
+
+    const rngA = rngFromInt(303);
+    const rngB = rngFromInt(303);
+    for (let i = 0; i < 12; i++) {
+      const pA = katanModule.pending(sFixed)[0]!;
+      const cA = katanModule.sampleCommand!(katanModule.view(sFixed, seatViewer(pA.seat)), pA.seat, rngA)!;
+      const rA = katanModule.apply(sFixed, pA.seat, cA);
+      if (!rA.ok) throw new Error(rA.code);
+      sFixed = rA.state;
+
+      const pB = katanModule.pending(sVar)[0]!;
+      const cB = katanModule.sampleCommand!(katanModule.view(sVar, seatViewer(pB.seat)), pB.seat, rngB)!;
+      const rB = katanModule.apply(sVar, pB.seat, cB);
+      if (!rB.ok) throw new Error(rB.code);
+      sVar = rB.state;
+    }
+
+    const rollFixed = katanModule.apply(sFixed, katanModule.pending(sFixed)[0]!.seat, { type: 'turn.roll' });
+    const rollVar = katanModule.apply(sVar, katanModule.pending(sVar)[0]!.seat, { type: 'turn.roll' });
+    expect(rollFixed.ok).toBe(true);
+    expect(rollVar.ok).toBe(true);
+    if (rollFixed.ok && rollVar.ok) {
+      expect(rollFixed.state.game.turn.dice).toEqual(rollVar.state.game.turn.dice);
+    }
   });
 });

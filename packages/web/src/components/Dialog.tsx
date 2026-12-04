@@ -36,7 +36,15 @@ export function Dialog({
     restoreRef.current = typeof document === 'undefined' ? null : document.activeElement;
     panelRef.current?.focus();
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key !== 'Escape') return;
+      if (portalRoot) {
+        const target = event.target as Node | null;
+        const active = document.activeElement;
+        if (!(target && portalRoot.contains(target)) && !(active && portalRoot.contains(active))) {
+          return;
+        }
+      }
+      onClose();
     };
     document.addEventListener('keydown', handleKey);
     return () => {
@@ -46,7 +54,7 @@ export function Dialog({
         (previous as HTMLElement).focus();
       }
     };
-  }, [onClose]);
+  }, [onClose, portalRoot]);
 
   const titleId = labelledBy ?? 'dialog-title';
 

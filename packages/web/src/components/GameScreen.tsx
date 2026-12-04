@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useT } from '../i18n/context.tsx';
 import { requiredActionAnnouncement, requiredActionFor } from '../state/pending.ts';
 import type { TableController } from '../state/useTable.ts';
@@ -32,7 +32,15 @@ export function GameScreen({ controller }: { controller: TableController }) {
 }
 
 /** 遊戲牌桌主畫面；`hosted` 模式由外部平台負責頂欄、離房、暫停與控制權外殼。 */
-export function KatanTable({ controller, hosted = false }: { controller: TableController; hosted?: boolean }) {
+export function KatanTable({
+  controller,
+  hosted = false,
+  hostedOverlay,
+}: {
+  controller: TableController;
+  hosted?: boolean;
+  hostedOverlay?: ReactNode;
+}) {
   const t = useT();
   const { state } = controller;
   const stageRef = useRef<HTMLDivElement>(null);
@@ -121,6 +129,7 @@ export function KatanTable({ controller, hosted = false }: { controller: TableCo
 
       <GameTools controller={controller} hosted={hosted} fullscreen={hosted ? fullscreen : undefined} />
       {!hosted && leaveStep && <LeaveDialog controller={controller} initialStep={leaveStep} onClose={closeLeave} />}
+      {hostedOverlay}
       <p className="game__orientation"><GameIcon name="refresh" size={14} />{t('table.landscapeHint')}</p>
       <RotatePrompt />
     </div>

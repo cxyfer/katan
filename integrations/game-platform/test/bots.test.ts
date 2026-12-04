@@ -181,6 +181,25 @@ describe('katanBots provider', () => {
         commandSchema,
       );
       expect(counterDecision).toEqual({ cmd: null });
+
+      // 即使對手持續推進 view.seq 讓 recheckAttempt 重置為 0，超過 maxOfferSteps 仍強制撤回報價
+      const v0StaleOffer = {
+        ...v0AfterReply,
+        seq: v0AfterReply.offers.find((o) => o.id === offerId)!.createdSeq + 10,
+      };
+      const cappedDecision = unpackBotDecision(
+        createKatanBots().policies.normal!.decide({
+          view: v0StaleOffer,
+          seat: 0,
+          legal: [],
+          budgetMs: 200,
+          rng: rngFromInt(10),
+          events: ev0AfterReply,
+          recheckAttempt: 0,
+        }),
+        commandSchema,
+      );
+      expect(cappedDecision.cmd).toEqual({ type: 'trade.withdraw', offerId });
       expect(dateNowSpy).not.toHaveBeenCalled();
     } finally {
       dateNowSpy.mockRestore();

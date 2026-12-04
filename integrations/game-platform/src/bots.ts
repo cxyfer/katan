@@ -45,10 +45,16 @@ export function reconstructEvents(
   return [...bySeq.values()].sort((a, b) => a.seq - b.seq);
 }
 
-function attemptToPhase(attempt: number): OfferPhase {
-  if (attempt <= 0) return 'collecting';
-  if (attempt === 1) return 'ready';
-  return 'expired';
+function hasAllRecipientsResponded(
+  offer: GameView['offers'][number],
+  players: GameView['players'],
+  selfId: string,
+): boolean {
+  const recipients =
+    offer.to === 'all'
+      ? players.filter((p) => p.id !== selfId).map((p) => p.id)
+      : [offer.to];
+  return recipients.length > 0 && recipients.every((id) => offer.responses[id] !== undefined);
 }
 
 export function createKatanBots(): BotProvider<KatanHostedView, KatanCommand, GameEvent> {
@@ -66,17 +72,24 @@ export function createKatanBots(): BotProvider<KatanHostedView, KatanCommand, Ga
         const botView: GameView = { ...input.view, events };
         if (botView.result) return { cmd: null };
 
-        // 完全無狀態：依平台於同一 (version, window) 下提供的 recheckAttempt 判斷提案階段，
-        // 讓跨 worker BotPool 實例結果完全一致，也不會因他人的 trade.respond 提前結束收集期。
+        // 完全無狀態：同時參考平台 recheckAttempt 與公開 seq 步數上限（elapsedSteps），
+        // 避免不計時對局靠反覆選答／反提案無限重置 recheckAttempt 卡死。
         const attempt = input.recheckAttempt ?? 0;
-        const phase = attemptToPhase(attempt);
+        const maxOfferSteps = Math.max(4, (botView.players.length - 1) * 2 + 1);
 
         const myOpen = botView.offers.filter(
           (offer) => offer.from === selfId && offer.status === 'open' && offer.windowId === botView.windowId,
         );
         const offerPhases: Record<string, OfferPhase> = {};
         for (const offer of myOpen) {
-          offerPhases[offer.id] = phase;
+          const elapsedSteps = Math.max(0, botView.seq - offer.createdSeq);
+          const allResponded = hasAllRecipientsResponded(offer, botView.players, selfId);
+          offerPhases[offer.id] =
+            attempt >= 2 || elapsedSteps >= maxOfferSteps
+              ? 'expired'
+              : attempt === 1 || allResponded
+                ? 'ready'
+                : 'collecting';
         }
 
         const seed = input.rng.u32();
@@ -103,9 +116,13 @@ export function createKatanBots(): BotProvider<KatanHostedView, KatanCommand, Ga
 
         if (waitingOnOwnOffers) {
           const primary = myOpen[0]!;
+          const primaryPhase = offerPhases[primary.id]!;
+          const primaryAllResponded = hasAllRecipientsResponded(primary, botView.players, selfId);
+          if (primaryPhase === 'expired' || primaryAllResponded) {
+            return { type: 'trade.withdraw', offerId: primary.id };
+          }
           if (attempt <= 0) return { cmd: null, recheckAfterMs: OFFER_COLLECT_MS };
-          if (attempt === 1) return { cmd: null, recheckAfterMs: OFFER_PATIENCE_RECHECK_MS };
-          return { type: 'trade.withdraw', offerId: primary.id };
+          return { cmd: null, recheckAfterMs: OFFER_PATIENCE_RECHECK_MS };
         }
 
         if (botOwesAction(botView, selfId) !== null) {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { GameEvent, Locale as KatanLocale, RoomMemberView, RoomView } from '@katan/protocol';
 import type { GameView } from '@katan/rules';
 import {
@@ -25,7 +25,6 @@ import {
 } from '@katan/web/hosted';
 import {
   TimerRing,
-  useCountdown,
   type GameClientEntry,
   type GameClientModule,
   type Locale,
@@ -147,6 +146,7 @@ function mergeEvents(existing: readonly GameEvent[], incoming: readonly GameEven
 }
 
 function mapHostedErrorMessageId(messageKey: string, locale: KatanLocale): string {
+  if (messageKey === 'katan.err.E_ALREADY_RESPONDED') return 'error.E_INVALID_COMMAND';
   if (messageKey.startsWith('katan.err.')) {
     const raw = messageKey.slice('katan.err.'.length);
     if (raw === 'bad-command' || raw === 'illegal') return 'error.E_INVALID_COMMAND';
@@ -166,11 +166,29 @@ function mapHostedErrorMessageId(messageKey: string, locale: KatanLocale): strin
   }
 }
 
+function resolveAgainstView(
+  pending: { baseRevision: number },
+  view: KatanHostedView,
+  seat: number | null,
+): { outcome: 'accepted'; revision: number } | { outcome: 'stale'; revision: number } | null {
+  if (seat !== null) {
+    const hit = view.recentAccepted?.find(
+      (entry) => entry.actorSeat === seat && entry.baseSeq === pending.baseRevision,
+    );
+    if (hit) return { outcome: 'accepted', revision: hit.seq };
+  }
+  if (view.seq > pending.baseRevision) {
+    return { outcome: 'stale', revision: view.seq };
+  }
+  return null;
+}
+
 let commandNonce = 0;
 
 function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, GameEvent>) {
   const katanLocale = toKatanLocale(props.locale);
-  const selfId = props.viewer.kind === 'seat' ? `p${props.viewer.seat}` : null;
+  const mySeat = props.viewer.kind === 'seat' ? props.viewer.seat : null;
+  const selfId = mySeat !== null ? `p${mySeat}` : null;
   const readOnly = props.mode === 'replay' || props.viewer.kind !== 'seat';
 
   const [state, dispatch] = useReducer(tableReducer, undefined, () => initialTableState(katanLocale, ''));
@@ -181,6 +199,9 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
   propsRef.current = props;
 
   const inFlightRef = useRef(false);
+  const viewTickRef = useRef(0);
+  const lastTickedViewRef = useRef<KatanHostedView | null>(null);
+  const failedAtTickRef = useRef<number | null>(null);
   const liveEventsRef = useRef<GameEvent[]>([]);
   const lastCommittedRef = useRef<{ matchTag: string; mode: 'live' | 'replay'; seq: number }>({
     matchTag: props.view.matchTag,
@@ -229,7 +250,11 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
   );
 
   // 將平台傳入的 view / viewer / seats / locale / mode 同步進 Katan 的 TableState
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (lastTickedViewRef.current !== props.view) {
+      lastTickedViewRef.current = props.view;
+      viewTickRef.current += 1;
+    }
     const resetEpoch =
       lastCommittedRef.current.matchTag !== props.view.matchTag ||
       lastCommittedRef.current.mode !== props.mode ||
@@ -245,11 +270,38 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
       seq: props.view.seq,
     };
     const currentCmd = stateRef.current.command;
-    if (currentCmd && props.view.seq > currentCmd.baseRevision) {
-      if (currentCmd.status === 'unknown') {
-        dispatch({ type: 'command', event: { kind: 'clear' } });
-      } else if (currentCmd.status === 'stale') {
-        dispatch({ type: 'command', event: { kind: 'refreshed' } });
+    if (currentCmd?.status === 'unknown') {
+      const resolved = resolveAgainstView(currentCmd, props.view, mySeat);
+      if (resolved?.outcome === 'accepted') {
+        failedAtTickRef.current = null;
+        dispatch({
+          type: 'command',
+          event: {
+            kind: 'receipt',
+            receipt: {
+              commandId: currentCmd.commandId,
+              outcome: 'accepted',
+              revision: resolved.revision,
+              events: [],
+            },
+          },
+        });
+        dispatch({ type: 'selection', selection: EMPTY_SELECTION });
+      } else if (resolved?.outcome === 'stale') {
+        failedAtTickRef.current = null;
+        dispatch({
+          type: 'command',
+          event: {
+            kind: 'receipt',
+            receipt: {
+              commandId: currentCmd.commandId,
+              outcome: 'rejected',
+              revision: resolved.revision,
+              error: { messageId: 'error.E_STALE_REVISION' },
+              events: [],
+            },
+          },
+        });
       }
     }
     dispatch({ type: 'locale', locale: katanLocale });
@@ -290,6 +342,7 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
     }
   }, [
     katanLocale,
+    mySeat,
     selfId,
     gameId,
     roomId,
@@ -297,8 +350,7 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
     syntheticRoom,
     enrichedView,
     props.mode,
-    props.view.matchTag,
-    props.view.seq,
+    props.view,
     props.events,
     props.eventSeq,
     props.seats,
@@ -326,6 +378,34 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
       type: 'command',
       event: { kind: 'begin', commandId, labelId, command, baseRevision },
     });
+    const finishAmbiguousAck = () => {
+      const latestProps = propsRef.current;
+      const latestSeat = latestProps.viewer.kind === 'seat' ? latestProps.viewer.seat : null;
+      const resolved = resolveAgainstView({ baseRevision }, latestProps.view, latestSeat);
+      if (resolved?.outcome === 'accepted') {
+        const receipt = { commandId, outcome: 'accepted' as const, revision: resolved.revision, events: [] };
+        dispatch({ type: 'command', event: { kind: 'receipt', receipt } });
+        dispatch({ type: 'selection', selection: EMPTY_SELECTION });
+        return receipt;
+      }
+      if (resolved?.outcome === 'stale') {
+        const receipt = {
+          commandId,
+          outcome: 'rejected' as const,
+          revision: resolved.revision,
+          error: { messageId: 'error.E_STALE_REVISION' },
+          events: [],
+        };
+        dispatch({ type: 'command', event: { kind: 'receipt', receipt } });
+        return receipt;
+      }
+      failedAtTickRef.current = viewTickRef.current;
+      dispatch({
+        type: 'command',
+        event: { kind: 'transport-failure', error: { messageId: 'error.E_INTERNAL' } },
+      });
+      return null;
+    };
     try {
       const res = await currentProps.send(command as KatanCommand);
       if (res.ok) {
@@ -335,13 +415,9 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
         return receipt;
       }
       if (res.messageKey === 'platform.err.timeout' || res.messageKey === 'platform.err.network') {
-        dispatch({
-          type: 'command',
-          event: { kind: 'transport-failure', error: { messageId: 'error.E_INTERNAL' } },
-        });
-        return null;
+        return finishAmbiguousAck();
       }
-      const localeKey = toKatanLocale(currentProps.locale);
+      const localeKey = toKatanLocale(propsRef.current.locale);
       const katanMsgKey = mapHostedErrorMessageId(res.messageKey, localeKey);
       const receipt = {
         commandId,
@@ -353,11 +429,7 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
       dispatch({ type: 'command', event: { kind: 'receipt', receipt } });
       return receipt;
     } catch {
-      dispatch({
-        type: 'command',
-        event: { kind: 'transport-failure', error: { messageId: 'error.E_INTERNAL' } },
-      });
-      return null;
+      return finishAmbiguousAck();
     } finally {
       inFlightRef.current = false;
     }
@@ -398,11 +470,63 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
       closeRoom: noopAsync,
       openGame: noopAsync,
       refreshSnapshot: async () => {
-        dispatch({ type: 'command', event: { kind: 'refreshed' } });
+        const currentCmd = stateRef.current.command;
+        if (currentCmd && propsRef.current.view.seq > currentCmd.baseRevision) {
+          dispatch({ type: 'command', event: { kind: 'refreshed' } });
+        }
       },
       submitCommand,
       resolveCommand: async () => {
-        dispatch({ type: 'command', event: { kind: 'clear' } });
+        const currentCmd = stateRef.current.command;
+        if (!currentCmd || currentCmd.status !== 'unknown') return;
+        const currentProps = propsRef.current;
+        const seat = currentProps.viewer.kind === 'seat' ? currentProps.viewer.seat : null;
+        const resolved = resolveAgainstView(currentCmd, currentProps.view, seat);
+        if (resolved?.outcome === 'accepted') {
+          failedAtTickRef.current = null;
+          dispatch({
+            type: 'command',
+            event: {
+              kind: 'receipt',
+              receipt: { commandId: currentCmd.commandId, outcome: 'accepted', revision: resolved.revision, events: [] },
+            },
+          });
+          dispatch({ type: 'selection', selection: EMPTY_SELECTION });
+          return;
+        }
+        if (resolved?.outcome === 'stale') {
+          failedAtTickRef.current = null;
+          dispatch({
+            type: 'command',
+            event: {
+              kind: 'receipt',
+              receipt: {
+                commandId: currentCmd.commandId,
+                outcome: 'rejected',
+                revision: resolved.revision,
+                error: { messageId: 'error.E_STALE_REVISION' },
+                events: [],
+              },
+            },
+          });
+          return;
+        }
+        if (failedAtTickRef.current !== null && viewTickRef.current > failedAtTickRef.current) {
+          failedAtTickRef.current = null;
+          dispatch({
+            type: 'command',
+            event: {
+              kind: 'receipt',
+              receipt: {
+                commandId: currentCmd.commandId,
+                outcome: 'rejected',
+                revision: currentProps.view.seq,
+                error: { messageId: 'error.E_INTERNAL' },
+                events: [],
+              },
+            },
+          });
+        }
       },
       retryCommand: async () => {
         const pending = stateRef.current.command;
@@ -443,7 +567,22 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
 
   const controller = useMemo<TableController>(() => ({ state, dispatch, actions }), [state, actions]);
 
-  return <KatanTable controller={controller} hosted />;
+  return (
+    <KatanTable
+      controller={controller}
+      hosted
+      hostedOverlay={
+        <HostedTurnTimers
+          mode={props.mode}
+          deadlines={props.deadlines}
+          banks={props.banks}
+          timeBankMs={props.timeBankMs ?? 300_000}
+          seats={props.seats}
+          serverNow={props.serverNow}
+        />
+      }
+    />
+  );
 }
 
 function SeatDeadlineBadge({
@@ -466,14 +605,22 @@ function SeatDeadlineBadge({
   if (initialTotalRef.current.deadline !== deadline) {
     initialTotalRef.current = { deadline, total: Math.max(1, deadline - serverNow()) };
   }
-  const remaining = useCountdown(deadline, serverNow);
-  if (remaining === null) return null;
+  const [now, setNow] = useState(() => serverNow());
+  useEffect(() => {
+    setNow(serverNow());
+    const handle = setInterval(() => setNow(serverNow()), 250);
+    return () => clearInterval(handle);
+  }, [deadline, serverNow]);
+
+  const remaining = Math.max(0, deadline - now);
+  const overtime = Math.max(0, now - deadline);
+  const liveBank = bank !== undefined ? Math.max(0, bank - overtime) : undefined;
   return (
     <div className="hosted-turn-timer__item">
       <TimerRing
         remaining={remaining}
         total={initialTotalRef.current.total}
-        bank={bank}
+        bank={liveBank}
         bankTotal={bankTotal}
         size={34}
         label={name}
@@ -536,14 +683,6 @@ export function KatanHostedTable(props: TableProps<KatanHostedView, KatanCommand
           <LocaleProvider locale={katanLocale}>
             <AudioProvider engine={audioEngine} storage={storage} scene={props.mode === 'live' ? 'island' : null}>
               <HostedTableBridge {...props} />
-              <HostedTurnTimers
-                mode={props.mode}
-                deadlines={props.deadlines}
-                banks={props.banks}
-                timeBankMs={props.timeBankMs ?? 300_000}
-                seats={props.seats}
-                serverNow={props.serverNow}
-              />
             </AudioProvider>
           </LocaleProvider>
         </PortalTargetContext.Provider>

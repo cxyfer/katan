@@ -1,6 +1,5 @@
 /* Restored from the last verified immersive build artifact; formatted for review. */
-.screen [hidden],
-.dialog-backdrop [hidden],
+.screen--game [hidden],
 .katan-table-root [hidden] {
   display: none !important;
 }
