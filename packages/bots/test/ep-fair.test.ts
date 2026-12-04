@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { EP_PIRATE_FRAME, type GameState, type GameView } from '@katan/rules';
-import { epHints } from '../src/modules/explorersPirates/view.ts';
+import { cargoPhaseGuard, epHints } from '../src/modules/explorersPirates/view.ts';
 import { createBotPolicy } from '../src/policy.ts';
 import { botSeed } from '../src/seed.ts';
 import { bankTradesThisTurn } from '../src/trade.ts';
@@ -94,9 +94,10 @@ for (const [PROFILE, players] of PROFILES.flatMap((id) => [3, 4].map((count) => 
           for (const state of states) {
             for (const player of state.players) {
               const withEvents = viewFor(state, player.id);
-              // 同回合的銀行交易（base 的來回換守門）本來就讀事件；E&P 自己的決策不讀。
+              // 同回合的銀行交易（base 的來回換守門）與同 Movement 階段的貨艙轉移守門本來就讀該回合／階段的事件；其餘不讀。
               const bank = bankTradesThisTurn(withEvents, player.id);
               if (bank.received.size > 0 || bank.gave.size > 0) continue;
+              if (cargoPhaseGuard(withEvents, player.id).any) continue;
               const bare: GameView = { ...withEvents, events: [] };
               const ctx = ctxOf(player.id, level, state);
               expect(policy.decide(bare, ctx)).toEqual(policy.decide(withEvents, ctx));

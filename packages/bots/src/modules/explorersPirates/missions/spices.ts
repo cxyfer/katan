@@ -11,9 +11,9 @@ import { EP_SWIFT_MAX } from '@katan/rules';
 import type { BotCommand } from '../../types.ts';
 import { isSeaRoute } from '../geometry.ts';
 import type { Fleet } from '../movement.ts';
-import { epPlayer, type EpShipView } from '../view.ts';
+import { cargoPhaseGuard, epPlayer, type EpShipView } from '../view.ts';
 import { atAnchor } from './fish.ts';
-import { edgesAround, hasRoom, hexesAt } from './lairs.ts';
+import { edgesAround, hasRoom, hexesAt, movableFirst, yieldsToImmediateLoad } from './lairs.ts';
 import { farmsToCrew, farmsToLoad, haulValue, trackOpen } from './tracks.ts';
 import type { Mission, MissionTarget } from './index.ts';
 
@@ -89,11 +89,15 @@ export const spicesMission: Mission = {
       if (hex !== undefined) return { type: 'ep.loadSpice', ship: info.id, hex };
     }
     if (wanted.length === 0) return null;
+    const guard = cargoPhaseGuard(f.turn.view, f.me);
     // 在 harbour 載 crew（lairs.free 只在有開放巢穴時載）。
-    for (const info of hints.ships) {
+    for (const info of movableFirst(hints.ships)) {
       const ship = ep.ships.find((entry) => entry.id === info.id);
-      if (!ship || !hasRoom(ship.cargo, 'crew')) continue;
-      const harbor = ep.harbors.find((entry) => info.harbors.includes(entry.vertex) && entry.cargo.includes('crew'));
+      if (!ship || !hasRoom(ship.cargo, 'crew') || yieldsToImmediateLoad(f, ship)) continue;
+      if (info.done || info.movesLeft <= 0) continue;
+      const harbor = ep.harbors.find(
+        (entry) => info.harbors.includes(entry.vertex) && entry.cargo.includes('crew') && guard.canLoad(info.id, entry.vertex, 'crew'),
+      );
       if (harbor) return { type: 'ep.load', ship: info.id, harbor: harbor.vertex, piece: 'crew' };
     }
     return null;

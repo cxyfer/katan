@@ -24,7 +24,7 @@ const PROFILE = 'ep-land-ho-2025';
 const profile = requireProfile(PROFILE);
 const KITS = [explorersPiratesKit];
 const COMMANDS = ['ep.buildSettler', 'ep.moveShip', 'ep.found'] as const;
-const MOVEMENT_COMMANDS = ['ep.moveShip', 'ep.extraMove', 'ep.found', 'ep.load', 'trade.respond', 'trade.withdraw', 'turn.end'];
+const MOVEMENT_COMMANDS = ['ep.moveShip', 'ep.extraMove', 'ep.found', 'ep.load', 'ep.unload', 'ep.swap', 'trade.respond', 'trade.withdraw', 'turn.end'];
 
 interface Stats {
   players: number;
@@ -60,10 +60,10 @@ function play(players: number, seed: number, fallbackSeat: boolean): { stats: St
       const { type } = decision.command;
       const level = seats.find((seat) => seat.id === decision.actor)!.level;
       if (decision.source !== 'fallback') {
-        // Movement 只送移動、免費動作與 `turn.end`；不主動提出含金幣的報價；easy 不開價、不買 extra move。
+        // Movement 只送移動、免費動作與 `turn.end`；不主動向對手討金幣；easy 不開價、不買 extra move。
         if (hints?.phase === 'movement' && !MOVEMENT_COMMANDS.includes(type)) problems.push(`seq ${state.seq}: ${type} in Movement`);
-        const offer = decision.command as { giveGoods?: object; wantGoods?: object };
-        if (type === 'trade.offer' && (offer.giveGoods || offer.wantGoods)) problems.push(`seq ${state.seq}: gold offer`);
+        const offer = decision.command as { giveGoods?: { gold?: number }; wantGoods?: object };
+        if (type === 'trade.offer' && offer.wantGoods) problems.push(`seq ${state.seq}: wanted gold offer`);
         if (level === 'easy' && (type === 'trade.offer' || type === 'ep.extraMove')) problems.push(`seq ${state.seq}: easy sent ${type}`);
       }
       // §4.5：擱淺時下一個指令是 active 船的安全步（無步可走時才允許 extraMove／found 脫困）。

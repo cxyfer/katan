@@ -10,8 +10,8 @@ import { PIP_VALUE } from '../../../economy.ts';
 import type { BotCommand } from '../../types.ts';
 import { isSeaRoute, type EpGeometry } from '../geometry.ts';
 import type { Fleet } from '../movement.ts';
-import { epPlayer, type EpHints, type EpShipView, type EpView } from '../view.ts';
-import { farmsToCrew } from './tracks.ts';
+import { cargoPhaseGuard, epPlayer, type EpHints, type EpShipHints, type EpShipView, type EpView } from '../view.ts';
+import { farmsToCrew, farmsToLoad, trackOpen } from './tracks.ts';
 import type { Mission, MissionTarget } from './index.ts';
 
 type LairSite = Extract<EpView['sites'][number], { kind: 'lair' }>;
@@ -24,8 +24,12 @@ const MEAN_PIPS = EP_LAIR_TOKENS.reduce((sum, n) => sum + (6 - Math.abs(7 - n)),
 const LAIR_VALUE = 1;
 /** 攻下後金礦每次產 2 金，以點數當量計。 */
 const FIELD_VALUE = MEAN_PIPS * PIP_VALUE * 2;
-/** 差一個就攻下：多拿 2 金與軌道進度。 */
-const CAPTURE_BONUS = 0.5;
+/** 差一個就攻下（第 3 個 crew 立即收復）：多拿 2 金、軌道進度與開出金礦。 */
+const CAPTURE_BONUS = 0.6;
+/** 在 2/3 巢穴上補第 2 個己方 crew 贏得 Hero 平手優勢（2 對 1）或保證 Hero 的額外價值。 */
+const HERO_TIEBREAK_BONUS = 0.4;
+/** 自己已在場（`[me]`）且還不能立即攻下時，再加派第 2 個 crew 的邊際期望較低，優先留給未參與巢穴或香料農場。 */
+const HERO_BUILDUP_VALUE = 0.6;
 const FETCH_VALUE = 0.9;
 const PICK_VALUE = 0.8;
 
@@ -85,27 +89,73 @@ export function edgesAround(g: EpGeometry, hex: number): Set<number> {
 export const hexesAt = (g: EpGeometry, ship: EpShipView): number[] =>
   g.topo.edges[ship.edge]!.vertices.flatMap((vertex) => g.topo.vertices[vertex]!.hexes);
 
+/** 船旁邊此刻就能立即執行 `loadFish` 或 `loadSpice` 時，先別把船艙載滿 crew／pickCrew。 */
+export function yieldsToImmediateLoad(f: Fleet, ship: EpShipView): boolean {
+  const { ep } = f.g;
+  const hexes = hexesAt(f.g, ship);
+  if (ep.missions.includes('fish') && trackOpen(ep, f.me, 'fish') && hasRoom(ship.cargo, 'fish')) {
+    if (ep.sites.some((site) => site.kind === 'shoal' && site.fish && hexes.includes(site.hex))) return true;
+  }
+  if (ep.missions.includes('spices') && trackOpen(ep, f.me, 'spices') && hasRoom(ship.cargo, 'spice')) {
+    if (farmsToLoad(ep, f.me).some((farm) => hexes.includes(farm.hex))) return true;
+  }
+  return false;
+}
+
+/** `standard` 在一個開放巢穴降落 crew 的分數：第 3 個立即攻下或贏得 Hero 平手優勢高於保留 crew；自己單獨 1 人時保留給其他更佳目標。 */
+export function lairDropScore(me: string, site: LairSite): number {
+  const total = site.crews.length;
+  const own = site.crews.filter((id) => id === me).length;
+  if (total === CREWS_NEEDED - 1) {
+    // 第 3 個 crew：立即攻下；已有一人在場時額外計入 Hero 平手勝率（2v1）或保證 Hero（2v0）。
+    return LAIR_VALUE + FIELD_VALUE + CAPTURE_BONUS + (own > 0 ? HERO_TIEBREAK_BONUS : 0);
+  }
+  if (own === 0) return LAIR_VALUE + FIELD_VALUE + (total === 1 ? 0.25 : 0);
+  return HERO_BUILDUP_VALUE;
+}
+
+/** 除了 `excludeHex` 之外，還有沒有更值得優先消耗這名 crew 的地點（未參與巢穴、立即攻下巢穴或未進駐香料農場）。 */
+export function hasBetterCrewUse(ep: EpView, me: string, excludeHex: number): boolean {
+  if (openLairs(ep).some((site) => site.hex !== excludeHex && (!site.crews.includes(me) || site.crews.length === CREWS_NEEDED - 1))) {
+    return true;
+  }
+  return ep.missions.includes('spices') && farmsToCrew(ep, me).length > 0;
+}
+
+/** 還需要補 crew 的任務總缺口。 */
+function crewNeedCount(ep: EpView, me: string): number {
+  const lairs = ep.missions.includes('lairs') ? openLairs(ep).reduce((sum, site) => sum + CREWS_NEEDED - site.crews.length, 0) : 0;
+  const farms = ep.missions.includes('spices') ? farmsToCrew(ep, me).length : 0;
+  return lairs + farms;
+}
+
+export function movableFirst(ships: readonly EpShipHints[]): EpShipHints[] {
+  return ships.slice().sort((a, b) => Number(!b.done && b.movesLeft > 0) - Number(!a.done && a.movesLeft > 0) || b.movesLeft - a.movesLeft);
+}
+
 function targets(f: Fleet, ship: EpShipView): ReadonlyMap<number, MissionTarget> {
   const out = new Map<number, MissionTarget>();
   const { g } = f;
   const open = openLairs(g.ep);
-  if (open.length === 0) return out;
   const add = (edge: number, kind: MissionTarget['kind'], value: number): void => {
     if ((out.get(edge)?.value ?? 0) < value) out.set(edge, { kind, value });
   };
   if (ship.cargo.includes('crew')) {
     for (const site of open) {
-      const value = f.standard ? LAIR_VALUE + FIELD_VALUE + (site.crews.length === CREWS_NEEDED - 1 ? CAPTURE_BONUS : 0) : 1;
+      const value = f.standard ? lairDropScore(f.me, site) : 1;
       for (const edge of edgesAround(g, site.hex)) add(edge, 'lair', value);
     }
   }
-  if (hasRoom(ship.cargo, 'crew')) {
-    for (const harbor of g.ep.harbors) {
-      if (harbor.player !== f.me || !harbor.cargo.includes('crew')) continue;
-      for (const edge of g.topo.vertices[harbor.vertex]!.edges) add(edge, 'fetch', FETCH_VALUE);
+  const need = crewNeedCount(g.ep, f.me);
+  if (need > 0 && hasRoom(ship.cargo, 'crew')) {
+    if (open.length > 0) {
+      for (const harbor of g.ep.harbors) {
+        if (harbor.player !== f.me || !harbor.cargo.includes('crew')) continue;
+        for (const edge of g.topo.vertices[harbor.vertex]!.edges) add(edge, 'fetch', FETCH_VALUE);
+      }
     }
-    // hero：只有 standard，而且 crew 供應用完、還有巢穴要補人時，回收已攻下巢穴上自己的 crew。
-    if (f.standard && (epPlayer(g.ep, f.me)?.supply.crews ?? 1) === 0) {
+    // hero（pickCrew）：standard 只要還缺 crew（不論供應是否用盡或尚有農場／巢穴要補），可就近從已攻下巢穴免費回收閒置 crew。
+    if (f.standard && ((epPlayer(g.ep, f.me)?.supply.crews ?? 1) === 0 || unlanded(g.ep, f.me) < Math.min(need, UNLANDED_MAX))) {
       for (const site of g.ep.sites) {
         if (site.kind === 'lair' && site.captured && site.crews.includes(f.me)) for (const edge of edgesAround(g, site.hex)) add(edge, 'fetch', PICK_VALUE);
       }
@@ -119,21 +169,43 @@ export const lairsMission: Mission = {
   targets,
   here: (f, ship) => ship.cargo.includes('crew') && hexesAt(f.g, ship).some((hex) => openLairs(f.g.ep).some((site) => site.hex === hex)),
   free(f, hints) {
-    const open = openLairs(f.g.ep).map((site) => site.hex);
-    // 1. 上岸：優先補到差一個就攻下的巢穴。
+    const { ep } = f.g;
+    const openSites = openLairs(ep);
+    const open = openSites.map((site) => site.hex);
+    // 1. 上岸：優先補到第 3 個立即攻下的巢穴，其次是尚未參與的巢穴；已有己方 1 人且另有更佳去處時先保留 crew。
     for (const info of hints.ships) {
-      const hex = info.dropCrew.filter((candidate) => open.includes(candidate)).sort((a, b) => crewsAt(f, b) - crewsAt(f, a))[0];
+      const candidates = info.dropCrew
+        .filter((candidate) => open.includes(candidate))
+        .filter((candidate) => {
+          if (!f.standard) return true;
+          const site = openSites.find((entry) => entry.hex === candidate)!;
+          return !(site.crews.length === 1 && site.crews.includes(f.me) && hasBetterCrewUse(ep, f.me, candidate));
+        })
+        .sort((a, b) => {
+          if (!f.standard) return crewsAt(f, b) - crewsAt(f, a);
+          const sa = openSites.find((entry) => entry.hex === a)!;
+          const sb = openSites.find((entry) => entry.hex === b)!;
+          return lairDropScore(f.me, sb) - lairDropScore(f.me, sa) || crewsAt(f, b) - crewsAt(f, a);
+        });
+      const hex = candidates[0];
       if (hex !== undefined) return { type: 'ep.dropCrew', ship: info.id, hex };
     }
-    if (open.length === 0) return null;
-    // 2. 在 harbour 載 crew；crew 用完時回收已攻下巢穴上的（standard）。
-    for (const info of hints.ships) {
-      const ship = f.g.ep.ships.find((entry) => entry.id === info.id);
-      if (!ship || !hasRoom(ship.cargo, 'crew')) continue;
-      const harbor = f.g.ep.harbors.find((entry) => info.harbors.includes(entry.vertex) && entry.cargo.includes('crew'));
-      if (harbor) return { type: 'ep.load', ship: info.id, harbor: harbor.vertex, piece: 'crew' };
-      const hex = f.standard && (epPlayer(f.g.ep, f.me)?.supply.crews ?? 1) === 0 ? info.pickCrew[0] : undefined;
-      if (hex !== undefined) return { type: 'ep.pickCrew', ship: info.id, hex };
+    const need = crewNeedCount(ep, f.me);
+    if (need === 0) return null;
+    const guard = cargoPhaseGuard(f.turn.view, f.me);
+    // 2. 在 harbour 載 crew（僅當巢穴開放時，或由 spices 處理）；或免費回收已攻下巢穴上己方的閒置 crew（standard）。
+    for (const info of movableFirst(hints.ships)) {
+      const ship = ep.ships.find((entry) => entry.id === info.id);
+      if (!ship || !hasRoom(ship.cargo, 'crew') || yieldsToImmediateLoad(f, ship)) continue;
+      if (open.length > 0 && !info.done && info.movesLeft > 0) {
+        const harbor = ep.harbors.find(
+          (entry) => info.harbors.includes(entry.vertex) && entry.cargo.includes('crew') && guard.canLoad(info.id, entry.vertex, 'crew'),
+        );
+        if (harbor) return { type: 'ep.load', ship: info.id, harbor: harbor.vertex, piece: 'crew' };
+      }
+      if (f.standard && info.pickCrew.length > 0) {
+        return { type: 'ep.pickCrew', ship: info.id, hex: info.pickCrew[0]! };
+      }
     }
     return null;
   },
