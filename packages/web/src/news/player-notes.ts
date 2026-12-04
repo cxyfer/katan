@@ -35,28 +35,64 @@ export const PLAYER_NOTES: readonly PlayerNote[] = [
     },
     items: [
       {
-        'zh-Hant': '5–6 人「城市與騎士」現在提供「官方 5–6 人版圖」開局模式，與原本的搭檔回合規則並行。',
+        'zh-Hant': '5–6 人「城市與騎士」現在提供「官方 5–6 人版圖」開局選項，與原本的搭檔回合規則並行。',
         en: 'Cities & Knights for 5–6 players now offers the official 5–6 board setup alongside classic paired turns.',
       },
       {
-        'zh-Hant': '房間設定建議回合計時後，對局進行且未暫停時，狀態列與玩家清單會顯示即時倒數與逾時提醒；「商人與野蠻人」沒有劇本面板的變體（例如友善強盜）也會隱藏空白的劇本分頁。',
-        en: 'When an advisory turn clock is configured, active unpaused tables display a live countdown and accessible overdue warning in the status strip and player list; Traders & Barbarians variants without a scenario panel, such as Friendly Robber, now hide the empty scenario tab.',
+        'zh-Hant': '房間設定建議回合計時後，對局進行且未暫停時，狀態列會顯示即時倒數與包含讀屏提示的逾時警示；非矮橫屏或玩家清單展開時也會於清單中一併顯示。',
+        en: 'When an advisory turn clock is set, active unpaused tables display a live countdown and an accessible overdue warning in the status strip, as well as in the player list when expanded or outside short landscape.',
       },
       {
-        'zh-Hant': '同一個座位在另一分頁開啟時，原畫面會顯示接管提示與「在此取回控制權」一鍵按鈕；未登入前造訪首頁也不再提前建立即時連線，改於輸入暱稱後再連線。',
-        en: 'When another tab takes over your seat, the displaced screen shows a notice with a one-click “Reclaim control here” button; home-screen visits also wait for sign-in before opening a live connection.',
+        'zh-Hant': '「商人與野蠻人」在沒有劇本面板的變體（例如友善強盜）中會隱藏空白的劇本分頁。',
+        en: 'Traders & Barbarians variants without a scenario panel, such as Friendly Robber, now hide the empty scenario tab.',
       },
       {
-        'zh-Hant': '航海家劇本電腦對手全面強化：會規劃奇觀與部落禮物的收官致勝步、在喀坦奇觀拒絕與即將蓋完奇觀的對手交易，並護住進行中的探索、部落與「巨像」五段航線。',
-        en: 'Seafarers scenario bots now plan endgame wonder and tribe-gift wins, refuse trades with rivals close to finishing a wonder, and keep active exploration, tribe and Grand Monument ship routes intact when moving ships.',
+        'zh-Hant': '同一個座位在另一個分頁開啟時，原畫面會顯示接管提示，並提供「在此取回控制權」按鈕讓玩家一鍵接回操作。',
+        en: 'When another tab opens your seat, the displaced game screen shows a notice with a one-click “Reclaim control here” button.',
       },
       {
-        'zh-Hant': '「海盜巢穴」的電腦對手會將岸上戰船納入防守估值、弱經濟時優先推進海上路線而非屯積騎士，並在戰船不足攻擊堡壘時保留安全航距。',
-        en: 'Computer opponents in The Pirate Islands now count coastal warships toward defense, prioritize extending ship routes over hoarding knights on weak economies, and hold their line back when short on warships.',
+        'zh-Hant': '未設定暱稱前造訪首頁不會提前建立即時連線，待提交暱稱進入大廳首頁後才連線。',
+        en: 'Home-screen visits now wait until you submit a nickname before opening a live connection.',
       },
       {
-        'zh-Hant': '「探險家與海盜」的電腦對手現在會在港口卸下並轉運移民與船員、在只差一張牌時保留過路費以金幣向玩家開價，放置海盜時優先針對載貨任務船與敵方漁場／香料航線，並於標準難度爭取巢穴英雄平手與回收閒置船員。',
-        en: 'Explorers & Pirates bots now unload and transfer settlers and crews at harbours, offer gold in trades when one card short while keeping at least one coin for tribute, place the pirate to block loaded mission ships and rival fish or spice routes, and contest lair hero tie-breaks and idle crew pickups on standard.',
+        'zh-Hant': '航海家劇本的電腦對手在世外部落與喀坦奇觀會規劃最終的致勝收官步驟。',
+        en: 'Computer opponents in The Forgotten Tribe and The Wonders of Katan plan final winning steps to close out a game.',
+      },
+      {
+        'zh-Hant': '在喀坦奇觀中，電腦對手會拒絕與只差一層就完成奇觀的對手交易。',
+        en: 'Computer opponents in The Wonders of Katan refuse trades with rivals one level away from finishing a wonder.',
+      },
+      {
+        'zh-Hant': '航海家劇本的「標準」電腦對手在移船時會護住進行中的探索、部落與「巨像」五段航線。',
+        en: 'Standard computer opponents in Seafarers scenarios keep their active exploration, tribe and Grand Monument ship routes intact when moving ships.',
+      },
+      {
+        'zh-Hant': '在海盜巢穴中，電腦對手評估巡航海盜威脅時會把岸上尚未轉為船線的戰船一併計入防守力。',
+        en: 'Computer opponents in The Pirate Islands count reserve onshore warships alongside fleet warships when assessing cruising pirate threats.',
+      },
+      {
+        'zh-Hant': '在海盜巢穴中，若場上沒有可改裝為戰船的船或手中騎士已足夠改裝全部現有船隻，電腦對手會優先延伸海上船線而非再買發展卡。',
+        en: 'In The Pirate Islands, when no ships can be converted or held knights already cover all existing ships, computer opponents prioritize extending their ship line over buying development cards.',
+      },
+      {
+        'zh-Hant': '在探險家與海盜中，「標準」電腦對手在只差一張資源時，會在保留至少一枚過路費金幣的前提下主動以金幣向玩家開價。',
+        en: 'Standard computer opponents in Explorers & Pirates offer gold in trades when one resource short of an immediate plan, keeping at least one coin for tribute.',
+      },
+      {
+        'zh-Hant': '在探險家與海盜中，電腦對手會在港口卸下並轉運移民與船員，讓多艘船能接力前往目標。',
+        en: 'Computer opponents in Explorers & Pirates unload and transfer settlers and crews at harbours to relay cargo between ships.',
+      },
+      {
+        'zh-Hant': '在探險家與海盜中，電腦對手放置海盜時會優先阻截載貨任務船以及對手的魚場與香料航線。',
+        en: 'Computer opponents in Explorers & Pirates place the pirate to block loaded mission ships as well as rival fish shoals and spice routes.',
+      },
+      {
+        'zh-Hant': '在探險家與海盜中，「標準」電腦對手空降海盜巢穴時會將英雄卡平手優勢納入考量。',
+        en: 'Standard computer opponents in Explorers & Pirates factor hero tie-breaks into where they land crews on pirate lairs.',
+      },
+      {
+        'zh-Hant': '在探險家與海盜中，「標準」電腦對手在巢穴任務仍缺人手時，會從已攻下的巢穴回收閒置船員。',
+        en: 'Standard computer opponents in Explorers & Pirates pick up idle crews from captured lairs when lair missions still need crews.',
       },
     ],
   },

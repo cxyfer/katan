@@ -4,7 +4,7 @@ Captured with headless Chromium (Playwright, `reduced_motion='reduce'`, CSS anim
 
 | File | Locale | Viewport | State |
 |---|---|---|---|
-| `ck-official-56-lobby-1366x768-zh-Hant.png` | zh-Hant | 1366×768 | 5-player Cities & Knights paired lobby (`ck-paired-2025`) with `official` (`官方 5–6 人版圖`) setup mode saved and 4 standard bot seats, full page |
+| `ck-official-56-lobby-1366x768-zh-Hant.png` | zh-Hant | 1366×768 | 5-player Cities & Knights paired lobby (`ck-paired-2025`) with `official` (`官方 5–6 人版圖`) setup mode saved and 4 standard bot seats (at `1366×768`; because the lobby uses fixed `100dvh` independent scroll panes, scrolled top/bottom parts of the seat and policy columns sit outside the viewport) |
 | `ck-official-56-table-1366x768-zh-Hant.png` | zh-Hant | 1366×768 | Started 5-player Cities & Knights game on the official 5–6 board during opening placement |
 | `turn-clock-active-1366x768-zh-Hant.png` | zh-Hant | 1366×768 | Active 3-player base game with `turnClockSeconds: 60` showing live remaining countdown in `StatusStrip` and `PlayersPanel` |
 | `turn-clock-overdue-1366x768-en.png` | en | 1366×768 | Active 3-player base game after exceeding `turnClockSeconds: 2`, showing the accessible overdue warning badge (`Overdue +0:02`) |

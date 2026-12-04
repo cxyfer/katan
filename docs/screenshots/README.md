@@ -62,9 +62,10 @@ still show the earlier single-column rail.
 
 Since 2026-11-07 the table has no separate table menu in the bottom-right
 corner: Save and leave and the all-seat save-and-pause proposal moved into the
-leave dialog in the status strip. The refreshed `current/` captures reflect
-this change (`compact-hud/` was also recaptured with it); older pre-2026-11-07
-captures still show the corner menu button.
+leave dialog in the status strip. The refreshed `current/` captures reflect the
+removed corner menu and consolidated Leave control in the status strip
+(`compact-hud/` also captured the save-state flow via the leave dialog); older
+pre-2026-11-07 captures still show the corner menu button.
 
 ## `current/`
 
@@ -73,25 +74,26 @@ Captured on 2026-12-04 from `2fc7e44` (the `pnpm build` output served with
 the table. The game is then finished through the same HTTP API the client uses,
 choosing legal moves from each player's own `hints`, so the result screen and
 post-game statistics come from a completed game. Every capture is at device
-scale factor 1. The script makes no assertions; it fails on any browser runtime
-error. The two lobby captures are full page, because PR #29 added the room
-settings plaque and the lobby is now taller than one 1366×768 viewport.
+scale factor 1. The script asserts key step transitions and fails on any
+browser runtime error. The lobby captures are fixed at `100dvh` with
+independently scrolling columns, so `full_page=True` captures the visible pane
+heights (leaving overflowing seats/policy bottom fields scrollable inside the
+panes).
 
 The 2026-12-04 refresh updates `current/` from `a200840` to include the notice
-board tab on the home screen, the grouped two-column action rail, the leave
-dialog in the status strip (replacing the removed bottom-right table menu), and
-the tightened table HUD. What earlier changed on screen since #49 is:
+board tab on the home screen, the grouped two-column action rail, the
+consolidated Leave button in the status strip (replacing the removed
+bottom-right table menu), and the tightened table HUD. What earlier changed on
+screen since #49 is:
 
 - Home (`02-home`): the create-room form has separate expansion ("擴充") and
-  scenario ("劇本") selectors, a game-order selector ("遊戲順序", join order by
-  default) with a note that a random order is drawn when the game starts, and a
-  rules line under the selectors naming the rule set, player range and required
-  product (#57, #66).
+  scenario ("劇本") selectors and a rules line under the selectors naming the
+  rule set, player range and required product (#57).
 - Lobby (`03-lobby-waiting`, `03-lobby-ready`): a computer-opponent toolbar in
   the seats panel with a difficulty selector, an add-computer button and a
   pencil button, which reads "座位已滿。" once the seats are full (#59, #67); a
-  game-order chip in the badge row and a game-order selector in the room
-  settings plaque (#66).
+  game-order chip in the badge row and a game-order selector ("遊戲順序") in
+  the room settings plaque (#66).
 - Trade tool (`09-trade`): a checkbox to auto-decline offers the player cannot
   afford (#68).
 
@@ -106,9 +108,9 @@ not in it.
 | File | Locale | Viewport | State |
 |---|---|---|---|
 | `01-entry-1366x768-zh-Hant.png` | zh-Hant | 1366×768 | entry: nickname and language switch |
-| `02-home-1366x768-zh-Hant.png` | zh-Hant | 1366×768 | home after three nicknames are set: create/join |
-| `03-lobby-waiting-1366x768-zh-Hant.png` | zh-Hant | 1366×768 | lobby right after the host creates the room, full page |
-| `03-lobby-ready-1366x768-zh-Hant.png` | zh-Hant | 1366×768 | lobby with all three players ready and start enabled, full page (room settings and room policy plaques included) |
+| `02-home-1366x768-zh-Hant.png` | zh-Hant | 1366×768 | home after three nicknames are set: create/join and notice board tab |
+| `03-lobby-waiting-1366x768-zh-Hant.png` | zh-Hant | 1366×768 | lobby right after the host creates the room (`100dvh` with scrolling panes) |
+| `03-lobby-ready-1366x768-zh-Hant.png` | zh-Hant | 1366×768 | lobby with all three players ready and start enabled (`100dvh` with scrolling panes; room settings and room policy plaques included) |
 | `04-setup-1366x768-zh-Hant.png` | zh-Hant | 1366×768 | opening placement with the setup guide |
 | `05-table-1366x768-zh-Hant.png` | zh-Hant | 1366×768 | table after the opening roll |
 | `05-table-1366x768-en.png` | en | 1366×768 | the same table in English |
