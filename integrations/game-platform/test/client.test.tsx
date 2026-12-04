@@ -1378,9 +1378,10 @@ describe('katanClient hosted UI components', () => {
       if (!r.ok) throw new Error(r.code);
       state = r.state;
     }
-    const viewA: KatanHostedView = { ...katanModule.view(state, seatViewer(0)), matchTag: 'match-a', seq: 25 };
-    const viewB: KatanHostedView = { ...katanModule.view(state, seatViewer(0)), matchTag: 'match-b', seq: 1 };
-    const viewC: KatanHostedView = { ...katanModule.view(state, seatViewer(0)), matchTag: 'match-c', seq: 1 };
+    const baseView = katanModule.view(state, seatViewer(0));
+    const viewA: KatanHostedView = { ...baseView, matchTag: 'match-a', seq: 25 };
+    const viewB: KatanHostedView = { ...baseView, matchTag: 'match-b', seq: baseView.seq };
+    const viewC: KatanHostedView = { ...baseView, matchTag: 'match-c', seq: baseView.seq };
 
     let resolvePending!: (result: SendResult) => void;
     let rejectPending!: (err: unknown) => void;
