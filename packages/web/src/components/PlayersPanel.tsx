@@ -87,8 +87,8 @@ function TurnFlag({ floating }: { floating: boolean }) {
 }
 
 /** 玩家列只使用公開投影；個人真實分數僅在本人座位呈現。 */
-export function PlayersPanel({ controller, onExpand, collapseRequested = false, floatingTurnFlag = false }: {
-  controller: TableController; onExpand?: () => void; collapseRequested?: boolean; floatingTurnFlag?: boolean;
+export function PlayersPanel({ controller, onExpand, collapseRequested = false, floatingTurnFlag = false, revealAllScores = false }: {
+  controller: TableController; onExpand?: () => void; collapseRequested?: boolean; floatingTurnFlag?: boolean; revealAllScores?: boolean;
 }) {
   const t = useT();
   const { state } = controller;
@@ -247,7 +247,7 @@ export function PlayersPanel({ controller, onExpand, collapseRequested = false, 
         {players.map((player) => {
           const isTurn = view.turn.playerId === player.id;
           const isSelf = player.id === selfId;
-          const hasOwnScore = player.ownScore !== undefined;
+          const hasOwnScore = (isSelf || revealAllScores) && player.ownScore !== undefined;
           const total = hasOwnScore ? player.ownScore! : player.publicScore;
           const buildings = view.board.buildings.filter((building) => building?.player === player.id);
           // 海盜巢穴：未收復的堡壘不算村落（它不計分，所以聚落數與總分才對得上）。

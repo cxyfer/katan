@@ -39,11 +39,13 @@ export function KatanTable({
   controller,
   hosted = false,
   readOnly = false,
+  revealAllScores = false,
   hostedOverlay,
 }: {
   controller: TableController;
   hosted?: boolean;
   readOnly?: boolean;
+  revealAllScores?: boolean;
   hostedOverlay?: ReactNode;
 }) {
   const t = useT();
@@ -103,7 +105,7 @@ export function KatanTable({
 
       <div className="game__table">
         <PlayersPanel controller={controller} onExpand={openPlayers} collapseRequested={narrow && activeRail === 'actions'}
-          floatingTurnFlag={narrow && activeRail === 'actions'} />
+          floatingTurnFlag={narrow && activeRail === 'actions'} revealAllScores={revealAllScores} />
         <div className="game__playfield">
           <div className="game__messages">
             {!hosted && state.activeElsewhere && (

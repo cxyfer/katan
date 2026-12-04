@@ -589,6 +589,7 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
       controller={controller}
       hosted
       readOnly={readOnly}
+      revealAllScores={props.viewer.kind === 'omniscient'}
       hostedOverlay={
         <HostedTurnTimers
           mode={props.mode}
