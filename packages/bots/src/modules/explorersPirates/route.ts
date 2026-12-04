@@ -151,3 +151,31 @@ export function reachableEdges(w: RouteWorld, from: number, left: number, paid: 
 export function planRoute(w: RouteWorld, from: number, target: number, left: number, paid: boolean, gold: number): RoutePath | null {
   return reachableEdges(w, from, left, paid, gold).get(target) ?? null;
 }
+
+/** 規劃航程的 MP 視野（一個回合 4 + 2 + 2，再看遠一點讓船朝目標前進）。 */
+export const ROUTE_HORIZON = 12;
+/** 付過路費的條件：繞開要多走至少這麼多步（standard，付完還要留 1 金）。 */
+export const TRIBUTE_DETOUR = 2;
+
+/**
+ * 可到達的邊與路徑；在有海盜且尚未付費時，保有 ≥ 2 金的 `standard` 只對繞路至少多 `TRIBUTE_DETOUR` 步
+ * （或根本繞不開）的目標付費，否則以 0 金規劃（繞路或停下）。
+ */
+export function routesWithTribute(
+  world: RouteWorld,
+  from: number,
+  left: number,
+  paid: boolean,
+  gold: number,
+  hasPirate: boolean,
+): ReadonlyMap<number, RoutePath> {
+  if (paid || !hasPirate) return reachableEdges(world, from, left, paid, gold);
+  const free = reachableEdges(world, from, left, paid, 0);
+  if (gold < 2) return free;
+  const out = new Map(free);
+  for (const [edge, route] of reachableEdges(world, from, left, paid, gold)) {
+    const around = free.get(edge);
+    if (!around || around.mp - route.mp >= TRIBUTE_DETOUR) out.set(edge, route);
+  }
+  return out;
+}
