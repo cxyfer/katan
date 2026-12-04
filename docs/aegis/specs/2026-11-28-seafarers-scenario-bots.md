@@ -348,7 +348,7 @@
 - **布匹耗盡的終局**：第一版不刻意去耗盡部落來提早結束，只把布匹當分數估值。之後要加，另開 follow-up。
 - 沒有最長道路（§4.3 的 `awards`）。
 - Q2 指標：有 `cloth.trade` 的局數比例，以及每局 `cloth.trade` 的平均次數；兩者都只計 `gained > 0` 的事件。
-- 實作註記（v0.4.8，2026-12-04，#269）：`bandit.ts` 新增納入己方 `clothTribePlans`（`routeValue`）與對手 `openTribeRoutes`／`disruptedTribeEdges`（`ReadonlySet<number>`，若對手有等長繞開路徑則不計入，並於 `FRONT_CAP` 前與 `frontier` 合併）；`actions.ts` 的 `islandShipMoves` 改以 `tribeMovePlans`（`clothTribePlans(..., Infinity)` 且採 `stock + 1`）保護全部活躍未完成部落航線。
+- 實作註記（v0.4.8，2026-12-04，#269）：`bandit.ts` 新增納入己方 `clothTribePlans`（`routeValue`）與對手 `openTribeRoutes`／`disruptedTribeEdges`（`ReadonlySet<number>`，若對手有等長繞開路徑則不計入，並於 `FRONT_CAP` 前與 `frontier` 合併）；`actions.ts` 的 `islandShipMoves`（`standard`）改以 `tribeMovePlans(turn)`（內部呼叫 `clothTribePlans(..., Infinity)` 且採 `stock + 1`）保護全部活躍未完成部落航線。
 
 ### 5.6 S7 海盜巢穴
 
@@ -453,7 +453,7 @@
   - `phase` 的致勝步除了 `wonder.build`，也包含層數領先時達到目標分的城市、村落、道路、船與移船；Road Building 的單一致勝免費路線由 `answerPending` 回答。
   - `wonderSite` 的值 =（下一步建築本身的價值 + 1）× 0.9^道路數，依分數保留 3 個；標記只沿道路找（≤ 3 條）。威脅加分 = 3 × 威脅者在該格的產能點數（城市加倍）。
   - 蓋層計畫 `seafarers.wonderLevel` 的 ETA 與保留門檻都只算下一層的費用（`scaleCost(cost, 1)`）。本節「資料來源」的 `4 − level` 只用於認領（含認領例外）比較各牌的完成 ETA；認領時層數是 0，也就是四層。
-  - 實作註記（v0.4.8，2026-12-04，#267、#269）：新增 `BotTradeHooks.allowTrade`（`types.ts`，接進 `wonderAllowTrade`，在對手奇觀層數 `>= 3` 時拒絕交易，即使分數未達 8）；將 `wonderKeepCandidate` 擴充至國內交易（`trade.offer`、`trade.respond`、`trade.settle`）；`wondersPhase` 與 `wondersAnswerPending` 支援多步致勝收官（1 次銀行交易 `winningBankTrade`、`winningYearOfPlenty` + `pending.takeResource`、`winningRoadBuilding` + `freeRoads` 兩步內經 `winningRouteFirstStep` 奪線或解鎖建造）；並新增 `isWonderProtectedEdge` 接進 `islandShipMoves`（`actions.ts`）保護 `grandMonument` 所需的 5 段路線，另新增 `packages/bots/test/trade-hooks.test.ts`。
+  - 實作註記（v0.4.8，2026-12-04，#267、#269）：新增 `BotTradeHooks.allowTrade`（`types.ts`，接進 `wonderAllowTrade`，在對手奇觀層數 `>= 3` 時拒絕交易，即使分數未達 8）；將 `wonderKeepCandidate` 擴充至國內交易（`trade.offer`、`trade.respond`、`trade.settle`）；`wondersPhase` 與 `wondersAnswerPending` 支援多步致勝收官（1 次銀行交易 `winningBankTrade`、`winningYearOfPlenty` + `pending.takeResource`、`winningRoadBuilding` + `freeRoads` 兩步內經 `winningRouteFirstStep` 奪線或解鎖建造）；並新增 `isWonderProtectedEdge` 接進 `standard` 的 `islandShipMoves`（`actions.ts`，於自己未持奇觀且 `grandMonument` 無人持有時保護所需的 5 段路線），另新增 `packages/bots/test/trade-hooks.test.ts`。
 
 ### 5.8 S9 新世界
 
