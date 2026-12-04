@@ -29,7 +29,7 @@ const UNLOCK_EVENTS = ['pointerdown', 'keydown', 'touchend'] as const;
 export function AudioProvider({ engine = SILENT_AUDIO_ENGINE, storage, scene, children }: {
   engine?: AudioEngine;
   storage: StorageLike;
-  scene: MusicScene | null;
+  scene?: MusicScene | null;
   children: ReactNode;
 }) {
   const [preferences, setPreferences] = useState(() => readStoredAudio(storage));
@@ -45,8 +45,9 @@ export function AudioProvider({ engine = SILENT_AUDIO_ENGINE, storage, scene, ch
   }, [engine]);
 
   // 引擎由入口建立並擁有；這裡不 dispose，StrictMode 的重複掛載才不會關掉唯一的 context。
+  // 未指定 scene（undefined，例如由宿主管理多桌實例）時保留外部既定音樂場景。
   useEffect(() => {
-    engine.setScene(scene);
+    if (scene !== undefined) engine.setScene(scene);
   }, [engine, scene]);
 
   const updatePreferences = useCallback((patch: Partial<AudioPreferences>) => {

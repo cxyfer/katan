@@ -915,6 +915,7 @@ export const en: Catalog = {
   'error.E_OFFER_CLOSED': 'That offer is closed.',
   'error.E_NOT_RECIPIENT': 'That offer was not addressed to you.',
   'error.E_NOT_CONSENTED': 'The counterparty has not consented to these exact terms.',
+  'error.E_OFFER_CHANGED': 'That offer was revised or is no longer open.',
   'error.E_GAME_OVER': 'The game is over.',
   'error.E_UNSUPPORTED': 'That feature is not supported by this ruleset.',
   'error.E_INVALID_COMMAND': 'The command payload was not understood.',

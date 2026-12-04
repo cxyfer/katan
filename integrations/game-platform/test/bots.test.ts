@@ -227,4 +227,50 @@ describe('katanBots provider', () => {
       dateNowSpy.mockRestore();
     }
   });
+
+  it('settles a favorable direct counteroffer in a single step without prior trade.respond consented', () => {
+    const { state, history } = advancePastSetup(77);
+    const forced = structuredClone(state);
+    forced.game.turn.phase = 'action';
+    forced.game.turn.dice = [4, 4];
+    forced.game.offers = [];
+    forced.game.players[0]!.resources.lumber = 4;
+    forced.game.players[1]!.resources.ore = 4;
+    forced.game.players[1]!.resources.wool = 2;
+
+    // 對手（seat 1）直接對主動方 bot（seat 0）提出大幅有利的反提案
+    const counter = katanModule.apply(forced, 1, {
+      type: 'trade.offer',
+      to: 'p0',
+      give: { ore: 3, wool: 1 },
+      want: { lumber: 1 },
+    });
+    expect(counter.ok).toBe(true);
+    if (!counter.ok) return;
+    const offerId = counter.state.game.offers[0]!.id;
+
+    const v0 = katanModule.view(counter.state, seatViewer(0));
+    const ev0 = [...history, ...counter.events]
+      .map((e) => katanModule.redact(e, seatViewer(0)))
+      .filter((e): e is GameEvent => e !== null);
+
+    const decision = unpackBotDecision(
+      katanBots.policies.normal!.decide({
+        view: v0,
+        seat: 0,
+        legal: [],
+        budgetMs: 500,
+        rng: rngFromInt(88),
+        events: ev0,
+      }),
+      commandSchema,
+    );
+    expect(decision.cmd).toEqual({ type: 'trade.settle', offerId });
+
+    const settled = katanModule.apply(counter.state, 0, decision.cmd!);
+    expect(settled.ok).toBe(true);
+    if (settled.ok) {
+      expect(settled.state.game.offers[0]?.status).toBe('completed');
+    }
+  });
 });

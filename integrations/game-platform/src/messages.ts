@@ -61,6 +61,7 @@ const zhTwBase: Messages = {
   'katan.rules.awards': '特殊獎勵：最長道路（至少 5 條相連）＋2 分；最大軍隊（至少 3 張騎士卡）＋2 分。',
   'katan.rules.paired': '5–6 人搭檔回合：第一位玩家擲骰並行動後，左側第 3 位搭檔可進行一次「不能發起或結算玩家交易」的行動階段（可回應銀行與建造）。',
   'katan.err.E_ALREADY_RESPONDED': '你已針對此提案回覆過相同結果。',
+  'katan.err.E_OFFER_CHANGED': '該交易提案已變更或已失效。',
 };
 
 const enBase: Messages = {
@@ -111,6 +112,7 @@ const enBase: Messages = {
   'katan.rules.awards': 'Special Awards: Longest Road (5+ connected roads) grants +2 VP; Largest Army (3+ Knights played) grants +2 VP.',
   'katan.rules.paired': '5–6 Player Paired Turns: after the active player finishes, their partner (3rd seat to the left) takes a paired action window without initiating or settling domestic trades.',
   'katan.err.E_ALREADY_RESPONDED': 'You have already submitted that response to this offer.',
+  'katan.err.E_OFFER_CHANGED': 'That offer was revised or is no longer open.',
 };
 
 export const KATAN_MESSAGES: Record<Locale, Messages> = {

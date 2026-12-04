@@ -496,8 +496,8 @@ describe('katanModule SDK contract', () => {
     }
   });
 
-  it('rejects counteroffer settle with E_NOT_CONSENTED when consent is missing or cleared by revise', () => {
-    const seed = seedFromString('counter-settle-consent');
+  it('rejects offerRevision-pinned consent or settle with E_OFFER_CHANGED after revise while allowing unpinned bot settle', () => {
+    const seed = seedFromString('counter-settle-offer-revision');
     let state = katanModule.setup(RULESET_BASE, { setupMode: 'fixed', orderMode: 'join' }, 3, seed);
     const rng = rngFromInt(23);
     for (let i = 0; i < 12; i++) {
@@ -523,16 +523,20 @@ describe('katanModule SDK contract', () => {
     if (!counter.ok) return;
     const offerId = counter.state.game.offers[0]!.id;
 
-    // 尚未同意即直接 settle 應遭拒絕
-    const directSettle = katanModule.apply(counter.state, 0, { type: 'trade.settle', offerId });
-    expect(directSettle.ok).toBe(false);
-    if (!directSettle.ok) expect(directSettle.code).toBe('E_NOT_CONSENTED');
+    // Bot 原生不帶 offerRevision 可單步直接結算定向反提案
+    const botDirectSettle = katanModule.apply(counter.state, 0, { type: 'trade.settle', offerId });
+    expect(botDirectSettle.ok).toBe(true);
 
-    const consented = katanModule.apply(counter.state, 0, { type: 'trade.respond', offerId, response: 'consented' });
+    const consented = katanModule.apply(counter.state, 0, {
+      type: 'trade.respond',
+      offerId,
+      response: 'consented',
+      offerRevision: 1,
+    });
     expect(consented.ok).toBe(true);
     if (!consented.ok) return;
 
-    // 對方 revise 清空 responses 後，舊 settle 同樣須被 E_NOT_CONSENTED 攔截
+    // 對方 revise 升版至 revision 2 後，攜帶舊 offerRevision: 1 的 consent 與 settle 皆須回 E_OFFER_CHANGED
     const revised = katanModule.apply(consented.state, 1, {
       type: 'trade.revise',
       offerId,
@@ -542,9 +546,38 @@ describe('katanModule SDK contract', () => {
     expect(revised.ok).toBe(true);
     if (!revised.ok) return;
 
-    const staleSettle = katanModule.apply(revised.state, 0, { type: 'trade.settle', offerId });
+    const staleConsent = katanModule.apply(revised.state, 0, {
+      type: 'trade.respond',
+      offerId,
+      response: 'consented',
+      offerRevision: 1,
+    });
+    expect(staleConsent.ok).toBe(false);
+    if (!staleConsent.ok) expect(staleConsent.code).toBe('E_OFFER_CHANGED');
+
+    const staleSettle = katanModule.apply(revised.state, 0, {
+      type: 'trade.settle',
+      offerId,
+      offerRevision: 1,
+    });
     expect(staleSettle.ok).toBe(false);
-    if (!staleSettle.ok) expect(staleSettle.code).toBe('E_NOT_CONSENTED');
+    if (!staleSettle.ok) expect(staleSettle.code).toBe('E_OFFER_CHANGED');
+
+    // 最新版 offerRevision: 2 可正常 consent 並 settle
+    const freshConsent = katanModule.apply(revised.state, 0, {
+      type: 'trade.respond',
+      offerId,
+      response: 'consented',
+      offerRevision: 2,
+    });
+    expect(freshConsent.ok).toBe(true);
+    if (!freshConsent.ok) return;
+    const freshSettle = katanModule.apply(freshConsent.state, 0, {
+      type: 'trade.settle',
+      offerId,
+      offerRevision: 2,
+    });
+    expect(freshSettle.ok).toBe(true);
   });
 
   it('records opId in a 64-entry recentAccepted ring buffer while preserving strict schema rejection', () => {

@@ -55,7 +55,7 @@ export const KATAN_QUICK_PHRASES = [
   'goodGame',
 ] as const;
 
-export type KatanCommand = Command & { opId?: string };
+export type KatanCommand = Command & { opId?: string; offerRevision?: number };
 
 export interface KatanPrivateEventFact {
   seq: number;
@@ -118,6 +118,7 @@ const cardMapSchema = z
   .strict();
 
 const opIdSchema = z.string().min(1).max(64).optional();
+const offerRevisionSchema = z.number().int().positive().optional();
 
 export const commandSchema: z.ZodType<KatanCommand> = z.discriminatedUnion('type', [
   z.object({ type: z.literal('setup.placeBuilding'), vertex: z.number().int().min(0), opId: opIdSchema }).strict(),
@@ -151,6 +152,7 @@ export const commandSchema: z.ZodType<KatanCommand> = z.discriminatedUnion('type
       type: z.literal('trade.respond'),
       offerId: z.string().min(1),
       response: z.enum(['declined', 'interested', 'consented']),
+      offerRevision: offerRevisionSchema,
       opId: opIdSchema,
     })
     .strict(),
@@ -169,6 +171,7 @@ export const commandSchema: z.ZodType<KatanCommand> = z.discriminatedUnion('type
       type: z.literal('trade.settle'),
       offerId: z.string().min(1),
       counterparty: z.string().min(1).optional(),
+      offerRevision: offerRevisionSchema,
       opId: opIdSchema,
     })
     .strict(),
@@ -474,7 +477,7 @@ function apply(prev: KatanHostedState, seat: SeatId, cmd: KatanCommand): ApplyRe
   if (!parsed.success) return err('bad-command');
   if (!pending(prev).some((item) => item.seat === seat)) return err('E_NOT_YOUR_TURN');
 
-  const { opId, ...rest } = parsed.data;
+  const { opId, offerRevision, ...rest } = parsed.data;
   const rulesCmd = rest as Command;
 
   if (rulesCmd.type === 'trade.respond') {
@@ -486,18 +489,16 @@ function apply(prev: KatanHostedState, seat: SeatId, cmd: KatanCommand): ApplyRe
     }
   }
 
-  // 反提案若剛被對方 revise（會清空 responses），不允許主動方照舊確認結算。
-  if (rulesCmd.type === 'trade.settle') {
-    const offer = prev.game.offers.find(
-      (candidate) => candidate.id === rulesCmd.offerId && candidate.status === 'open',
-    );
-    if (
-      offer &&
-      offer.from !== actorId &&
-      offer.to === actorId &&
-      offer.responses[actorId] !== 'consented'
-    ) {
-      return err('E_NOT_CONSENTED');
+  // 當客戶端明確鎖定 offerRevision 進行同意或結算（包含遇 stale 後重試）時，若期間提案已改版或關閉，必須以 E_OFFER_CHANGED 拒絕；
+  // 未帶 offerRevision（例如 @katan/bots 原生單步結算反提案）仍依規則引擎正常處理。
+  if (
+    offerRevision !== undefined &&
+    (rulesCmd.type === 'trade.settle' ||
+      (rulesCmd.type === 'trade.respond' && rulesCmd.response === 'consented'))
+  ) {
+    const offer = prev.game.offers.find((candidate) => candidate.id === rulesCmd.offerId);
+    if (!offer || offer.status !== 'open' || offer.revision !== offerRevision) {
+      return err('E_OFFER_CHANGED');
     }
   }
 

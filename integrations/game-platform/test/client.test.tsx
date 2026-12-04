@@ -9,7 +9,7 @@ import { interpolate, type Locale, type SendResult, type TableSeat } from '@plat
 import { resolvePortalTarget } from '@katan/web/hosted';
 import katanEntry, { getAudioEngine, katanClient } from '../src/client.tsx';
 import { KATAN_MESSAGES } from '../src/messages.ts';
-import { GAME_ID, RULESET_BASE, katanModule, type KatanHostedState } from '../src/module.ts';
+import { GAME_ID, RULESET_BASE, katanModule, type KatanCommand, type KatanHostedState } from '../src/module.ts';
 
 // jsdom 缺少 matchMedia / ResizeObserver / scrollTo；比照 @katan/web 測試環境提供最小實作，
 // 並強制 ?renderer=svg 避免載入無 WebGL 的 3D Canvas。
@@ -382,7 +382,7 @@ describe('katanClient hosted UI components', () => {
     const pending = katanModule.pending(state);
     let resolveDeferred!: (res: SendResult) => void;
     const send = vi.fn(
-      () =>
+      (_cmd: KatanCommand) =>
         new Promise<SendResult>((resolve) => {
           resolveDeferred = resolve;
         }),
@@ -451,8 +451,9 @@ describe('katanClient hosted UI components', () => {
     expect(screen.queryByTestId('command-resolve')).toBeNull();
     expect(screen.queryByTestId('command-retry')).toBeNull();
 
-    // (c) 先收到 timeout 進入 unknown，即使同一座位（他分頁/timeout）以不同 opId 推進同 baseSeq，也必須判定為 stale，refreshSnapshot 後才可 retry
+    // (c) 先收到 timeout 進入 unknown，即使同一座位以不同 opId、或 opId 碰撞但不同座位／不同 baseSeq 推進，皆須判定為 stale
     fireEvent.click(screen.getByTestId('prompt-roll'));
+    const opC = (send.mock.calls.at(-1)![0] as { opId?: string }).opId!;
     await act(async () => {
       resolveDeferred({ ok: false, messageKey: 'platform.err.timeout' });
     });
@@ -461,7 +462,12 @@ describe('katanClient hosted UI components', () => {
     const viewOtherAdvanced = {
       ...viewMineLater,
       seq: viewMineLater.seq + 1,
-      recentAccepted: [{ opId: 'other-tab-or-timeout-op', actorSeat: 0, baseSeq: viewMineLater.seq, seq: viewMineLater.seq + 1 }],
+      recentAccepted: [
+        { opId: 'other-tab-or-timeout-op', actorSeat: 0, baseSeq: viewMineLater.seq, seq: viewMineLater.seq + 1 },
+        // 模擬無 randomUUID 時假設 opId 碰撞但 actorSeat 或 baseSeq 不同，同樣不得誤認成 accepted
+        { opId: opC, actorSeat: 1, baseSeq: viewMineLater.seq, seq: viewMineLater.seq + 1 },
+        { opId: opC, actorSeat: 0, baseSeq: viewMineLater.seq + 1, seq: viewMineLater.seq + 2 },
+      ],
     };
     rerender(<katanClient.Table {...baseProps} view={viewOtherAdvanced} eventSeq={4} />);
     expect(screen.getByTestId('command-status').getAttribute('data-status')).toBe('stale');
@@ -592,6 +598,11 @@ describe('katanClient hosted UI components', () => {
         vi.advanceTimersByTime(1000);
       });
       expect(within(screen.getByTestId('hosted-turn-timer')).getByRole('timer').getAttribute('aria-label')).toContain('289s');
+
+      // 已超時後才首次進桌（serverNow = deadline + 10s）時，應直接自 deadline 起扣除 10s（顯示 290s 而非 300s）
+      nowMs = 60_000;
+      rerender(<katanClient.Table {...common} deadlines={{ 0: 50_000 }} banks={{ 0: 300_000, 1: 300_000, 2: 300_000 }} timeBankMs={300_000} mode="live" />);
+      expect(within(screen.getByTestId('hosted-turn-timer')).getByRole('timer').getAttribute('aria-label')).toContain('290s');
 
       // 無截止時間（不計時）與重播模式都不渲染計時器
       rerender(<katanClient.Table {...common} deadlines={{}} mode="live" />);
@@ -1034,7 +1045,18 @@ describe('katanClient hosted UI components', () => {
       t2.unmount();
       expect(setSceneSpy).toHaveBeenCalledWith(null);
 
-      // 3. StrictMode 重複掛載後仍維持島嶼場景，卸載才停音樂
+      // 3. Live 與 Replay 雙桌並存時，Replay 桌掛載與卸載皆不得停掉 Live 桌的背景音樂
+      setSceneSpy.mockClear();
+      const liveTable = render(<katanClient.Table {...common} mode="live" />);
+      const replayTable = render(<katanClient.Table {...common} mode="replay" />);
+      expect(setSceneSpy).toHaveBeenLastCalledWith('island');
+      setSceneSpy.mockClear();
+      replayTable.unmount();
+      expect(setSceneSpy).not.toHaveBeenCalledWith(null);
+      liveTable.unmount();
+      expect(setSceneSpy).toHaveBeenCalledWith(null);
+
+      // 4. StrictMode 重複掛載後仍維持島嶼場景，卸載才停音樂
       setSceneSpy.mockClear();
       const strict = render(
         <StrictMode>
@@ -1048,5 +1070,102 @@ describe('katanClient hosted UI components', () => {
     } finally {
       setSceneSpy.mockRestore();
     }
+  });
+
+  it('pins original offerRevision on stale consent/settle retries and rejects with E_OFFER_CHANGED after revise', async () => {
+    const seats = makeSeats(3);
+    let state = katanModule.setup(RULESET_BASE, { setupMode: 'fixed', orderMode: 'join' }, 3, seedFromString('retry-offer-revision'));
+    const rng = rngFromInt(43);
+    for (let i = 0; i < 12; i++) {
+      const p = katanModule.pending(state)[0]!;
+      const cmd = katanModule.sampleCommand!(katanModule.view(state, seatViewer(p.seat)), p.seat, rng)!;
+      const r = katanModule.apply(state, p.seat, cmd);
+      if (!r.ok) throw new Error(r.code);
+      state = r.state;
+    }
+    const forced: KatanHostedState = structuredClone(state);
+    forced.game.turn.phase = 'action';
+    forced.game.turn.dice = [3, 5];
+    forced.game.players[0]!.resources.lumber = 4;
+    forced.game.players[1]!.resources.ore = 4;
+
+    const offered = katanModule.apply(forced, 1, {
+      type: 'trade.offer',
+      to: 'p0',
+      give: { ore: 1 },
+      want: { lumber: 1 },
+    });
+    if (!offered.ok) throw new Error(offered.code);
+    const offerId = offered.state.game.offers[0]!.id;
+
+    // 模擬首次點擊 consent 時在途被對手 revise 升版至 revision 2
+    const revised = katanModule.apply(offered.state, 1, {
+      type: 'trade.revise',
+      offerId,
+      give: { ore: 1 },
+      want: { lumber: 3 },
+    });
+    if (!revised.ok) throw new Error(revised.code);
+
+    let currentState = offered.state;
+    let forceStaleOnce = true;
+    const send = vi.fn(async (cmd: KatanCommand): Promise<SendResult> => {
+      if (forceStaleOnce) {
+        forceStaleOnce = false;
+        currentState = revised.state;
+        return { ok: false, messageKey: 'platform.err.stale-version' };
+      }
+      const res = katanModule.apply(currentState, 0, cmd);
+      if (!res.ok) return { ok: false, messageKey: `katan.err.${res.code}` };
+      currentState = res.state;
+      return { ok: true };
+    });
+
+    const view1 = katanModule.view(offered.state, seatViewer(0));
+    const common = {
+      viewer: { kind: 'seat', seat: 0 } as const,
+      legal: [],
+      deadlines: {},
+      banks: { 0: 300_000, 1: 300_000, 2: 300_000 },
+      timeBankMs: 300_000,
+      queued: null,
+      seats,
+      locale: 'en' as const,
+      t: makeTranslator('en'),
+      serverNow: () => 0,
+      send,
+      mode: 'live' as const,
+    };
+
+    const { rerender } = render(
+      <katanClient.Table {...common} view={view1} pending={katanModule.pending(offered.state)} events={[...view1.initialEvents]} eventSeq={1} />,
+    );
+    fireEvent.click(screen.getByTestId('tool-tab-trade'));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(`consent-${offerId}`));
+    });
+    expect(send).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: 'trade.respond', offerId, response: 'consented', offerRevision: 1 }),
+    );
+    expect(screen.getByTestId('command-status').getAttribute('data-status')).toBe('stale');
+
+    // 投影更新帶來改版後（revision 2）的提案，refresh 后按 retry 仍必須帶著原本的 offerRevision: 1 並遭 E_OFFER_CHANGED 拒絕
+    const viewRevised = katanModule.view(revised.state, seatViewer(0));
+    rerender(
+      <katanClient.Table {...common} view={viewRevised} pending={katanModule.pending(revised.state)} events={[...viewRevised.initialEvents]} eventSeq={2} />,
+    );
+    fireEvent.click(screen.getByTestId('command-refresh'));
+    expect(screen.getByTestId('command-status').getAttribute('data-status')).toBe('rejected');
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('command-retry'));
+    });
+    expect(send).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: 'trade.respond', offerId, response: 'consented', offerRevision: 1 }),
+    );
+    const status = screen.getByTestId('command-status');
+    expect(status.getAttribute('data-status')).toBe('rejected');
+    expect(status.textContent).toContain('revised or is no longer open');
+    expect(status.textContent).not.toContain('unrecognised error');
   });
 });

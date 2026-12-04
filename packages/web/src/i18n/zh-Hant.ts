@@ -908,6 +908,7 @@ export const zhHant: Catalog = {
   'error.E_OFFER_CLOSED': '該提案已結束。',
   'error.E_NOT_RECIPIENT': '該提案並非對你提出。',
   'error.E_NOT_CONSENTED': '對方尚未同意這些確切條件。',
+  'error.E_OFFER_CHANGED': '該交易提案已變更或已失效。',
   'error.E_GAME_OVER': '對局已結束。',
   'error.E_UNSUPPORTED': '此規則集不支援該功能。',
   'error.E_INVALID_COMMAND': '無法理解此指令內容。',

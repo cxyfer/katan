@@ -172,9 +172,14 @@ const RECENT_ACCEPTED_LIMIT = 64;
 function resolveAgainstView(
   pending: { commandId: string; baseRevision: number },
   view: KatanHostedView,
+  seat: number | null,
 ): { outcome: 'accepted'; revision: number } | { outcome: 'stale'; revision: number } | null {
   const hit = view.recentAccepted?.find(
-    (entry) => entry.opId !== null && entry.opId === pending.commandId,
+    (entry) =>
+      entry.opId !== null &&
+      entry.opId === pending.commandId &&
+      (seat === null || entry.actorSeat === seat) &&
+      entry.baseSeq === pending.baseRevision,
   );
   if (hit) return { outcome: 'accepted', revision: hit.seq };
   if (view.seq > pending.baseRevision) {
@@ -210,7 +215,7 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
     bridgeIdRef.current =
       typeof globalThis.crypto?.randomUUID === 'function'
         ? globalThis.crypto.randomUUID()
-        : `bridge-${++bridgeNonce}`;
+        : `bridge-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${++bridgeNonce}`;
   }
   const inFlightRef = useRef(false);
   const liveEventsRef = useRef<GameEvent[]>([]);
@@ -278,7 +283,7 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
     };
     const currentCmd = stateRef.current.command;
     if (currentCmd?.status === 'unknown') {
-      const resolved = resolveAgainstView(currentCmd, props.view);
+      const resolved = resolveAgainstView(currentCmd, props.view, mySeat);
       if (resolved?.outcome === 'accepted') {
         dispatch({
           type: 'command',
@@ -379,13 +384,29 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
     inFlightRef.current = true;
     const baseRevision = current.game?.revision ?? currentProps.view.seq;
     const commandId = `${bridgeIdRef.current}-${++commandNonce}`;
+    // 初次送出同意或結算時鎖定當下看到的 offerRevision，確保遇 stale 重試不會靜默套用到改版後的新條款。
+    let outboundCommand: CommandPayload = command;
+    if (
+      (command.type === 'trade.settle' ||
+        (command.type === 'trade.respond' && command.response === 'consented')) &&
+      command.offerRevision === undefined
+    ) {
+      const offerId = typeof command.offerId === 'string' ? command.offerId : null;
+      const offer = offerId
+        ? (current.game?.view.offers ?? currentProps.view.offers).find((candidate) => candidate.id === offerId)
+        : undefined;
+      if (offer) {
+        outboundCommand = { ...command, offerRevision: offer.revision };
+      }
+    }
     dispatch({
       type: 'command',
-      event: { kind: 'begin', commandId, labelId, command, baseRevision },
+      event: { kind: 'begin', commandId, labelId, command: outboundCommand, baseRevision },
     });
     const finishAmbiguousAck = () => {
       const latestProps = propsRef.current;
-      const resolved = resolveAgainstView({ commandId, baseRevision }, latestProps.view);
+      const latestSeat = latestProps.viewer.kind === 'seat' ? latestProps.viewer.seat : null;
+      const resolved = resolveAgainstView({ commandId, baseRevision }, latestProps.view, latestSeat);
       if (resolved?.outcome === 'accepted') {
         const receipt = { commandId, outcome: 'accepted' as const, revision: resolved.revision, events: [] };
         dispatch({ type: 'command', event: { kind: 'receipt', receipt } });
@@ -410,7 +431,7 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
       return null;
     };
     try {
-      const res = await currentProps.send({ ...command, opId: commandId } as KatanCommand);
+      const res = await currentProps.send({ ...outboundCommand, opId: commandId } as KatanCommand);
       if (res.ok) {
         const receipt = { commandId, outcome: 'accepted' as const, revision: baseRevision, events: [] };
         dispatch({ type: 'command', event: { kind: 'receipt', receipt } });
@@ -488,7 +509,9 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
       resolveCommand: async () => {
         const currentCmd = stateRef.current.command;
         if (!currentCmd || currentCmd.status !== 'unknown') return;
-        const resolved = resolveAgainstView(currentCmd, propsRef.current.view);
+        const latestProps = propsRef.current;
+        const latestSeat = latestProps.viewer.kind === 'seat' ? latestProps.viewer.seat : null;
+        const resolved = resolveAgainstView(currentCmd, latestProps.view, latestSeat);
         if (resolved?.outcome === 'accepted') {
           dispatch({
             type: 'command',
@@ -597,13 +620,20 @@ function SeatDeadlineBadge({
   if (initialTotalRef.current.deadline !== deadline) {
     initialTotalRef.current = { deadline, total: Math.max(1, deadline - serverNow()) };
   }
-  // 同一 deadline 期間伺服器扣完 timeBank 下推新 bank 時，重設起算錨點以免重複扣除已計費秒數。
+  // 首次掛載（或換新 deadline）時自 deadline 起算以反映實際已消耗的時間銀行；
+  // 僅當同一 deadline 之下伺服器扣款更新了 bank，才將起算點改為 serverNow() 避免雙重扣除。
   const anchorRef = useRef<{ deadline: number; bank: number | undefined; since: number }>({
     deadline,
     bank,
-    since: Math.max(deadline, serverNow()),
+    since: deadline,
   });
-  if (anchorRef.current.deadline !== deadline || anchorRef.current.bank !== bank) {
+  if (anchorRef.current.deadline !== deadline) {
+    anchorRef.current = {
+      deadline,
+      bank,
+      since: deadline,
+    };
+  } else if (anchorRef.current.bank !== bank) {
     anchorRef.current = {
       deadline,
       bank,
@@ -699,7 +729,7 @@ export function KatanHostedTable(props: TableProps<KatanHostedView, KatanCommand
       {portalRoot && (
         <PortalTargetContext.Provider value={portalRoot}>
           <LocaleProvider locale={katanLocale}>
-            <AudioProvider engine={audioEngine} storage={storage} scene={props.mode === 'live' ? 'island' : null}>
+            <AudioProvider engine={audioEngine} storage={storage}>
               <HostedTableBridge {...props} />
             </AudioProvider>
           </LocaleProvider>
