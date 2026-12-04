@@ -17,7 +17,16 @@ import { foundVertices, fogAtEnds, type EpGeometry } from './geometry.ts';
 import { remainingTiles } from './inventory.ts';
 import { activeMissions, type MissionKind } from './missions/index.ts';
 import { rollWanted } from './missions/fish.ts';
-import { canDropOnLair, crewNeedCount, hasRoom, hexesAt, movableFirst, openLairs, yieldsToImmediateLoad } from './missions/lairs.ts';
+import {
+  canDropOnLair,
+  crewNeedCount,
+  hasRoom,
+  hexesAt,
+  keepsLastFishHold,
+  movableFirst,
+  openLairs,
+  yieldsToImmediateLoad,
+} from './missions/lairs.ts';
 import { farmsToCrew, farmsToLoad, trackOpen } from './missions/tracks.ts';
 import { geometryOf } from './plans.ts';
 import { ROUTE_HORIZON, routesWithTribute, routeWorld, type RoutePath, type RouteWorld } from './route.ts';
@@ -213,14 +222,11 @@ function freeAction(f: Fleet, hints: EpHints, best: ReadonlyMap<string, number>,
     if (f.standard && (best.get(info.id) ?? 0) > f.spot(vertex)) continue;
     return { type: 'ep.found', ship: info.id, vertex };
   }
-  const fishActive = ep.missions.includes('fish') && trackOpen(ep, f.me, 'fish');
-  const fishShips = fishActive ? ep.ships.filter((entry) => entry.player === f.me && hasRoom(entry.cargo, 'fish')).length : 0;
   for (const info of movableFirst(hints.ships)) {
     const ship = ep.ships.find((entry) => entry.id === info.id);
     if (!ship || ship.cargo.length > 0 || yieldsToImmediateLoad(f, ship)) continue;
     const immobile = info.done || info.movesLeft <= 0;
-    // 若這是己方最後一艘可裝魚的空船且尚未能移動，不在回合尾把艙載滿以免下回合無法擲魚。
-    if (immobile && fishActive && fishShips <= 1) continue;
+    if (keepsLastFishHold(ep, f.me, ship, info)) continue;
     const harbor = ep.harbors.find(
       (entry) =>
         info.harbors.includes(entry.vertex) &&

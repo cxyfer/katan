@@ -161,6 +161,13 @@ export function movableFirst(ships: readonly EpShipHints[]): EpShipHints[] {
   return ships.slice().sort((a, b) => Number(!b.done && b.movesLeft > 0) - Number(!a.done && a.movesLeft > 0) || b.movesLeft - a.movesLeft);
 }
 
+/** 若這艘無法移動的船是己方最後一艘能裝魚的空船，不在回合尾把船艙載滿，以免下回合失去擲魚資格。 */
+export function keepsLastFishHold(ep: EpView, me: string, ship: EpShipView, info: EpShipHints): boolean {
+  if (!(info.done || info.movesLeft <= 0) || !hasRoom(ship.cargo, 'fish')) return false;
+  if (!ep.missions.includes('fish') || !trackOpen(ep, me, 'fish')) return false;
+  return ep.ships.filter((entry) => entry.player === me && hasRoom(entry.cargo, 'fish')).length <= 1;
+}
+
 function targets(f: Fleet, ship: EpShipView): ReadonlyMap<number, MissionTarget> {
   const out = new Map<number, MissionTarget>();
   const { g } = f;
@@ -232,7 +239,7 @@ export const lairsMission: Mission = {
         );
         if (harbor) return { type: 'ep.load', ship: info.id, harbor: harbor.vertex, piece: 'crew' };
       }
-      if (f.standard && info.pickCrew.length > 0) {
+      if (f.standard && info.pickCrew.length > 0 && !keepsLastFishHold(ep, f.me, ship, info)) {
         return { type: 'ep.pickCrew', ship: info.id, hex: info.pickCrew[0]! };
       }
     }

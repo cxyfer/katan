@@ -471,6 +471,9 @@ describe('proactive gold domestic offers (standard only)', () => {
     expect(decide(state, me, 'easy')?.type).not.toBe('trade.offer');
     hand(onceMore, me, { grain: 2, ore: 1, brick: 1 });
     expect(decide(onceMore, me)?.type).not.toBe('trade.offer');
+    // 即使同一視窗金幣已花到只剩 1 枚，仍不可落回通用報價器再次索取同一張資源。
+    slotOf(onceMore).gold[me] = 1;
+    expect(decide(onceMore, me)?.type).not.toBe('trade.offer');
   });
 
   it('offers 1 gold when holding 2 coins in a pirate scenario (keeping 1 for tribute), and nothing with 1 coin', () => {

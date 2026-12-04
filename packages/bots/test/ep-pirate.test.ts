@@ -310,15 +310,14 @@ describe('hero crew optimization (lairs.ts)', () => {
     expect([...targets.keys()].some((edge) => touches(edge, adjHex) && !touches(edge, otherHex))).toBe(false);
   });
 
-  it('rolls fish before picking up an idle crew that would fill the last fish-capable ship', () => {
+  it('rolls fish before picking up an idle crew on a movable ship, and skips pickCrew on an immobile last fish-capable ship', () => {
     const { state, me } = toAction('ep-full-2025', 3, 1);
     const slot = slotOf(state);
     enterMovement(state, null);
     const ship = slot.ships.find((entry) => entry.player === me)!;
     ship.cargo = [];
-    // 只留這一艘已設為 done 的船在已攻下巢穴旁，讓 fishRoll 必須趕在 free mission (pickCrew) 前執行。
+    // 只留這一艘仍可移動的船在已攻下巢穴旁，讓 fishRoll 必須趕在 free mission (pickCrew) 前執行。
     slot.ships = [ship];
-    slot.turn.ships[ship.id] = { used: 4, extra: false, done: true, tribute: false, chased: false };
     const topo = getTopology(state.board.layout.topologyId);
     const hexes = topo.edges[ship.edge]!.vertices.flatMap((v) => topo.vertices[v]!.hexes);
     const capturedHex = hexes[0]!;
@@ -329,9 +328,12 @@ describe('hero crew optimization (lairs.ts)', () => {
     slot.sites.push({ hex: shoalHex, kind: 'shoal', fish: false } as never);
     expect(hintsOf(viewFor(state, me)).fishRoll).toBe(true);
     expect(decide(state, me, 'standard')).toEqual({ type: 'ep.fishRoll' });
-    // 擲完漁獲骰後才會去撿回該名閒置 crew。
+    // 可移動的船在擲完漁獲骰後才撿回該名閒置 crew。
     slot.turn.fishRolled = true;
     expect(decide(state, me, 'standard')).toEqual({ type: 'ep.pickCrew', ship: ship.id, hex: capturedHex });
+    // 若這艘最後可裝魚的船已結束移動（done），則必須保留空艙供下回合擲魚，不得再用 pickCrew 佔滿。
+    slot.turn.ships[ship.id] = { used: 4, extra: false, done: true, tribute: false, chased: false };
+    expect(decide(state, me, 'standard')?.type).not.toBe('ep.pickCrew');
   });
 
   it('omits harbour crew-fetch targets when blocked by the same-phase cargo guard', () => {

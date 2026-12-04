@@ -44,6 +44,13 @@ export const explorersPiratesTrade: BotTradeHooks = {
     if (missingResources.length !== 1 || missing[missingResources[0]!] !== 1) return undefined;
     const wantResource: Resource = missingResources[0]!;
 
+    const mine = view.offers.filter((offer) => offer.from === ctx.selfId && offer.windowId === view.windowId);
+    if (mine.length >= MAX_OFFERS_PER_WINDOW || mine.some((offer) => offer.status === 'open')) return undefined;
+    // 同視窗已向對手索取過同一張資源牌時直接回傳 null，連同一般資源報價一併擋下，即使金幣餘額已花到只剩 1 枚也不再洗頻。
+    if (mine.some((offer) => (offer.want[wantResource] ?? 0) > 0 && Object.keys(offer.want).length === 1)) {
+      return null;
+    }
+
     const held = epPlayer(ep, ctx.selfId)?.gold ?? 0;
     const surplus = held - GOLD_KEEP;
     if (surplus < 1) return undefined;
@@ -52,12 +59,6 @@ export const explorersPiratesTrade: BotTradeHooks = {
     const reserve = ep.pirates ? GOLD_KEEP : 0;
     if (hints.goldBuysLeft > 0 && bankHas(view, wantResource) && held >= 2 + reserve) return undefined;
 
-    const mine = view.offers.filter((offer) => offer.from === ctx.selfId && offer.windowId === view.windowId);
-    if (mine.length >= MAX_OFFERS_PER_WINDOW || mine.some((offer) => offer.status === 'open')) return undefined;
-    // 同視窗已向對手索取過同一張資源牌時直接回傳 null，連同一般資源報價一併擋下，避免撤回／被拒後重複開價洗頻。
-    if (mine.some((offer) => (offer.want[wantResource] ?? 0) > 0 && Object.keys(offer.want).length === 1)) {
-      return null;
-    }
     if (mine.some((offer) => (offer.giveGoods?.gold ?? 0) > 0)) return undefined;
 
     const offerGold = surplus >= 2 ? 2 : 1;
