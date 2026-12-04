@@ -165,12 +165,12 @@ export function disruptedTribeEdges(
   if (touched.length === 0) return 0;
   const blocked: BoardModel = { ...free, view: { ...free.view, board: { ...free.view.board, pirate: hex } } };
   const search = searchShips(blocked, playerId, maxShips, { detached: detachedShips(blocked, playerId) });
-  let edges = 0;
+  const edges = new Set<number>();
   for (const route of touched) {
     if (search.distance[route.vertex]! <= route.ships) continue;
-    for (const edge of route.edges) if (free.topo.edges[edge]!.hexes.includes(hex)) edges += 1;
+    for (const edge of route.edges) if (free.topo.edges[edge]!.hexes.includes(hex)) edges.add(edge);
   }
-  return edges;
+  return edges.size;
 }
 
 /**

@@ -837,6 +837,64 @@ describe('Cloth for Catan: the pirate', { timeout: GAME_TIMEOUT }, () => {
     }
     expect(tested).toBeGreaterThan(0);
   });
+
+  it('deduplicates shared bottleneck edges across multiple rival open tribe routes', () => {
+    const empty = emptyBoard();
+    let tested = 0;
+    for (const rivalStart of bigIslandVertices(empty)) {
+      if (tested > 0) break;
+      const b = cloneState(empty);
+      settle(b, 'p2', rivalStart);
+      const m2 = turnFor(b, 'p2').model;
+      const routes = openTribeRoutes(m2, 'p2', 4);
+      if (routes.length < 2) continue;
+      for (let hex = 0; hex < m2.topo.hexes.length && tested === 0; hex++) {
+        if (b.board.layout.terrain[hex] !== 'sea' || b.board.pirate === hex) continue;
+        const blockedModel = { ...m2, view: { ...m2.view, board: { ...m2.view.board, pirate: hex } } };
+        const blockedSearch = searchShips(blockedModel, 'p2', 4);
+        const slowed = routes.filter(
+          (route) =>
+            blockedSearch.distance[route.vertex]! > route.ships &&
+            route.edges.some((edge) => m2.topo.edges[edge]!.hexes.includes(hex)),
+        );
+        if (slowed.length < 2) continue;
+        const perRoute = slowed.map((route) => route.edges.filter((edge) => m2.topo.edges[edge]!.hexes.includes(hex)));
+        const unique = new Set(perRoute.flat());
+        if (perRoute.every((list) => list.length === 1) && unique.size === 1) {
+          const keepVertices = new Set(slowed.slice(0, 2).map((route) => route.vertex));
+          let setup: GameState | null = null;
+          for (const v of bigIslandVertices(b)) {
+            if (v === rivalStart || !isFreeSpot(m2, v)) continue;
+            const probe = cloneState(b);
+            settle(probe, SELF, v);
+            const ownPlan = tribePlans(turnFor(probe)).find((plan) => !keepVertices.has(plan.vertex!));
+            if (!ownPlan) continue;
+            for (const edge of ownPlan.ships!) ship(probe, SELF, edge);
+            const m1 = turnFor(probe, SELF).model;
+            const d1 = searchShips(m1, SELF, 4).distance;
+            if (slowed.slice(0, 2).some((route) => d1[route.vertex]! <= 4)) continue;
+            for (const entry of tribesOf(probe)) if (!keepVertices.has(entry.vertex)) entry.cloth = 0;
+            const linkedIndex = tribesOf(probe).findIndex((entry) => entry.vertex === ownPlan.vertex);
+            clothSlot(probe).links = { [SELF]: [linkedIndex] };
+            setup = probe;
+            break;
+          }
+          if (setup === null) continue;
+          const oneOnly = cloneState(setup);
+          tribesOf(oneOnly).find((entry) => entry.vertex === slowed[1]!.vertex)!.cloth = 0;
+          const none = cloneState(setup);
+          for (const entry of tribesOf(none)) entry.cloth = 0;
+          const sBoth = scoreAt(turnFor(setup), hex);
+          const sOne = scoreAt(turnFor(oneOnly), hex);
+          const sNone = scoreAt(turnFor(none), hex);
+          expect(sBoth).toBeGreaterThan(sNone);
+          expect(sBoth).toBeCloseTo(sOne, 10);
+          tested += 1;
+        }
+      }
+    }
+    expect(tested).toBeGreaterThan(0);
+  });
 });
 
 // ---------------------------------------------------------------------------
