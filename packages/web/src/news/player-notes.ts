@@ -79,16 +79,16 @@ export const PLAYER_NOTES: readonly PlayerNote[] = [
         en: 'Standard computer opponents in The Wonders of Katan keep five-edge routes needed to claim the Grand Monument intact when planning island ship moves.',
       },
       {
-        'zh-Hant': '在海盜巢穴中，簡單與標準電腦對手評估購買戰船的防禦價值時，會把全部已擁有的戰船與手牌騎士一併計入，以估算降低巡航海盜掠奪的效益。',
-        en: 'Easy and standard computer opponents in The Pirate Islands count all owned warships plus held knights when weighing how a new warship reduces cruising pirate losses.',
+        'zh-Hant': '在海盜巢穴中，簡單與標準電腦對手評估為戰船購買發展卡的防禦價值時，會把全部已擁有的戰船與手牌騎士一併計入，以估算降低巡航海盜掠奪的效益。',
+        en: 'Easy and standard computer opponents in The Pirate Islands count all owned warships plus held knights when weighing how buying a development card for a warship reduces cruising pirate losses.',
       },
       {
-        'zh-Hant': '在海盜巢穴中，當自己的堡壘尚未收復且已有可行船線計畫時，若船線上已無可改裝的船或手中騎士已足夠改裝所有現有船線船隻，簡單與標準電腦對手會優先延伸船線而非購買發展卡。',
-        en: 'In The Pirate Islands, while their fortress still stands and a line plan is available, easy and standard computer opponents prioritize extending their ship line over buying development cards when no line ship remains convertible or held knights already cover every convertible ship on the line.',
+        'zh-Hant': '在海盜巢穴中，當自己的堡壘尚未收復且已有可行船線計畫時，若船線上已無可改裝的船或手中騎士已足夠改裝所有現有船線船隻，簡單與標準電腦對手會優先推進船線計畫而非購買發展卡。',
+        en: 'In The Pirate Islands, while their fortress still stands and a ship-line plan is available, easy and standard computer opponents prioritize that line plan over buying development cards when no line ship remains convertible or held knights already cover every convertible ship on the line.',
       },
       {
-        'zh-Hant': '在探險家與海盜中，當無法或不必改由銀行直接以金幣買牌、且距離立即計畫只差一張資源時，「標準」電腦對手會在保留至少一枚過路費金幣的前提下主動以金幣向玩家開價。',
-        en: 'Standard computer opponents in Explorers & Pirates offer gold in trades when one resource short of an immediate plan and a direct bank gold buy is unavailable or skipped, keeping at least one coin for tribute.',
+        'zh-Hant': '在探險家與海盜中，當無法在符合金幣保留條件下直接向銀行買到所缺資源、且距離立即計畫只差一張資源時，「標準」電腦對手會在保留至少一枚過路費金幣的前提下主動以金幣向玩家開價。',
+        en: 'Standard computer opponents in Explorers & Pirates offer gold in trades when one resource short of an immediate plan and unable to buy that resource directly from the bank while meeting the gold reserve, keeping at least one coin for tribute.',
       },
       {
         'zh-Hant': '在探險家與海盜中，簡單與標準電腦對手會在港口卸下並轉運移民與船員，讓多艘船能接力前往目標。',
