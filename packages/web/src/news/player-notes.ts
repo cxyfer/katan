@@ -59,8 +59,8 @@ export const PLAYER_NOTES: readonly PlayerNote[] = [
         en: 'Easy and standard computer opponents in The Forgotten Tribe plan final gift moves and purchases to close out a win.',
       },
       {
-        'zh-Hant': '在喀坦奇觀中，簡單與標準電腦對手會規劃最後的建造與認領致勝步驟。',
-        en: 'Easy and standard computer opponents in The Wonders of Katan plan final build and claim steps to win the game.',
+        'zh-Hant': '在喀坦奇觀中，簡單與標準電腦對手會規劃最後的奇觀建造、盤面建設或路線致勝收官步驟（包含以銀行交易與發展卡完成的多步奪勝）。',
+        en: 'Easy and standard computer opponents in The Wonders of Katan plan final wonder, building and route plays—including multi-step turns via bank trades and development cards—to win the game.',
       },
       {
         'zh-Hant': '在喀坦奇觀中，簡單與標準電腦對手會拒絕與只差一層就完成奇觀的對手交易。',
