@@ -307,11 +307,14 @@ describe('katanBots provider', () => {
     const legacy = JSON.parse(JSON.stringify(state)) as Record<string, unknown>;
     delete legacy.eventHistory;
     delete legacy.privateFacts;
+    legacy.lastPrivateFacts = [{ seq: 99, token: 'secret:legacy:99', visibleTo: [0] }];
     const restored = legacy as unknown as typeof state;
 
     const restoredView = katanModule.view(restored, seatViewer(0));
     expect(restoredView.events).toEqual(restored.initialEvents);
-    expect(katanModule.hiddenFacts?.(restored).length).toBeGreaterThan(0);
+    expect(katanModule.hiddenFacts?.(restored)).toEqual(
+      expect.arrayContaining([{ id: 'event:99', token: 'secret:legacy:99', visibleTo: [0] }]),
+    );
 
     const p = katanModule.pending(restored)[0]!;
     const cmd = katanModule.sampleCommand!(katanModule.view(restored, seatViewer(p.seat)), p.seat, rngFromInt(12))!;
@@ -319,6 +322,9 @@ describe('katanBots provider', () => {
     expect(applied.ok).toBe(true);
     if (applied.ok) {
       expect(applied.state.eventHistory?.length).toBe(applied.events.length);
+      expect(katanModule.hiddenFacts?.(applied.state)).toEqual(
+        expect.arrayContaining([{ id: 'event:99', token: 'secret:legacy:99', visibleTo: [0] }]),
+      );
     }
   });
 });

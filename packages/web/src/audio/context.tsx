@@ -77,9 +77,6 @@ export function AudioProvider({ engine = SILENT_AUDIO_ENGINE, storage, scene, ch
     for (const type of UNLOCK_EVENTS) document.addEventListener(type, unlock, { capture: true, passive: true });
     return () => {
       unsubscribe();
-      if ((ENGINE_PREF_LISTENERS.get(engine)?.size ?? 0) === 0) {
-        ENGINE_PREFS.delete(engine);
-      }
       for (const type of UNLOCK_EVENTS) document.removeEventListener(type, unlock, { capture: true });
     };
   }, [engine, syncListener]);

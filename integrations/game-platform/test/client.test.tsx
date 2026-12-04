@@ -1236,6 +1236,20 @@ describe('katanClient hosted UI components', () => {
       // replay 桌於靜音狀態將效果音量調至 0 時不可用舊的 muted: false / music 蓋回 live 桌設定
       expect(prefSpy).toHaveBeenLastCalledWith(expect.objectContaining({ muted: true, effects: 0, music: 20 }));
       expect((within(live).getByTestId('sound-mute') as HTMLInputElement).checked).toBe(true);
+
+      // 即使先前先卸載所有桌再開啟新 replay 桌，共用引擎保留的 ENGINE_PREFS 仍不可被失敗寫入前的舊 storage 覆蓋
+      const callCountBeforeReopen = prefSpy.mock.calls.length;
+      rerender(<div data-testid="empty-host" />);
+      rerender(
+        <div data-testid="table-replay-reopened">
+          <katanClient.Table {...common} mode="replay" />
+        </div>,
+      );
+      const reopened = screen.getByTestId('table-replay-reopened');
+      expect(prefSpy.mock.calls.length).toBe(callCountBeforeReopen);
+      fireEvent.click(within(reopened).getByTestId('tool-tab-sound'));
+      expect((within(reopened).getByTestId('sound-mute') as HTMLInputElement).checked).toBe(true);
+      expect((within(reopened).getByTestId('sound-music') as HTMLInputElement).value).toBe('20');
     } finally {
       storageSpy.mockRestore();
       prefSpy.mockRestore();

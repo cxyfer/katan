@@ -540,7 +540,7 @@ function apply(prev: KatanHostedState, seat: SeatId, cmd: KatanCommand): ApplyRe
       ...prev,
       rngState: nextState(),
       eventHistory: [...(prev.eventHistory ?? []), ...events],
-      privateFacts: [...(prev.privateFacts ?? []), ...lastPrivateFacts],
+      privateFacts: [...storedPrivateFacts(prev), ...lastPrivateFacts],
       lastPrivateFacts,
       recentAccepted,
       game: nextGame,
@@ -874,6 +874,10 @@ function outcome(s: KatanHostedState): Outcome | null {
   };
 }
 
+function storedPrivateFacts(s: KatanHostedState): KatanPrivateEventFact[] {
+  return s.privateFacts ?? s.lastPrivateFacts ?? [];
+}
+
 function hiddenFacts(s: KatanHostedState): HiddenFact[] {
   const facts: HiddenFact[] = s.seatToPlayerId.map((_, seat) => ({
     id: `hand:${seat}`,
@@ -885,7 +889,7 @@ function hiddenFacts(s: KatanHostedState): HiddenFact[] {
     token: deckSecretToken(s),
     visibleTo: [],
   });
-  for (const evFact of s.privateFacts ?? []) {
+  for (const evFact of storedPrivateFacts(s)) {
     facts.push({
       id: `event:${evFact.seq}`,
       token: evFact.token,
