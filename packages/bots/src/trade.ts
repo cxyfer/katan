@@ -177,6 +177,16 @@ function responders(view: GameView, offer: Offer): string[] {
   return view.players.map((player) => player.id).filter((id) => id !== offer.from);
 }
 
+/** 報價挑選與過濾選項（由策略骨架依模組鉤子傳入）。 */
+export interface TradePolicyOptions {
+  readonly allow?: (
+    partnerId: string,
+    give: Partial<Record<CardKind, number>>,
+    receive: Partial<Record<CardKind, number>>,
+  ) => boolean;
+  readonly keep?: (command: Command) => boolean;
+}
+
 /**
  * 自己報價的下一步：結算、撤回，或回傳 null 繼續等待。只看階段，不看時間。
  */
@@ -186,23 +196,28 @@ export function ownOfferStep(
   offer: Offer,
   phase: OfferPhase,
   canSettle: boolean,
+  options?: TradePolicyOptions,
 ): Command | null {
   const withdraw: Command = { type: 'trade.withdraw', offerId: offer.id };
   if (!canSettle || !canAfford(economy.hand, offer.give)) return withdraw;
+  if (options?.keep && !options.keep({ type: 'trade.settle', offerId: offer.id })) return withdraw;
   const eligible = responders(view, offer);
   const answered = eligible.every((id) => offer.responses[id] !== undefined);
   const wantTotal = costTotal(offer.want);
   const consenters = eligible
     .filter((id) => offer.responses[id] === 'consented')
+    .filter((id) => !options?.allow || options.allow(id, offer.give, offer.want))
     .map((id) => view.players.find((player) => player.id === id)!)
     // 手牌張數不夠的同意者一定付不起，結算只會被拒。
     .filter((player) => player && player.handSize >= wantTotal)
     .sort((a, b) => a.publicScore - b.publicScore || a.seat - b.seat);
   if (consenters.length > 0 && (phase !== 'collecting' || answered)) {
     const partner = consenters[0]!.id;
-    return offer.to === 'all'
-      ? { type: 'trade.settle', offerId: offer.id, counterparty: partner }
-      : { type: 'trade.settle', offerId: offer.id };
+    const settle: Command =
+      offer.to === 'all'
+        ? { type: 'trade.settle', offerId: offer.id, counterparty: partner }
+        : { type: 'trade.settle', offerId: offer.id };
+    if (!options?.keep || options.keep(settle)) return settle;
   }
   if (answered || phase === 'expired') return withdraw;
   return null;
@@ -303,6 +318,7 @@ export function proposeOffer(
   selfId: string,
   nextCost: Cost,
   maxMissing = 2,
+  options?: TradePolicyOptions,
 ): Command | null {
   const mine = view.offers.filter((offer) => offer.from === selfId && offer.windowId === view.windowId);
   if (mine.length >= MAX_OFFERS_PER_WINDOW || mine.some((offer) => offer.status === 'open')) return null;
@@ -315,12 +331,15 @@ export function proposeOffer(
   if (need < 1 || need > maxMissing) return null;
   const want: Cost = {};
   for (const resource of RESOURCES) if (missing[resource] > 0) want[resource] = missing[resource];
-  // 過剩資源：價值越低越先拿出來交換。
+  // 過剩資源：價值越低越先拿出來交換；有保留規則時不拿出受保護的牌。
   const surplus: Resource[] = [];
   const order = RESOURCES.slice().sort((a, b) => economy.weights[a] - economy.weights[b]);
   for (const resource of order) {
     const extra = economy.hand[resource] - (nextCost[resource] ?? 0);
-    for (let i = 0; i < extra; i++) surplus.push(resource);
+    for (let i = 0; i < extra; i++) {
+      if (options?.keep && !options.keep({ type: 'trade.offer', to: 'all', give: { [resource]: i + 1 }, want })) break;
+      surplus.push(resource);
+    }
   }
   if (surplus.length < need) return null;
   // 先提 1:1；同條件已被拒時多給一張。
@@ -329,7 +348,17 @@ export function proposeOffer(
     const give: Cost = {};
     for (const resource of surplus.slice(0, count)) give[resource] = (give[resource] ?? 0) + 1;
     if (mine.some((offer) => sameTerms(offer.give, give) && sameTerms(offer.want, want))) continue;
-    return { type: 'trade.offer', to: 'all', give, want };
+    let to: string = 'all';
+    if (options?.allow && !others.every((player) => options.allow!(player.id, give, want))) {
+      const safe = others
+        .filter((player) => player.handSize > 0 && options.allow!(player.id, give, want))
+        .sort((a, b) => a.publicScore - b.publicScore || b.handSize - a.handSize || a.seat - b.seat);
+      if (safe.length === 0) continue;
+      to = safe[0]!.id;
+    }
+    const command: Command = { type: 'trade.offer', to, give, want };
+    if (options?.keep && !options.keep(command)) continue;
+    return command;
   }
   return null;
 }

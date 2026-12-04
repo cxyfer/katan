@@ -15,7 +15,9 @@
  */
 
 import {
+  CARD_KINDS,
   COSTS,
+  RESOURCES,
   SHIP_COST,
   WONDER_LEVELS,
   WONDERS,
@@ -24,6 +26,7 @@ import {
   type WonderDef,
   type WonderId,
 } from '@katan/rules';
+import { canPlay } from '../../../base/cards.ts';
 import { robberCandidates } from '../../../base/robber.ts';
 import {
   isFreeSpot,
@@ -37,17 +40,19 @@ import {
 import {
   addCosts,
   canAfford,
+  deficitOf,
   etaRounds,
-  hurts,
   PIP_VALUE,
   productionValue,
   scaleCost,
   settlementSpotValue,
   type Cost,
   type Economy,
+  type Hand,
   type Plan,
 } from '../../../economy.ts';
-import { ownOpenOffers } from '../../../trade.ts';
+import { roadEdgesOf, shipEdgesOf, shipsLeft } from '../../../sea.ts';
+import { bankTradeToward, ownOpenOffers } from '../../../trade.ts';
 import type { BasePending, BotCommand, PlanInput, Scored, TurnContext } from '../../types.ts';
 import { moduleHints, moduleView } from '../../view.ts';
 import { claimedIslands, ETA_PER_ROAD, islandBonusVp, PLANS_KEPT } from '../plan.ts';
@@ -291,20 +296,192 @@ function claimStep(turn: TurnContext): BotCommand | null {
   return wonder === null ? null : { type: 'wonder.choose', wonder };
 }
 
-/** 行動階段接管：致勝的一步，其次認領（含 standard 的例外）；其他情況回 undefined，照常走 base。 */
+/** 行動階段接管：致勝的一步、多步致勝收官，其次認領（含 standard 的例外）；其他情況回 undefined，照常走 base。 */
 export function wondersPhase(turn: TurnContext): BotCommand | undefined {
   if (!isWondersScenario(turn.model)) return undefined;
-  return wonderWinningStep(turn) ?? claimStep(turn) ?? undefined;
+  return (
+    wonderWinningStep(turn) ??
+    winningBankTrade(turn) ??
+    winningYearOfPlenty(turn) ??
+    winningRoadBuilding(turn) ??
+    claimStep(turn) ??
+    undefined
+  );
 }
 
-/** Road Building 的免費路線能直接獲勝時搶先回答；其他情況回 undefined，照常走 base。 */
+/** 致勝多步搶答：豐收之年拿取湊齊立即獲勝建造的牌，或 Road Building 的免費路線在 2 步內奪取最長路線／解鎖立即獲勝建造。 */
 export function wondersAnswerPending(turn: TurnContext, pending: BasePending): BotCommand | undefined {
   const { view, model, ctx } = turn;
-  if (!isWondersScenario(model) || pending.kind !== 'freeRoads' || pending.actor !== ctx.selfId) return undefined;
-  // `legalRoads` 不扣道路存量。
-  const roads = roadStockLeft(view, ctx.selfId) > 0 ? (view.hints?.legalRoads ?? []) : [];
+  if (!isWondersScenario(model)) return undefined;
+  if (pending.kind === 'yearOfPlenty' && pending.actor === ctx.selfId) {
+    const costs = winningCosts(turn, false);
+    for (const limit of [1, 2]) {
+      if (limit > pending.remaining) break;
+      for (const cost of costs) {
+        const missing = deficitOf(turn.economy.hand, cost);
+        const need = RESOURCES.reduce((sum, resource) => sum + (missing[resource] ?? 0), 0);
+        if (need !== limit || !RESOURCES.every((resource) => view.bank[resource] >= (missing[resource] ?? 0))) continue;
+        const resource = RESOURCES.find((kind) => (missing[kind] ?? 0) > 0);
+        if (resource) return { type: 'pending.takeResource', resource };
+      }
+    }
+    return undefined;
+  }
+  if (pending.kind === 'freeRoads' && pending.actor === ctx.selfId) {
+    return winningRouteFirstStep(turn, pending.remaining) ?? undefined;
+  }
+  return undefined;
+}
+
+/** 一次銀行交易就能完成立即致勝建造時送出該交易。 */
+function winningBankTrade(turn: TurnContext): BotCommand | null {
+  const { view, economy, ctx } = turn;
+  for (const cost of winningCosts(turn)) {
+    const missing = deficitOf(economy.hand, cost);
+    const need = RESOURCES.reduce((sum, resource) => sum + (missing[resource] ?? 0), 0);
+    if (need !== 1) continue;
+    const trade = bankTradeToward(view, economy, cost, cost, ctx.selfId);
+    if (trade) return trade;
+  }
+  return null;
+}
+
+/** 銀行有 1–2 張牌能直接湊齊某個立即致勝建造時打出豐收之年。 */
+function winningYearOfPlenty(turn: TurnContext): BotCommand | null {
+  if (!canPlay(turn, 'yearOfPlenty')) return null;
+  const { view, economy } = turn;
+  for (const cost of winningCosts(turn)) {
+    const missing = deficitOf(economy.hand, cost);
+    const need = RESOURCES.reduce((sum, resource) => sum + (missing[resource] ?? 0), 0);
+    if (need >= 1 && need <= 2 && RESOURCES.every((resource) => view.bank[resource] >= (missing[resource] ?? 0))) {
+      return { type: 'dev.playYearOfPlenty' };
+    }
+  }
+  return null;
+}
+
+/** 最多 2 條免費路線就能靠最長貿易路線直接獲勝，或解鎖手牌付得起的立即致勝建造時打出道路建設。 */
+function winningRoadBuilding(turn: TurnContext): BotCommand | null {
+  if (!canPlay(turn, 'roadBuilding')) return null;
+  const { view, model, economy } = turn;
+  const roads = roadStockLeft(view, model.selfId) > 0 ? (view.hints?.legalRoads ?? []) : [];
   const ships = moduleHints(view.hints, 'seafarers')?.legalShips ?? [];
-  return [...on('build.road', roads), ...on('build.ship', ships)].find((command) => winsByCommand(model, command));
+  const capacity = (roads.length > 0 ? economy.left.roads : 0) + (ships.length > 0 ? shipsLeft(model, model.selfId) : 0);
+  const granted = Math.min(2, capacity);
+  if (granted <= 0) return null;
+  return winningRouteFirstStep(turn, granted) ? { type: 'dev.playRoadBuilding' } : null;
+}
+
+/** 放置一條道路或船，並同步更新最長道路持有者與自己的分數（供 1–2 步多步致勝推演使用）。 */
+function withAppliedRoute(
+  model: BoardModel,
+  command: BotCommand,
+  baseLengths: ReadonlyMap<string, number>,
+): BoardModel {
+  const isShip = command.type === 'build.ship';
+  const { edge } = command as unknown as { edge: number };
+  const next = withRoute(model, edge, isShip);
+  const holder = longestRoadAfter(model.view, (playerId) =>
+    playerId === model.selfId ? routeLength(next, playerId) : (baseLengths.get(playerId) ?? 0),
+  );
+  const swing = (Number(holder === model.selfId) - Number(model.view.awards.longestRoad === model.selfId)) * LONGEST_ROAD_VP;
+  if (swing === 0 && holder === model.view.awards.longestRoad) return next;
+  const players = next.view.players.map((player) =>
+    player.id === model.selfId
+      ? {
+          ...player,
+          publicScore: player.publicScore + swing,
+          ...(player.ownScore === undefined ? {} : { ownScore: player.ownScore + swing }),
+        }
+      : player,
+  );
+  return {
+    ...next,
+    view: {
+      ...next.view,
+      awards: { ...next.view.awards, longestRoad: holder },
+      players,
+    },
+  };
+}
+
+function connectedFreeSpots(model: BoardModel, selfId: string): number[] {
+  const out: number[] = [];
+  for (let vertex = 0; vertex < model.topo.vertices.length; vertex++) {
+    if (!isFreeSpot(model, vertex)) continue;
+    if (model.topo.vertices[vertex]!.edges.some((edge) => model.view.board.roads[edge]?.player === selfId)) {
+      out.push(vertex);
+    }
+  }
+  return out;
+}
+
+function hasUnlockedWinningBuild(model: BoardModel, economy: Economy): boolean {
+  const { hand, left } = economy;
+  const own = ownWonder(model);
+  if (own && canAfford(hand, own.def.cost) && winsWithLevel(model)) return true;
+  if (left.cities > 0 && canAfford(hand, COSTS.city)) {
+    for (let vertex = 0; vertex < model.view.board.buildings.length; vertex++) {
+      const building = model.view.board.buildings[vertex];
+      if (building && building.player === model.selfId && !building.city && winsByCommand(model, { type: 'build.city', vertex })) {
+        return true;
+      }
+    }
+  }
+  if (left.settlements > 0 && canAfford(hand, COSTS.settlement)) {
+    for (const vertex of connectedFreeSpots(model, model.selfId)) {
+      if (winsByCommand(model, { type: 'build.settlement', vertex })) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * 找出在 `remaining` 步（1 或 2 條免費路線）內能直接靠最長貿易路線獲勝、或解鎖手牌付得起的立即致勝建造的
+ * 第一條路線；找不到時回 null。
+ */
+function winningRouteFirstStep(turn: TurnContext, remaining: number): BotCommand | null {
+  if (remaining <= 0) return null;
+  const { view, model, economy } = turn;
+  const wonders = wondersOf(model);
+  if (!wonders) return null;
+  const myLevel = wonders.levels[model.selfId] ?? 0;
+  const own = ownWonder(model);
+  const canLeadToWin =
+    leads(wonders, model.selfId, myLevel) ||
+    (own !== null && canAfford(economy.hand, own.def.cost) && leads(wonders, model.selfId, myLevel + 1));
+  if (!canLeadToWin) return null;
+
+  const roads1 = roadStockLeft(view, model.selfId) > 0 ? (view.hints?.legalRoads ?? []) : [];
+  const ships1 = moduleHints(view.hints, 'seafarers')?.legalShips ?? [];
+  const routes1 = [...on('build.road', roads1), ...on('build.ship', ships1)];
+  if (routes1.length === 0) return null;
+
+  const baseLengths = new Map<string, number>();
+  for (const player of view.players) {
+    if (player.id !== model.selfId) baseLengths.set(player.id, routeLength(model, player.id));
+  }
+
+  for (const cmd1 of routes1) {
+    if (winsByCommand(model, cmd1)) return cmd1;
+  }
+  const models1 = routes1.map((cmd1) => ({ cmd1, model1: withAppliedRoute(model, cmd1, baseLengths) }));
+  for (const { cmd1, model1 } of models1) {
+    if (hasUnlockedWinningBuild(model1, economy)) return cmd1;
+  }
+  if (remaining < 2) return null;
+
+  for (const { cmd1, model1 } of models1) {
+    const roads2 = roadStockLeft(model1.view, model.selfId) > 0 ? roadEdgesOf(model1, model.selfId) : [];
+    const ships2 = shipsLeft(model1, model.selfId) > 0 ? shipEdgesOf(model1, model.selfId) : [];
+    const routes2 = [...on('build.road', roads2), ...on('build.ship', ships2)];
+    for (const cmd2 of routes2) {
+      if (winsByCommand(model1, cmd2)) return cmd1;
+      const model2 = withAppliedRoute(model1, cmd2, baseLengths);
+      if (hasUnlockedWinningBuild(model2, economy)) return cmd1;
+    }
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -328,6 +505,10 @@ export function wonderLevelPlans({ model, base }: PlanInput): Plan[] {
   ];
 }
 
+function offerOf(turn: TurnContext, offerId: string) {
+  return turn.view.offers.find((offer) => offer.id === offerId);
+}
+
 /** 這個指令要花掉的牌；不花牌的指令回 null。 */
 function spendOf(turn: TurnContext, command: BotCommand): Cost | null {
   switch (command.type) {
@@ -345,27 +526,70 @@ function spendOf(turn: TurnContext, command: BotCommand): Cost | null {
       const { give } = command as unknown as { give: keyof Cost };
       return { [give]: turn.economy.rates[give] ?? 0 };
     }
+    case 'trade.offer': {
+      const { give } = command as unknown as { give?: Cost };
+      return give ?? null;
+    }
+    case 'trade.respond': {
+      const { offerId, response } = command as unknown as { offerId: string; response: string };
+      if (response !== 'consented') return null;
+      return offerOf(turn, offerId)?.want ?? null;
+    }
+    case 'trade.settle': {
+      const { offerId } = command as unknown as { offerId: string };
+      const offer = offerOf(turn, offerId);
+      if (!offer) return null;
+      return offer.from === turn.ctx.selfId ? offer.give : offer.want;
+    }
     default:
       return null;
   }
 }
 
-/** 現在合法、有棋子、做了就獲勝的建造各自的費用（不看手牌付不付得起）。 */
-function winningCosts(turn: TurnContext): Cost[] {
+/** 現在合法、有棋子、做了就獲勝的建造各自的費用（不看手牌付不付得起）。`fromHints = false` 用在待決效果中。 */
+function winningCosts(turn: TurnContext, fromHints = true): Cost[] {
   const { view, model, economy } = turn;
-  const { hints } = view;
-  if (!hints) return [];
   const { left } = economy;
   const own = ownWonder(model);
   const level = own && winsWithLevel(model) ? [own.def.cost] : [];
-  const options: readonly (readonly [BotCommand[], Cost])[] = [
-    [at('build.city', left.cities > 0 ? hints.legalCities : []), COSTS.city],
-    [at('build.settlement', left.settlements > 0 ? hints.legalSettlements : []), COSTS.settlement],
-    [on('build.road', left.roads > 0 ? hints.legalRoads : []), COSTS.road],
+  let cities: number[] = [];
+  let settlements: number[] = [];
+  let roads: number[] = [];
+  let ships: number[] = [];
+  if (fromHints) {
+    const { hints } = view;
+    if (!hints) return level;
+    cities = left.cities > 0 ? hints.legalCities : [];
+    settlements = left.settlements > 0 ? hints.legalSettlements : [];
+    roads = left.roads > 0 ? hints.legalRoads : [];
     // `legalShips` 已扣船的存量。
-    [on('build.ship', moduleHints(hints, 'seafarers')?.legalShips ?? []), SHIP_COST],
+    ships = moduleHints(hints, 'seafarers')?.legalShips ?? [];
+  } else {
+    if (left.cities > 0) {
+      view.board.buildings.forEach((building, vertex) => {
+        if (building && building.player === model.selfId && !building.city) cities.push(vertex);
+      });
+    }
+    if (left.settlements > 0) settlements = connectedFreeSpots(model, model.selfId);
+    if (left.roads > 0) roads = roadEdgesOf(model, model.selfId);
+    if (shipsLeft(model, model.selfId) > 0) ships = shipEdgesOf(model, model.selfId);
+  }
+  const options: readonly (readonly [BotCommand[], Cost])[] = [
+    [at('build.city', cities), COSTS.city],
+    [at('build.settlement', settlements), COSTS.settlement],
+    [on('build.road', roads), COSTS.road],
+    [on('build.ship', ships), SHIP_COST],
   ];
   return [...level, ...options.flatMap(([commands, cost]) => (commands.some((command) => winsByCommand(model, command)) ? [cost] : []))];
+}
+
+function handAfterTrade(hand: Hand, give: Cost, receive: Cost): Hand {
+  const out = { ...hand };
+  for (const kind of CARD_KINDS) {
+    const next = (hand[kind] ?? 0) + (receive[kind] ?? 0) - (give[kind] ?? 0);
+    if (next > 0 || kind in hand) out[kind] = next;
+  }
+  return out;
 }
 
 /**
@@ -388,10 +612,20 @@ function tradesTowardWin(turn: TurnContext, give: CardKind, receive: CardKind): 
   });
 }
 
+function hurtsWonder(economy: Economy, wonderCost: Cost, spend: Cost): boolean {
+  return CARD_KINDS.some((kind) => {
+    const need = wonderCost[kind] ?? 0;
+    const cost = spend[kind] ?? 0;
+    if (need <= 0 || cost <= 0) return false;
+    const held = economy.hand[kind] ?? 0;
+    return held - cost < Math.min(held, need);
+  });
+}
+
 /**
  * 保留奇觀費用（`keepCandidate`）：自己持有未完成的奇觀、下一層的 ETA 不超過 `WONDER_KEEP_ETA` 時，擋掉會讓
- * 已持有的下一層費用減少的建造與銀行交易。當場致勝的指令一律放行；銀行交易只在它通往一個獲勝的建造時放行
- * （`tradesTowardWin`）。
+ * 已持有的下一層費用減少的建造、銀行交易與國內交易。當場致勝的指令一律放行；銀行交易只在它通往一個獲勝的
+ * 建造時放行（`tradesTowardWin`）。
  */
 export function wonderKeepCandidate(turn: TurnContext, command: BotCommand): boolean {
   const { model } = turn;
@@ -400,10 +634,21 @@ export function wonderKeepCandidate(turn: TurnContext, command: BotCommand): boo
   const spend = spendOf(turn, command);
   if (!spend) return true;
   const { economy } = turn;
-  if (wonderEta(model, economy, own.def, 1) > WONDER_KEEP_ETA || !hurts(economy, own.def.cost, spend)) return true;
-  if (command.type !== 'trade.bank') return winsByCommand(model, command);
-  const { give, receive } = command as unknown as { give: CardKind; receive: CardKind };
-  return tradesTowardWin(turn, give, receive);
+  if (wonderEta(model, economy, own.def, 1) > WONDER_KEEP_ETA || !hurtsWonder(economy, own.def.cost, spend)) return true;
+  if (command.type === 'trade.bank') {
+    const { give, receive } = command as unknown as { give: CardKind; receive: CardKind };
+    return tradesTowardWin(turn, give, receive);
+  }
+  if (command.type === 'trade.settle') {
+    const { offerId } = command as unknown as { offerId: string };
+    const offer = offerOf(turn, offerId);
+    if (offer) {
+      const receive = offer.from === turn.ctx.selfId ? offer.want : offer.give;
+      const after = handAfterTrade(economy.hand, spend, receive);
+      if (winningCosts(turn).some((cost) => canAfford(after, cost))) return true;
+    }
+  }
+  return winsByCommand(model, command);
 }
 
 // ---------------------------------------------------------------------------
@@ -631,4 +876,37 @@ export function wonderDefenseCandidates(turn: TurnContext): Scored<number>[] {
     }
     return pips > 0 ? [{ item, score: score + WONDER_THREAT_WEIGHT * pips }] : [];
   });
+}
+
+/**
+ * 喀坦奇觀的國內交易守門（`BotTradeHooks.allowTrade`）：
+ * 對手的奇觀層數已達第 3 層（再蓋一層就贏）時一律拒絕交易，即使公開分數尚未接近目標分。
+ */
+export function wonderAllowTrade(
+  turn: TurnContext,
+  partnerId: string,
+  _give: Partial<Record<CardKind, number>>,
+  _receive: Partial<Record<CardKind, number>>,
+): boolean {
+  const wonders = wondersOf(turn.model);
+  if (!wonders) return true;
+  return (wonders.levels[partnerId] ?? 0) < WONDER_THREAT_LEVEL;
+}
+
+const MONUMENT_ROUTE = WONDERS.find((wonder) => wonder.id === 'grandMonument')?.condition.route ?? 5;
+
+/**
+ * 這條邊是否為巨像（`grandMonument`）認領條件所需的 5 段路線所不可或缺：
+ * 僅在喀坦奇觀劇本、自己尚未認領奇觀、`grandMonument` 仍無人持有、且移除該邊會讓路線長度
+ * 從至少 5 降到低於 5 時回傳 true。
+ */
+export function isWonderProtectedEdge(model: BoardModel, selfId: string, edge: number): boolean {
+  const wonders = wondersOf(model);
+  if (!wonders || wonders.owned[selfId] || isHeld(wonders, 'grandMonument')) return false;
+  if (model.view.board.roads[edge]?.player !== selfId) return false;
+  if (routeLength(model, selfId) < MONUMENT_ROUTE) return false;
+  const roads = model.view.board.roads.slice();
+  roads[edge] = null;
+  const without: BoardModel = { ...model, view: { ...model.view, board: { ...model.view.board, roads } } };
+  return routeLength(without, selfId) < MONUMENT_ROUTE;
 }

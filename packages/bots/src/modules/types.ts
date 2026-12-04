@@ -160,6 +160,21 @@ export interface BotTradeHooks {
    * 不認識的 good 回 undefined；認識但不願估值回 null（報價一律拒絕）。不得消耗亂數。
    */
   goodValue?(turn: TurnContext, good: string, amount: number, side: 'receive' | 'pay'): number | null | undefined;
+  /**
+   * 是否允許與 `partnerId` 進行國內交易（從自己角度：付出 `give`、換進 `receive`）。
+   * 任一模組回 false 就拒絕；沒有模組定義時骨架不呼叫，也不消耗亂數。不得消耗亂數。
+   */
+  allowTrade?(
+    turn: TurnContext,
+    partnerId: string,
+    give: Partial<Record<CardKind, number>>,
+    receive: Partial<Record<CardKind, number>>,
+  ): boolean;
+  /**
+   * 模組自訂的主動開價（`actionDecision` 第 5 步，在 base `proposeOffer` 之前依模組順序詢問；第一個非 undefined 勝出）。
+   * 回 null 表示歸自己管但這次不開價（不退回 base，繼續後續決策）；沒有模組定義或都回 undefined 時照常走 base。
+   */
+  proposeOffer?(turn: TurnContext, plan: Plan): BotCommand | null | undefined;
 }
 
 export interface BotModule {
