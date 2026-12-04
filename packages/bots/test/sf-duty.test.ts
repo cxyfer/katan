@@ -618,7 +618,7 @@ describe('module registration (SF-1)', () => {
 
   it('hooks nothing the skeleton never calls', () => {
     const module = BOT_MODULES.get('seafarers')!;
-    for (const hook of ['endWindow', 'rescore', 'trade'] as const) expect(hook in module).toBe(false);
+    for (const hook of ['endWindow', 'rescore'] as const) expect(hook in module).toBe(false);
     for (const hook of ['cardKinds', 'rates', 'weights', 'hexYield', 'vertexBlocker', 'routeEdge']) {
       expect(module.economy && hook in module.economy).toBeFalsy();
     }
@@ -630,8 +630,9 @@ describe('module registration (SF-1)', () => {
     expect(typeof module.answerPending).toBe('function');
     // 世外部落（SB4）起提供：必勝的拿禮物步（移船或造船）接管行動階段。
     expect(typeof module.phase).toBe('function');
-    // 喀坦奇觀（SB6）起提供：保留蓋層費用（N7）。
+    // 喀坦奇觀（SB6）起提供：保留蓋層費用（N7）與第 3 層交易守門（S8）。
     expect(typeof module.keepCandidate).toBe('function');
+    expect(typeof module.trade?.allowTrade).toBe('function');
     // 海盜巢穴（SB7a）起提供：還沒收復的堡壘不產出、不能升級。
     expect(typeof module.economy?.vertexLocked).toBe('function');
   });
