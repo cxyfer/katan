@@ -914,6 +914,8 @@ describe('Cloth for Catan: the pirate', { timeout: GAME_TIMEOUT }, () => {
         const openAfter = openTribeRoutes(m2, 'p2', 4);
         const hex = m2.topo.edges[nextEdge]!.hexes.find((h) => {
           if (withShip.board.layout.terrain[h] !== 'sea' || withShip.board.pirate === h) return false;
+          // step0 已經占住一條邊，共享 step0 與 nextEdge 的海格從這個船端只會有 nextEdge 一條 frontier 邊。
+          if (!m2.topo.edges[step0]!.hexes.includes(h)) return false;
           const blocked = disruptedTribeEdges(m2, 'p2', openAfter, h, 4);
           return blocked.size === 1 && blocked.has(nextEdge);
         });
@@ -937,8 +939,13 @@ describe('Cloth for Catan: the pirate', { timeout: GAME_TIMEOUT }, () => {
         if (setup === null) continue;
         const frontierOnly = cloneState(setup);
         for (const entry of tribesOf(frontierOnly)) entry.cloth = 0;
-        // frontier 已計過 nextEdge（+1.5），與部落航線合併後不可重複累加或超過單一對手上限。
-        expect(scoreAt(turnFor(setup), hex)).toBeCloseTo(scoreAt(turnFor(frontierOnly), hex), 10);
+        const noShip = cloneState(frontierOnly);
+        noShip.board.roads[step0] = null;
+        const gainFrontier = scoreAt(turnFor(frontierOnly), hex) - scoreAt(turnFor(noShip), hex);
+        const gainWithTribe = scoreAt(turnFor(setup), hex) - scoreAt(turnFor(noShip), hex);
+        // frontier 只有 nextEdge 一條（未達上限 2），與部落航線合併後仍只計一次，不可重複累加。
+        expect(gainFrontier).toBeCloseTo(1.5, 10);
+        expect(gainWithTribe).toBeCloseTo(gainFrontier, 10);
         tested += 1;
       }
     }
