@@ -9,7 +9,7 @@ import { interpolate, type Locale, type SendResult, type TableSeat } from '@plat
 import { resolvePortalTarget } from '@katan/web/hosted';
 import katanEntry, { getAudioEngine, katanClient } from '../src/client.tsx';
 import { KATAN_MESSAGES } from '../src/messages.ts';
-import { GAME_ID, RULESET_BASE, katanModule, type KatanCommand, type KatanHostedState } from '../src/module.ts';
+import { GAME_ID, RULESET_BASE, katanModule, type KatanCommand, type KatanHostedState, type KatanHostedView } from '../src/module.ts';
 
 // jsdom 缺少 matchMedia / ResizeObserver / scrollTo；比照 @katan/web 測試環境提供最小實作，
 // 並強制 ?renderer=svg 避免載入無 WebGL 的 3D Canvas。
@@ -1369,7 +1369,15 @@ describe('katanClient hosted UI components', () => {
 
   it('clears unknown command state on matchTag change and ignores late send resolution from the previous match', async () => {
     const seats = makeSeats(3);
-    const { state } = advancePastSetup(71);
+    let state = katanModule.setup(RULESET_BASE, { setupMode: 'fixed', orderMode: 'join' }, 3, seedFromString('match-epoch-switch'));
+    const rng = rngFromInt(71);
+    for (let i = 0; i < 12; i++) {
+      const p = katanModule.pending(state)[0]!;
+      const cmd = katanModule.sampleCommand!(katanModule.view(state, seatViewer(p.seat)), p.seat, rng)!;
+      const r = katanModule.apply(state, p.seat, cmd);
+      if (!r.ok) throw new Error(r.code);
+      state = r.state;
+    }
     const viewA: KatanHostedView = { ...katanModule.view(state, seatViewer(0)), matchTag: 'match-a', seq: 25 };
     const viewB: KatanHostedView = { ...katanModule.view(state, seatViewer(0)), matchTag: 'match-b', seq: 1 };
     const viewC: KatanHostedView = { ...katanModule.view(state, seatViewer(0)), matchTag: 'match-c', seq: 1 };
