@@ -30,7 +30,7 @@ const CK_TOOL = { id: 'citiesKnights', label: 'ck.panel.title', icon: 'shield' }
 const SOUND_TOOL = { id: 'sound', label: 'audio.settings', icon: 'sound' } as const;
 type Tool = (typeof TOOLS)[number]['id'] | typeof CK_TOOL.id | typeof SOUND_TOOL.id;
 
-let lastActivePortalRoot: HTMLElement | null = null;
+let lastActivePortalRoot: Element | null = null;
 
 /** 次要面板保留掛載，開關與切換都不丟失交易表單等區域草稿。 */
 export function GameTools({ controller, hosted = false, fullscreen }: {
