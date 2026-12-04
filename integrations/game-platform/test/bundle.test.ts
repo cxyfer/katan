@@ -89,10 +89,24 @@ describe('hosted bundle isolation & build output', () => {
       expect(combinedCss).not.toContain(':root');
       expect(combinedCss).not.toContain('#root');
 
-      const assetsDir = join(bundleRoot, 'client', 'assets');
-      expect(existsSync(assetsDir)).toBe(true);
-      const assets = readdirSync(assetsDir);
-      expect(assets.some((name) => /^board-atlas-.*\.svg$/.test(name))).toBe(true);
+      const clientDir = join(bundleRoot, 'client');
+      const clientJsFiles = readdirSync(clientDir).filter((name) => name.endsWith('.js'));
+      const jsChunks = clientJsFiles.map((name) => readFileSync(join(clientDir, name), 'utf8'));
+      for (const chunk of jsChunks) {
+        expect(chunk).not.toContain('jsxDEV');
+        expect(chunk).not.toContain('react/jsx-dev-runtime');
+      }
+
+      const assetsDir = join(clientDir, 'assets');
+      const hasAtlasAsset =
+        existsSync(assetsDir) && readdirSync(assetsDir).some((name) => /^board-atlas-.*\.svg$/.test(name));
+      const hasInlinedAtlasSvg = jsChunks.some((chunk) => {
+        const match = /data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)/.exec(chunk);
+        if (!match) return false;
+        const decoded = Buffer.from(match[1]!, 'base64').toString('utf8');
+        return decoded.includes('<svg') && decoded.includes('viewBox');
+      });
+      expect(hasAtlasAsset || hasInlinedAtlasSvg).toBe(true);
     } finally {
       rmSync(outDir, { recursive: true, force: true });
     }

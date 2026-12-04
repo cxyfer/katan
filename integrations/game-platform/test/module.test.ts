@@ -207,13 +207,13 @@ describe('katanModule SDK contract', () => {
     const viewLeaks = checkRedaction(leakyViewMod, afterStealState, { seatCount: 3, events: stealEvents });
     expect(viewLeaks.some((l) => l.viewer === 'seat:2' && l.where === 'view' && l.factId === 'hand:0')).toBe(true);
 
-    // 反向 2：若 redact 未剝除私有事件欄位，checkRedaction 必須抓到
+    // 反向 2：若 redact 對未授權座位未剝除私有事件欄位（spectator 仍正常遮蔽），checkRedaction 必須抓到
     const leakyEventMod: GameModule<KatanHostedState, KatanCommand, KatanHostedView, GameEvent> = {
       ...katanModule,
-      redact: (e) => e,
+      redact: (e, viewer) => (viewer.kind === 'spectator' ? katanModule.redact(e, viewer) : e),
     };
     const eventLeaks = checkRedaction(leakyEventMod, afterStealState, { seatCount: 3, events: stealEvents });
-    expect(eventLeaks.some((l) => l.where === 'event')).toBe(true);
+    expect(eventLeaks.some((l) => l.viewer === 'seat:2' && l.where === 'event')).toBe(true);
   });
 
   it('emits optional: true trade.respond pending for eligible non-active seats and clears after withdraw/settle', () => {
