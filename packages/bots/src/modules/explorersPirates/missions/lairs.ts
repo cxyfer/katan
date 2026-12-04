@@ -122,8 +122,14 @@ export function hasBetterCrewUse(ep: EpView, me: string, excludeHex: number): bo
   return ep.missions.includes('spices') && farmsToCrew(ep, me).length > 0;
 }
 
+/** 是否值得在此巢穴降落 crew（`targets`、`here`、`free` 與 `harborStaging` 共用，避免目標與登陸不一致而來回繞圈）。 */
+export function canDropOnLair(ep: EpView, me: string, standard: boolean, site: LairSite): boolean {
+  if (!standard) return true;
+  return !(site.crews.length === 1 && site.crews.includes(me) && hasBetterCrewUse(ep, me, site.hex));
+}
+
 /** 還需要補 crew 的任務總缺口。 */
-function crewNeedCount(ep: EpView, me: string): number {
+export function crewNeedCount(ep: EpView, me: string): number {
   const lairs = ep.missions.includes('lairs') ? openLairs(ep).reduce((sum, site) => sum + CREWS_NEEDED - site.crews.length, 0) : 0;
   const farms = ep.missions.includes('spices') ? farmsToCrew(ep, me).length : 0;
   return lairs + farms;
@@ -142,6 +148,7 @@ function targets(f: Fleet, ship: EpShipView): ReadonlyMap<number, MissionTarget>
   };
   if (ship.cargo.includes('crew')) {
     for (const site of open) {
+      if (!canDropOnLair(g.ep, f.me, f.standard, site)) continue;
       const value = f.standard ? lairDropScore(f.me, site) : 1;
       for (const edge of edgesAround(g, site.hex)) add(edge, 'lair', value);
     }
@@ -167,7 +174,9 @@ function targets(f: Fleet, ship: EpShipView): ReadonlyMap<number, MissionTarget>
 export const lairsMission: Mission = {
   id: 'lairs',
   targets,
-  here: (f, ship) => ship.cargo.includes('crew') && hexesAt(f.g, ship).some((hex) => openLairs(f.g.ep).some((site) => site.hex === hex)),
+  here: (f, ship) =>
+    ship.cargo.includes('crew') &&
+    hexesAt(f.g, ship).some((hex) => openLairs(f.g.ep).some((site) => site.hex === hex && canDropOnLair(f.g.ep, f.me, f.standard, site))),
   free(f, hints) {
     const { ep } = f.g;
     const openSites = openLairs(ep);
@@ -176,11 +185,7 @@ export const lairsMission: Mission = {
     for (const info of hints.ships) {
       const candidates = info.dropCrew
         .filter((candidate) => open.includes(candidate))
-        .filter((candidate) => {
-          if (!f.standard) return true;
-          const site = openSites.find((entry) => entry.hex === candidate)!;
-          return !(site.crews.length === 1 && site.crews.includes(f.me) && hasBetterCrewUse(ep, f.me, candidate));
-        })
+        .filter((candidate) => canDropOnLair(ep, f.me, f.standard, openSites.find((entry) => entry.hex === candidate)!))
         .sort((a, b) => {
           if (!f.standard) return crewsAt(f, b) - crewsAt(f, a);
           const sa = openSites.find((entry) => entry.hex === a)!;

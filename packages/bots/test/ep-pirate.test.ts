@@ -256,4 +256,50 @@ describe('hero crew optimization (lairs.ts)', () => {
     const fleetCapture = fleetOf(turnContext(vCapture, ctxFor(me), 'standard'), epGeometry(vCapture, epView(vCapture))!);
     expect(lairsMission.free(fleetCapture, hintsOf(vCapture))).toEqual({ type: 'ep.dropCrew', ship: ship.id, hex: adjHex });
   });
+
+  it('keeps targets, here, and free consistent for a 1/3 own-only lair to avoid target oscillation', () => {
+    const { state, me } = toAction(PROFILE, 3, 1);
+    const slot = slotOf(state);
+    enterMovement(state, null);
+    const ship = slot.ships.find((entry) => entry.player === me)!;
+    ship.cargo = ['crew'];
+    const topo = getTopology(state.board.layout.topologyId);
+    const adjHex = topo.edges[ship.edge]!.vertices.flatMap((v) => topo.vertices[v]!.hexes)[0]!;
+    const touches = (edge: number, hex: number) => topo.edges[edge]!.vertices.some((v) => topo.vertices[v]!.hexes.includes(hex));
+    const otherHex = topo.hexes.findIndex((_, hex) => hex !== adjHex && !touches(ship.edge, hex));
+    slot.sites.push({ hex: adjHex, kind: 'lair', crews: [me], captured: false });
+    slot.sites.push({ hex: otherHex, kind: 'lair', crews: [], captured: false });
+    const v = viewFor(state, me);
+    const fleet = fleetOf(turnContext(v, ctxFor(me), 'standard'), epGeometry(v, epView(v))!);
+    const epShip = epView(v)!.ships.find((entry) => entry.id === ship.id)!;
+    expect(lairsMission.here(fleet, epShip)).toBe(false);
+    expect(lairsMission.free(fleet, hintsOf(v))).toBeNull();
+    // 不可再把「只鄰接自己已有 1 名 crew 的巢穴（且未與未參與巢穴共邊）」的邊列為目標，否則會形成 2 邊來回震盪。
+    const targets = lairsMission.targets(fleet, epShip);
+    expect([...targets.keys()].some((edge) => touches(edge, adjHex) && !touches(edge, otherHex))).toBe(false);
+  });
+
+  it('rolls fish before picking up an idle crew that would fill the last fish-capable ship', () => {
+    const { state, me } = toAction('ep-full-2025', 3, 1);
+    const slot = slotOf(state);
+    enterMovement(state, null);
+    const ship = slot.ships.find((entry) => entry.player === me)!;
+    ship.cargo = [];
+    // 只留這一艘已設為 done 的船在已攻下巢穴旁，讓 fishRoll 必須趕在 free mission (pickCrew) 前執行。
+    slot.ships = [ship];
+    slot.turn.ships[ship.id] = { used: 4, extra: false, done: true, tribute: false, chased: false };
+    const topo = getTopology(state.board.layout.topologyId);
+    const hexes = topo.edges[ship.edge]!.vertices.flatMap((v) => topo.vertices[v]!.hexes);
+    const capturedHex = hexes[0]!;
+    const openHex = topo.hexes.findIndex((_, hex) => hex !== capturedHex);
+    const shoalHex = topo.hexes.findIndex((_, hex) => hex !== capturedHex && hex !== openHex && hex !== slot.pirate?.hex);
+    slot.sites.push({ hex: capturedHex, kind: 'lair', crews: [me], captured: true });
+    slot.sites.push({ hex: openHex, kind: 'lair', crews: [], captured: false });
+    slot.sites.push({ hex: shoalHex, kind: 'shoal', fish: false } as never);
+    expect(hintsOf(viewFor(state, me)).fishRoll).toBe(true);
+    expect(decide(state, me, 'standard')).toEqual({ type: 'ep.fishRoll' });
+    // 擲完漁獲骰後才會去撿回該名閒置 crew。
+    slot.turn.fishRolled = true;
+    expect(decide(state, me, 'standard')).toEqual({ type: 'ep.pickCrew', ship: ship.id, hex: capturedHex });
+  });
 });

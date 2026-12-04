@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { EP_PIRATE_FRAME, type GameState, type GameView } from '@katan/rules';
-import { cargoPhaseGuard, epHints } from '../src/modules/explorersPirates/view.ts';
+import { epHints, epView } from '../src/modules/explorersPirates/view.ts';
 import { createBotPolicy } from '../src/policy.ts';
 import { botSeed } from '../src/seed.ts';
 import { bankTradesThisTurn } from '../src/trade.ts';
@@ -47,6 +47,24 @@ function snapshots(profileId: string, players: number, seed: number, every: numb
 }
 
 const ctxOf = (id: string, level: BotLevel, state: GameState) => ({ selfId: id, level, seed: botSeed('fair', id, state.seq), offerPhases: {} });
+
+/** 掃描原始事件判斷本 Movement 階段是否已發生該玩家的貨艙轉移（不依賴被測模組的守門函式）。 */
+function hasMovementCargoEvent(events: GameView['events'], playerId: string): boolean {
+  for (let index = events.length - 1; index >= 0; index--) {
+    const event = events[index]!;
+    if (event.type === 'turn.started' || event.type === 'ep.movementStarted') break;
+    if (event.params.playerId !== playerId) continue;
+    if (event.type === 'ep.loaded' || event.type === 'ep.unloaded' || event.type === 'ep.swapped') return true;
+  }
+  return false;
+}
+
+function currentTurnStartIndex(events: GameView['events']): number {
+  for (let index = events.length - 1; index >= 0; index--) {
+    if (events[index]!.type === 'turn.started') return index;
+  }
+  return -1;
+}
 
 for (const [PROFILE, players] of PROFILES.flatMap((id) => [3, 4].map((count) => [id, count] as const))) {
   describe(`B-FAIR hidden information (${PROFILE}, ${players} players)`, () => {
@@ -97,10 +115,46 @@ for (const [PROFILE, players] of PROFILES.flatMap((id) => [3, 4].map((count) => 
               // 同回合的銀行交易（base 的來回換守門）與同 Movement 階段的貨艙轉移守門本來就讀該回合／階段的事件；其餘不讀。
               const bank = bankTradesThisTurn(withEvents, player.id);
               if (bank.received.size > 0 || bank.gave.size > 0) continue;
-              if (cargoPhaseGuard(withEvents, player.id).any) continue;
+              if (hasMovementCargoEvent(withEvents.events, player.id)) continue;
               const bare: GameView = { ...withEvents, events: [] };
               const ctx = ctxOf(player.id, level, state);
               expect(policy.decide(bare, ctx)).toEqual(policy.decide(withEvents, ctx));
+              compared += 1;
+            }
+          }
+          expect(compared).toBeGreaterThan(100);
+        },
+        GAME_TIMEOUT,
+      );
+
+      it(
+        `ignores prior-turn event history across all states (${level})`,
+        () => {
+          const policy = createBotPolicy(level);
+          let compared = 0;
+          for (const state of states) {
+            for (const player of state.players) {
+              const withEvents = viewFor(state, player.id);
+              const start = currentTurnStartIndex(withEvents.events);
+              if (start < 0) continue;
+              const ctx = ctxOf(player.id, level, state);
+              const expected = policy.decide(withEvents, ctx);
+              const trimmed: GameView = { ...withEvents, events: withEvents.events.slice(start) };
+              expect(policy.decide(trimmed, ctx)).toEqual(expected);
+              const ep = epView(withEvents);
+              const ship = ep?.ships.find((entry) => entry.player === player.id)?.id ?? 's1';
+              const harbor = ep?.harbors.find((entry) => entry.player === player.id)?.vertex ?? 0;
+              const withPriorCargo: GameView = {
+                ...withEvents,
+                events: [
+                  { seq: -4, type: 'ep.movementStarted', params: { playerId: player.id } },
+                  { seq: -3, type: 'ep.loaded', params: { playerId: player.id, ship, harbor, piece: 'settler' } },
+                  { seq: -2, type: 'ep.unloaded', params: { playerId: player.id, ship, harbor, piece: 'settler' } },
+                  { seq: -1, type: 'ep.swapped', params: { playerId: player.id, ship, harbor } },
+                  ...trimmed.events,
+                ],
+              };
+              expect(policy.decide(withPriorCargo, ctx)).toEqual(expected);
               compared += 1;
             }
           }

@@ -6,7 +6,7 @@
  * 同一回合改移另一艘船會結束目前那艘，所以 active 船只要還有航程就先走完。
  */
 
-import { EP_EXTRA_MP, type EpCargo } from '@katan/rules';
+import { EP_BASE_MP, EP_EXTRA_MP, type EpCargo } from '@katan/rules';
 import { PIP_VALUE, resourceWeights, settlementSpotValue } from '../../economy.ts';
 import { playerYield } from '../../board.ts';
 import { offersAwaitingMe, ownOpenOffers } from '../../trade.ts';
@@ -16,9 +16,10 @@ import { exploreValue } from './explore.ts';
 import { foundVertices, fogAtEnds, type EpGeometry } from './geometry.ts';
 import { remainingTiles } from './inventory.ts';
 import { activeMissions, type MissionKind } from './missions/index.ts';
-import { hasBetterCrewUse, hasRoom, hexesAt, movableFirst, openLairs, yieldsToImmediateLoad } from './missions/lairs.ts';
+import { rollWanted } from './missions/fish.ts';
+import { canDropOnLair, crewNeedCount, hasRoom, hexesAt, movableFirst, openLairs, yieldsToImmediateLoad } from './missions/lairs.ts';
 import { farmsToCrew, farmsToLoad, trackOpen } from './missions/tracks.ts';
-import { geometryOf } from './plans.ts';
+import { geometryOf, settlerWanted } from './plans.ts';
 import { reachableEdges, routeWorld, type RoutePath, type RouteWorld } from './route.ts';
 import {
   activeShip,
@@ -173,15 +174,18 @@ function routesOf(f: Fleet, world: RouteWorld, ship: EpShipView, left: number, p
   return out;
 }
 
-/** 這艘船有航程可走，或已經在可定居的位置（`endWindow` 判斷要不要進 Movement）。 */
+/** 這艘船有航程可走、已在可定居／任務位置，或可在己方港口透過卸貨／交換展開工作（`endWindow` 判斷要不要進 Movement）。 */
 export function hasWork(f: Fleet, ship: EpShipView, left: number, paid: boolean): boolean {
-  return (
+  if (
     foundHere(f, ship).length > 0 ||
     fetchEdges(f, ship).has(ship.edge) ||
     activeMissions(f).some((mission) => mission.here(f, ship)) ||
     chaseReady(f, ship) ||
     voyagesOf(f, ship, left, paid).length > 0
-  );
+  ) {
+    return true;
+  }
+  return canStageFromHarbor(f, ship, left, paid);
 }
 
 /**
@@ -251,149 +255,201 @@ function shipBestScore(f: Fleet, ship: EpShipView, cargo: readonly EpCargo[], le
   return Math.max(score, voyage);
 }
 
-/**
- * 港口貨艙調度（`ep.unload`／`ep.swap`）：僅限 settler 與 crew，且嚴格受 `cargoPhaseGuard` 約束不與同階段的 `ep.load`／`ep.swap` 來回循環。
- *
- * 1. 解鎖船隻所在邊此刻就能執行的任務或定居（`ep.found`、`ep.dropCrew`、`ep.loadFish`、`ep.loadSpice`）；
- * 2. 將不動或較劣勢船隻上的貨物卸至己方港口，轉交給同港或可於本回合趕到取貨的較佳船隻；
- * 3. 可移動船隻與港口交換或卸貨，以換取顯著更佳的航程。
- */
-function harborStaging(f: Fleet, hints: EpHints, best: ReadonlyMap<string, number>, guard: CargoPhaseGuard): BotCommand | null {
+interface StagingShip {
+  readonly ship: EpShipView;
+  readonly left: number;
+  readonly done: boolean;
+  readonly paid: boolean;
+  readonly best: number;
+  readonly harbors: readonly number[];
+}
+
+const harborsTouching = (f: Fleet, ship: EpShipView): number[] =>
+  f.g.ep.harbors.filter((harbor) => harbor.player === f.me && f.g.topo.vertices[harbor.vertex]!.edges.includes(ship.edge)).map((harbor) => harbor.vertex);
+
+function canStageFromHarbor(f: Fleet, ship: EpShipView, left: number, paid: boolean): boolean {
+  if (ship.cargo.length === 0 || !onlySettlerOrCrew(ship.cargo)) return false;
+  const harbors = harborsTouching(f, ship);
+  if (harbors.length === 0) return false;
+  const all: StagingShip[] = f.g.ep.ships
+    .filter((entry) => entry.player === f.me)
+    .map((entry) => {
+      const entryPaid = entry.id === ship.id ? paid : (f.g.ep.turn.ships[entry.id]?.tribute ?? false);
+      const entryLeft = entry.id === ship.id ? left : EP_BASE_MP;
+      return {
+        ship: entry,
+        left: entryLeft,
+        done: false,
+        paid: entryPaid,
+        best: voyagesOf(f, entry, entryLeft, entryPaid)[0]?.score ?? 0,
+        harbors: entry.id === ship.id ? harbors : harborsTouching(f, entry),
+      };
+    });
+  const self = all.find((entry) => entry.ship.id === ship.id);
+  if (!self) return false;
+  const guard = cargoPhaseGuard(f.turn.view, f.me);
+  return stageUnlock(f, self, guard) !== null || stageTransfer(f, self, all, guard) !== null || stageVoyage(f, self, guard) !== null;
+}
+
+function stageUnlock(f: Fleet, entry: StagingShip, guard: CargoPhaseGuard): BotCommand | null {
   const { ep } = f.g;
-  // 1. 立即任務／定居解鎖
-  for (const info of hints.ships) {
-    const ship = ep.ships.find((entry) => entry.id === info.id);
-    if (!ship || ship.cargo.length === 0 || !onlySettlerOrCrew(ship.cargo)) continue;
-    const hexes = hexesAt(f.g, ship);
-    const paid = ep.turn.ships[info.id]?.tribute ?? false;
-    const currentScore = info.done || info.movesLeft <= 0 ? 0 : shipBestScore(f, ship, ship.cargo, info.movesLeft, paid);
-    for (const harborVertex of info.harbors) {
-      const harbor = ep.harbors.find((entry) => entry.vertex === harborVertex && entry.player === f.me);
-      if (!harbor) continue;
-      // 1a. 可就地定居時，以 crew 交換港口的 settler
-      const sites = foundVertices(f.g, ship.edge, f.me);
-      if (
-        sites.length > 0 &&
-        (epPlayer(ep, f.me)?.supply.settlements ?? 0) > 0 &&
-        !ship.cargo.includes('settler') &&
-        harbor.cargo.includes('settler') &&
-        onlySettlerOrCrew(harbor.cargo) &&
-        guard.canSwap(ship.id) &&
-        (!f.standard || Math.max(...sites.map(f.spot)) >= currentScore)
-      ) {
+  const { ship } = entry;
+  if (ship.cargo.length === 0 || !onlySettlerOrCrew(ship.cargo)) return null;
+  const hexes = hexesAt(f.g, ship);
+  const currentScore = entry.done || entry.left <= 0 ? 0 : shipBestScore(f, ship, ship.cargo, entry.left, entry.paid);
+  for (const harborVertex of entry.harbors) {
+    const harbor = ep.harbors.find((candidate) => candidate.vertex === harborVertex && candidate.player === f.me);
+    if (!harbor) continue;
+    // 1a. 可就地定居時，以 crew 交換港口的 settler
+    const sites = foundVertices(f.g, ship.edge, f.me);
+    if (
+      sites.length > 0 &&
+      (epPlayer(ep, f.me)?.supply.settlements ?? 0) > 0 &&
+      !ship.cargo.includes('settler') &&
+      harbor.cargo.includes('settler') &&
+      onlySettlerOrCrew(harbor.cargo) &&
+      guard.canSwap(ship.id) &&
+      (!f.standard || Math.max(...sites.map(f.spot)) >= currentScore)
+    ) {
+      return { type: 'ep.swap', ship: ship.id, harbor: harbor.vertex };
+    }
+    // 1b. 旁邊有可直接進駐的巢穴或香料農場時，以 settler 交換港口的 crew
+    const needsCrewHere =
+      (ep.missions.includes('lairs') &&
+        openLairs(ep).some((site) => hexes.includes(site.hex) && canDropOnLair(ep, f.me, f.standard, site))) ||
+      (ep.missions.includes('spices') && farmsToCrew(ep, f.me).some((farm) => hexes.includes(farm.hex)));
+    if (needsCrewHere && !ship.cargo.includes('crew') && harbor.cargo.includes('crew') && onlySettlerOrCrew(harbor.cargo) && guard.canSwap(ship.id)) {
+      return { type: 'ep.swap', ship: ship.id, harbor: harbor.vertex };
+    }
+    // 1c. 旁邊有魚可裝時清出 2 格船艙
+    const fishHere = ep.missions.includes('fish') && trackOpen(ep, f.me, 'fish') && ep.sites.some((site) => site.kind === 'shoal' && site.fish && hexes.includes(site.hex));
+    if (fishHere && !hasRoom(ship.cargo, 'fish')) {
+      if (ship.cargo.length === 1 && hasRoom(harbor.cargo, ship.cargo[0]!) && guard.canUnload(ship.id, harbor.vertex, ship.cargo[0]!)) {
+        return { type: 'ep.unload', ship: ship.id, harbor: harbor.vertex, piece: ship.cargo[0]! };
+      }
+      if (ship.cargo.length === 2 && harbor.cargo.length === 0 && guard.canSwap(ship.id)) {
         return { type: 'ep.swap', ship: ship.id, harbor: harbor.vertex };
       }
-      // 1b. 旁邊有可直接進駐的巢穴或香料農場時，以 settler 交換港口的 crew
-      const needsCrewHere =
-        (ep.missions.includes('lairs') &&
-          openLairs(ep).some(
-            (site) => hexes.includes(site.hex) && (!f.standard || !(site.crews.length === 1 && site.crews.includes(f.me) && hasBetterCrewUse(ep, f.me, site.hex))),
-          )) ||
-        (ep.missions.includes('spices') && farmsToCrew(ep, f.me).some((farm) => hexes.includes(farm.hex)));
-      if (needsCrewHere && !ship.cargo.includes('crew') && harbor.cargo.includes('crew') && onlySettlerOrCrew(harbor.cargo) && guard.canSwap(ship.id)) {
-        return { type: 'ep.swap', ship: ship.id, harbor: harbor.vertex };
+    }
+    // 1d. 旁邊有香料可裝時騰出 1 格空間
+    const spiceHere = ep.missions.includes('spices') && trackOpen(ep, f.me, 'spices') && farmsToLoad(ep, f.me).some((farm) => hexes.includes(farm.hex));
+    if (spiceHere && !hasRoom(ship.cargo, 'spice')) {
+      if (ship.cargo.includes('crew') && hasRoom(harbor.cargo, 'crew') && guard.canUnload(ship.id, harbor.vertex, 'crew')) {
+        return { type: 'ep.unload', ship: ship.id, harbor: harbor.vertex, piece: 'crew' };
       }
-      // 1c. 旁邊有魚可裝時清出 2 格船艙
-      const fishHere = ep.missions.includes('fish') && trackOpen(ep, f.me, 'fish') && ep.sites.some((site) => site.kind === 'shoal' && site.fish && hexes.includes(site.hex));
-      if (fishHere && !hasRoom(ship.cargo, 'fish')) {
-        if (ship.cargo.length === 1 && hasRoom(harbor.cargo, ship.cargo[0]!) && guard.canUnload(ship.id, harbor.vertex, ship.cargo[0]!)) {
+      if (ship.cargo.length === 1) {
+        if (hasRoom(harbor.cargo, ship.cargo[0]!) && guard.canUnload(ship.id, harbor.vertex, ship.cargo[0]!)) {
           return { type: 'ep.unload', ship: ship.id, harbor: harbor.vertex, piece: ship.cargo[0]! };
         }
-        if (ship.cargo.length === 2 && harbor.cargo.length === 0 && guard.canSwap(ship.id)) {
+        if (onlySettlerOrCrew(harbor.cargo) && harbor.cargo.length === 1 && harbor.cargo[0] === 'crew' && guard.canSwap(ship.id)) {
           return { type: 'ep.swap', ship: ship.id, harbor: harbor.vertex };
         }
       }
-      // 1d. 旁邊有香料可裝時騰出 1 格空間
-      const spiceHere = ep.missions.includes('spices') && trackOpen(ep, f.me, 'spices') && farmsToLoad(ep, f.me).some((farm) => hexes.includes(farm.hex));
-      if (spiceHere && !hasRoom(ship.cargo, 'spice')) {
-        if (ship.cargo.includes('crew') && hasRoom(harbor.cargo, 'crew') && guard.canUnload(ship.id, harbor.vertex, 'crew')) {
-          return { type: 'ep.unload', ship: ship.id, harbor: harbor.vertex, piece: 'crew' };
-        }
-        if (ship.cargo.length === 1) {
-          if (hasRoom(harbor.cargo, ship.cargo[0]!) && guard.canUnload(ship.id, harbor.vertex, ship.cargo[0]!)) {
-            return { type: 'ep.unload', ship: ship.id, harbor: harbor.vertex, piece: ship.cargo[0]! };
-          }
-          if (onlySettlerOrCrew(harbor.cargo) && harbor.cargo.length === 1 && harbor.cargo[0] === 'crew' && guard.canSwap(ship.id)) {
-            return { type: 'ep.swap', ship: ship.id, harbor: harbor.vertex };
-          }
-        }
-      }
     }
   }
+  return null;
+}
 
-  // 2. 將貨艙轉移給同港或能在本回合取走並出航的更好船隻
+function stageTransfer(f: Fleet, entry: StagingShip, all: readonly StagingShip[], guard: CargoPhaseGuard): BotCommand | null {
+  const { ep } = f.g;
+  const { ship } = entry;
+  if (ship.cargo.length === 0) return null;
+  const immobile = entry.done || entry.left <= 0;
+  const shipScore = immobile ? 0 : shipBestScore(f, ship, ship.cargo, entry.left, entry.paid);
   const gold = f.standard ? (epPlayer(ep, f.me)?.gold ?? 0) : 0;
-  for (const info of hints.ships) {
-    const ship = ep.ships.find((entry) => entry.id === info.id);
-    if (!ship || ship.cargo.length === 0) continue;
-    const immobile = info.done || info.movesLeft <= 0;
-    const paid = ep.turn.ships[info.id]?.tribute ?? false;
-    const shipScore = immobile ? 0 : shipBestScore(f, ship, ship.cargo, info.movesLeft, paid);
-    for (const harborVertex of info.harbors) {
-      const harbor = ep.harbors.find((entry) => entry.vertex === harborVertex && entry.player === f.me);
-      if (!harbor) continue;
-      const harborEdges = new Set(f.g.topo.vertices[harbor.vertex]!.edges);
-      for (const piece of ['settler', 'crew'] as const) {
-        if (!ship.cargo.includes(piece) || !hasRoom(harbor.cargo, piece) || !guard.canUnload(ship.id, harbor.vertex, piece)) continue;
-        for (const otherInfo of hints.ships) {
-          if (otherInfo.id === info.id || otherInfo.done || otherInfo.movesLeft <= 0) continue;
-          const other = ep.ships.find((entry) => entry.id === otherInfo.id);
-          if (!other || !hasRoom(other.cargo, piece)) continue;
-          const otherPaid = ep.turn.ships[other.id]?.tribute ?? false;
-          if (otherInfo.harbors.includes(harbor.vertex) && guard.canLoad(other.id, harbor.vertex, piece)) {
-            if (immobile) return { type: 'ep.unload', ship: ship.id, harbor: harbor.vertex, piece };
-            const otherCurrent = shipBestScore(f, other, other.cargo, otherInfo.movesLeft, otherPaid);
-            const otherWith = shipBestScore(f, other, [...other.cargo, piece], otherInfo.movesLeft, otherPaid);
-            if (otherWith > Math.max(shipScore, otherCurrent) + 0.05) {
+  const wantPiece = (piece: 'settler' | 'crew'): boolean =>
+    piece === 'settler' ? settlerWanted(f.g, f.me) : crewNeedCount(ep, f.me) > 0;
+  for (const harborVertex of entry.harbors) {
+    const harbor = ep.harbors.find((candidate) => candidate.vertex === harborVertex && candidate.player === f.me);
+    if (!harbor) continue;
+    const harborEdges = new Set(f.g.topo.vertices[harbor.vertex]!.edges);
+    for (const piece of ['settler', 'crew'] as const) {
+      if (!ship.cargo.includes(piece) || !hasRoom(harbor.cargo, piece) || !guard.canUnload(ship.id, harbor.vertex, piece)) continue;
+      for (const other of all) {
+        if (other.ship.id === ship.id || other.done || other.left <= 0) continue;
+        if (!hasRoom(other.ship.cargo, piece)) continue;
+        if (other.harbors.includes(harbor.vertex) && guard.canLoad(other.ship.id, harbor.vertex, piece)) {
+          const otherCurrent = shipBestScore(f, other.ship, other.ship.cargo, other.left, other.paid);
+          const otherWith = shipBestScore(f, other.ship, [...other.ship.cargo, piece], other.left, other.paid);
+          if (otherWith > Math.max(shipScore, otherCurrent) + 0.05) {
+            return { type: 'ep.unload', ship: ship.id, harbor: harbor.vertex, piece };
+          }
+        } else if (immobile && other.left > 1 && wantPiece(piece)) {
+          const world = routeWorld(f.g, other.ship.id);
+          if (!world) continue;
+          const reached = routesOf(f, world, other.ship, other.left - 1, other.paid, gold);
+          for (const [edge, route] of reached) {
+            if (!harborEdges.has(edge)) continue;
+            if (FETCH_VALUE * STEP_DISCOUNT ** route.mp <= other.best) continue;
+            const afterWith = shipBestScore(f, { ...other.ship, edge }, [...other.ship.cargo, piece], other.left - route.mp, other.paid || route.tribute);
+            if (afterWith * STEP_DISCOUNT ** route.mp > other.best + 0.05) {
               return { type: 'ep.unload', ship: ship.id, harbor: harbor.vertex, piece };
             }
-          } else if (immobile && otherInfo.movesLeft > 1) {
-            const world = routeWorld(f.g, other.id);
-            if (!world) continue;
-            const reached = routesOf(f, world, other, otherInfo.movesLeft - 1, otherPaid, gold);
-            const bestOther = best.get(other.id) ?? 0;
-            for (const [edge, route] of reached) {
-              if (harborEdges.has(edge) && FETCH_VALUE * STEP_DISCOUNT ** route.mp > bestOther) {
-                return { type: 'ep.unload', ship: ship.id, harbor: harbor.vertex, piece };
-              }
-            }
           }
         }
       }
     }
   }
+  return null;
+}
 
-  // 3. 可移動的船交換或卸貨以換取顯著更佳的航程
-  for (const info of hints.ships) {
-    if (info.done || info.movesLeft <= 0) continue;
-    const ship = ep.ships.find((entry) => entry.id === info.id);
-    if (!ship || ship.cargo.length === 0 || !onlySettlerOrCrew(ship.cargo)) continue;
-    const paid = ep.turn.ships[info.id]?.tribute ?? false;
-    const currentScore = shipBestScore(f, ship, ship.cargo, info.movesLeft, paid);
-    for (const harborVertex of info.harbors) {
-      const harbor = ep.harbors.find((entry) => entry.vertex === harborVertex && entry.player === f.me);
-      if (!harbor) continue;
-      if (onlySettlerOrCrew(harbor.cargo) && guard.canSwap(ship.id)) {
-        if (harbor.cargo.length > 0) {
-          const swappedScore = shipBestScore(f, ship, harbor.cargo, info.movesLeft, paid);
-          if (swappedScore > currentScore + 0.05) return { type: 'ep.swap', ship: ship.id, harbor: harbor.vertex };
-        } else if (ship.cargo.length === 2) {
-          const nextVoyage = voyagesOf(f, { ...ship, cargo: [] }, info.movesLeft, paid)[0];
-          if (nextVoyage && nextVoyage.kind !== 'fetch' && nextVoyage.score > currentScore + 0.2) {
-            return { type: 'ep.swap', ship: ship.id, harbor: harbor.vertex };
-          }
-        }
-      }
-      for (const piece of ['settler', 'crew'] as const) {
-        if (!ship.cargo.includes(piece) || !hasRoom(harbor.cargo, piece) || !guard.canUnload(ship.id, harbor.vertex, piece)) continue;
-        const afterCargo = ship.cargo.slice();
-        afterCargo.splice(afterCargo.indexOf(piece), 1);
-        const nextVoyage = voyagesOf(f, { ...ship, cargo: afterCargo }, info.movesLeft, paid)[0];
+function stageVoyage(f: Fleet, entry: StagingShip, guard: CargoPhaseGuard): BotCommand | null {
+  if (entry.done || entry.left <= 0) return null;
+  const { ep } = f.g;
+  const { ship } = entry;
+  if (ship.cargo.length === 0 || !onlySettlerOrCrew(ship.cargo)) return null;
+  const currentScore = shipBestScore(f, ship, ship.cargo, entry.left, entry.paid);
+  for (const harborVertex of entry.harbors) {
+    const harbor = ep.harbors.find((candidate) => candidate.vertex === harborVertex && candidate.player === f.me);
+    if (!harbor) continue;
+    if (onlySettlerOrCrew(harbor.cargo) && guard.canSwap(ship.id)) {
+      if (harbor.cargo.length > 0) {
+        const swappedScore = shipBestScore(f, ship, harbor.cargo, entry.left, entry.paid);
+        if (swappedScore > currentScore + 0.05) return { type: 'ep.swap', ship: ship.id, harbor: harbor.vertex };
+      } else if (ship.cargo.length === 2) {
+        const nextVoyage = voyagesOf(f, { ...ship, cargo: [] }, entry.left, entry.paid)[0];
         if (nextVoyage && nextVoyage.kind !== 'fetch' && nextVoyage.score > currentScore + 0.2) {
-          return { type: 'ep.unload', ship: ship.id, harbor: harbor.vertex, piece };
+          return { type: 'ep.swap', ship: ship.id, harbor: harbor.vertex };
         }
       }
     }
+    for (const piece of ['settler', 'crew'] as const) {
+      if (!ship.cargo.includes(piece) || !hasRoom(harbor.cargo, piece) || !guard.canUnload(ship.id, harbor.vertex, piece)) continue;
+      const afterCargo = ship.cargo.slice();
+      afterCargo.splice(afterCargo.indexOf(piece), 1);
+      const nextVoyage = voyagesOf(f, { ...ship, cargo: afterCargo }, entry.left, entry.paid)[0];
+      if (nextVoyage && nextVoyage.kind !== 'fetch' && nextVoyage.score > currentScore + 0.2) {
+        return { type: 'ep.unload', ship: ship.id, harbor: harbor.vertex, piece };
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * 港口貨艙調度（`ep.unload`／`ep.swap`）：僅限 settler 與 crew，且嚴格受 `cargoPhaseGuard` 約束不與同階段的 `ep.load`／`ep.swap` 來回循環。
+ */
+function harborStaging(f: Fleet, hints: EpHints, best: ReadonlyMap<string, number>, guard: CargoPhaseGuard): BotCommand | null {
+  const { ep } = f.g;
+  const entries: StagingShip[] = hints.ships.map((info) => ({
+    ship: ep.ships.find((entry) => entry.id === info.id)!,
+    left: info.movesLeft,
+    done: info.done,
+    paid: ep.turn.ships[info.id]?.tribute ?? false,
+    best: best.get(info.id) ?? 0,
+    harbors: info.harbors,
+  }));
+  for (const entry of entries) {
+    const cmd = stageUnlock(f, entry, guard);
+    if (cmd) return cmd;
+  }
+  for (const entry of entries) {
+    const cmd = stageTransfer(f, entry, entries, guard);
+    if (cmd) return cmd;
+  }
+  for (const entry of entries) {
+    const cmd = stageVoyage(f, entry, guard);
+    if (cmd) return cmd;
   }
   return null;
 }
@@ -426,6 +482,10 @@ export function epMovement(turn: TurnContext): BotCommand | null | undefined {
   // 追海盜是免費的、而且要在船移動之前（easy 一律追；standard 同樣有利無害，擲不中不損失）。
   const chaser = hints.ships.find((info) => info.chase && !info.done);
   if (chaser) return { type: 'ep.chase', ship: chaser.id };
+  // 擲漁獲骰必須在任何船移動或佔滿最後可裝魚的船艙（pickCrew／load）前執行。
+  if (ep.missions.includes('fish') && hints.fishRoll && ep.turn.active === null && rollWanted(fleet)) {
+    return { type: 'ep.fishRoll' };
+  }
   const best = new Map(candidates.map((entry) => [entry.info.id, entry.voyages[0]?.score ?? 0]));
   const guard = cargoPhaseGuard(view, ctx.selfId);
   const free = freeAction(fleet, hints, best, guard);

@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { getTopology, seededRng, type GameState, type Offer } from '@katan/rules';
+import { EP_COSTS, getTopology, seededRng, type GameState, type Offer } from '@katan/rules';
 import { turnContext } from '../src/heuristic.ts';
 import { epGeometry, foundVertices } from '../src/modules/explorersPirates/geometry.ts';
 import { fleetOf, voyagesOf } from '../src/modules/explorersPirates/movement.ts';
@@ -285,6 +285,17 @@ describe('harbour staging (ep.unload / ep.swap) and anti-loop guard', () => {
     const loadB = createBotPolicy('standard').decide(afterUnloadView, { selfId: me, level: 'standard', seed: 1, offerPhases: {} });
     expect(loadB).toEqual({ type: 'ep.load', ship: shipB.id, harbor: harbor.vertex, piece: 'settler' });
     const afterLoad = accept(afterUnload, me, loadB!, rng());
+    // 讓 shipB 完成移動並加入第三艘可移動空船 shipC：若無 ep.loaded 守門，shipB 會立刻卸貨給 shipC；有守門則不得再卸回。
+    slotOf(afterLoad).turn.ships[shipB.id] = { used: 4, extra: false, done: true, tribute: false, chased: false };
+    const shipC = { id: `s${slotOf(afterLoad).nextShip++}`, player: me, edge: edges[1] ?? edges[0]!, cargo: [] as string[] };
+    slotOf(afterLoad).ships.push(shipC);
+    const withoutGuardView = {
+      ...viewFor(afterLoad, me),
+      events: afterUnloadView.events,
+    };
+    expect(createBotPolicy('standard').decide(withoutGuardView, { selfId: me, level: 'standard', seed: 1, offerPhases: {} })).toEqual({
+      type: 'ep.unload', ship: shipB.id, harbor: harbor.vertex, piece: 'settler',
+    });
     const afterLoadView = {
       ...viewFor(afterLoad, me),
       events: [...afterUnloadView.events, { seq: afterLoad.seq, type: 'ep.loaded', params: { playerId: me, ship: shipB.id, harbor: harbor.vertex, piece: 'settler' } }],
@@ -292,6 +303,37 @@ describe('harbour staging (ep.unload / ep.swap) and anti-loop guard', () => {
     const next = createBotPolicy('standard').decide(afterLoadView, { selfId: me, level: 'standard', seed: 1, offerPhases: {} });
     expect(next?.type).not.toBe('ep.unload');
     expect(next?.type).not.toBe('ep.swap');
+  });
+
+  it('enters Movement from Action when harbour staging is the only available work', () => {
+    const { state, me } = toAction('ep-fish-2025', 3, 1);
+    state.players.find((entry) => entry.id === me)!.resources = { ...NONE };
+    const slot = slotOf(state);
+    slot.gold[me] = 0;
+    slot.fog = [];
+    const harbor = slot.harbors.find((entry) => entry.player === me)!;
+    harbor.cargo = [];
+    const ship = slot.ships.find((entry) => entry.player === me)!;
+    const topo = getTopology(state.board.layout.topologyId);
+    const edge = topo.vertices[harbor.vertex]!.edges.find((e) =>
+      topo.edges[e]!.vertices.some((v) => topo.vertices[v]!.hexes.some((h) => state.board.layout.terrain[h] === 'sea')),
+    )!;
+    ship.edge = edge;
+    ship.cargo = ['settler'];
+    // 用完剩餘 plain 聚落配額，讓該 settler 沒有可定居處，Movement 的唯一工作只剩港口卸貨裝魚。
+    for (let v = 0; v < topo.vertices.length && epView(viewFor(state, me))!.players[me]!.supply.settlements > 0; v++) {
+      if (!state.board.buildings[v]) state.board.buildings[v] = { player: me, city: false };
+    }
+    const fishHex = topo.edges[edge]!.vertices.flatMap((v) => topo.vertices[v]!.hexes).find((h) => state.board.layout.terrain[h] === 'sea')!;
+    slot.sites = [{ hex: fishHex, kind: 'shoal', fish: true } as never];
+    const startMove = decide(state, me);
+    expect(startMove).toEqual({ type: 'ep.startMovement' });
+    const inMove = accept(state, me, startMove!, rng());
+    const afterRoll = accept(inMove, me, { type: 'ep.fishRoll' }, rng());
+    const unload = decide(afterRoll, me);
+    expect(unload).toEqual({ type: 'ep.unload', ship: ship.id, harbor: harbor.vertex, piece: 'settler' });
+    const unloaded = accept(afterRoll, me, unload!, rng());
+    expect(decide(unloaded, me)).toEqual({ type: 'ep.loadFish', ship: ship.id, hex: fishHex });
   });
 });
 
@@ -336,7 +378,23 @@ describe('proactive gold domestic offers (standard only)', () => {
     // 沒有可升級的沿海聚落時，主要計畫為非立即的 settler（缺 1 張），不主動開金幣報價。
     hand(state, me, { grain: 1, brick: 1, lumber: 1 });
     slotOf(state).gold[me] = 5;
+    slotOf(state).turn.windowId = state.windowId;
     slotOf(state).turn.goldBuys = 2;
+    const view = viewFor(state, me);
+    expect(epHints(view.hints)!.goldBuysLeft).toBe(0);
+    const turn = turnContext(view, { selfId: me, level: 'standard', seed: 1, offerPhases: {} }, 'standard');
+    const nonImmediatePlan = {
+      kind: 'explorersPirates.settler' as const,
+      vertex: null,
+      roads: [],
+      ships: [],
+      cost: EP_COSTS.settler,
+      nextCost: EP_COSTS.settler,
+      value: 1.4,
+      eta: 1,
+      score: 0.7,
+    };
+    expect(explorersPiratesTrade.proposeOffer!(turn, nonImmediatePlan)).toBeUndefined();
     expect(decide(state, me)?.type).not.toBe('trade.offer');
   });
 });
