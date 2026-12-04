@@ -44,11 +44,11 @@ export function clothSiteBlocked(model: BoardModel, vertex: number): boolean {
  * 接不回自己建築的船。貿易關係只認「從自己的建築沿自己的船」的通路（不穿過別人的建築），所以被對手建築
  * 切斷的船不能當船路徑的起點；新船一接上它，整段又算進通路（`searchShips` 的 `detached`）。
  */
-function detachedShips({ topo, selfId, view }: BoardModel): ReadonlySet<number> {
+function detachedShips({ topo, view }: BoardModel, playerId: string): ReadonlySet<number> {
   const { buildings, roads } = view.board;
-  const ownShip = (edge: number): boolean => !!roads[edge]?.ship && roads[edge]!.player === selfId;
+  const ownShip = (edge: number): boolean => !!roads[edge]?.ship && roads[edge]!.player === playerId;
   const connected = new Set<number>();
-  const queue = buildings.flatMap((building, vertex) => (building?.player === selfId ? [vertex] : []));
+  const queue = buildings.flatMap((building, vertex) => (building?.player === playerId ? [vertex] : []));
   const seen = new Set(queue);
   for (let head = 0; head < queue.length; head++) {
     for (const edge of topo.vertices[queue[head]!]!.edges) {
@@ -56,7 +56,7 @@ function detachedShips({ topo, selfId, view }: BoardModel): ReadonlySet<number> 
       connected.add(edge);
       for (const next of topo.edges[edge]!.vertices) {
         const building = buildings[next];
-        if (seen.has(next) || (building && building.player !== selfId)) continue;
+        if (seen.has(next) || (building && building.player !== playerId)) continue;
         seen.add(next);
         queue.push(next);
       }
@@ -83,14 +83,14 @@ export function expectedCloth(remaining: number, sharers: number, pips: number, 
  * 部落計畫：船路徑 ≤ 4 艘（easy ≤ 3，而且不超過船的存量）到一個還沒建立關係、還有布匹的部落。成本只有船，
  * 最後一艘造好時就建立關係；自己的布匹是單數時這 1 枚立即湊成 1 分。別人的船占住的邊由船路 BFS 繞開。
  */
-export function clothTribePlans({ model, level, base }: PlanInput): Plan[] {
+export function clothTribePlans({ model, level, base }: PlanInput, keep = PLANS_KEPT): Plan[] {
   if (!isClothScenario(model)) return [];
   const { view, selfId } = model;
   const cloth = moduleView(view, 'seafarers')?.cloth;
   if (!cloth) return [];
   const cap = Math.min(level === 'easy' ? EASY_MAX_PLAN_SHIPS : MAX_PLAN_SHIPS, Math.max(0, base.left.ships));
   if (cap === 0) return [];
-  const search = searchShips(model, selfId, cap, { detached: detachedShips(model) });
+  const search = searchShips(model, selfId, cap, { detached: detachedShips(model, selfId) });
   const linked = new Set(cloth.links[selfId] ?? []);
   const held = cloth.cloth[selfId] ?? 0;
   const players = view.players.length;
@@ -120,7 +120,29 @@ export function clothTribePlans({ model, level, base }: PlanInput): Plan[] {
     });
   });
   candidates.sort((a, b) => b.score - a.score || a.vertex! - b.vertex!);
-  return candidates.slice(0, PLANS_KEPT);
+  return Number.isFinite(keep) ? candidates.slice(0, keep) : candidates;
+}
+
+/**
+ * `playerId` 目前還沒連上、且仍有布匹的部落航線上所有待造海邊（距離 ≤ `maxShips`）。
+ * 供海盜評分識別對手尚未完成的部落航線。
+ */
+export function openTribeRouteEdges(model: BoardModel, playerId: string, maxShips = MAX_PLAN_SHIPS): ReadonlySet<number> {
+  const out = new Set<number>();
+  if (!isClothScenario(model)) return out;
+  const cloth = moduleView(model.view, 'seafarers')?.cloth;
+  if (!cloth) return out;
+  const linked = new Set(cloth.links[playerId] ?? []);
+  const search = searchShips(model, playerId, maxShips, { detached: detachedShips(model, playerId) });
+  cloth.tribes.forEach((tribe, index) => {
+    if (tribe.cloth <= 0 || linked.has(index)) return;
+    const ships = search.distance[tribe.vertex]!;
+    if (ships === 0 || ships > maxShips) return;
+    for (const edge of roadPath(search, tribe.vertex)) {
+      if (!model.view.board.roads[edge]) out.add(edge);
+    }
+  });
+  return out;
 }
 
 /**
@@ -131,7 +153,7 @@ export function onTribeRoute(model: BoardModel, plans: readonly Plan[], edge: nu
   const routes = plans.filter((plan) => plan.kind === CLOTH_TRIBE);
   if (routes.length === 0) return false;
   const depth = Math.max(...routes.map((plan) => plan.ships!.length));
-  const lifted = searchShips(model, model.selfId, depth, { moving: edge, detached: detachedShips(model) });
+  const lifted = searchShips(model, model.selfId, depth, { moving: edge, detached: detachedShips(model, model.selfId) });
   return routes.some((plan) => lifted.distance[plan.vertex!]! > plan.ships!.length);
 }
 

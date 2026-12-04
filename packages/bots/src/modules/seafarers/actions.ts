@@ -48,8 +48,8 @@ import {
   MAX_PLAN_SHIPS,
   unclaimedIslandsAt,
 } from './plan.ts';
-import { CLOTH_TRIBE, onTribeRoute } from './scenarios/cloth.ts';
-import { FOG_EXPLORE } from './scenarios/fog.ts';
+import { CLOTH_TRIBE, clothTribePlans, isClothScenario, onTribeRoute } from './scenarios/cloth.ts';
+import { exploreTarget, FOG_EXPLORE, onExploreRoute } from './scenarios/fog.ts';
 import { BONUS_ROAD_SETTLEMENT } from './scenarios/islands.ts';
 import {
   admitShip,
@@ -68,7 +68,7 @@ import {
   tribeGiftPlans,
   tribeWinningStep,
 } from './scenarios/tribe.ts';
-import { WONDER_SITE, wonderActions, wondersPhase } from './scenarios/wonders.ts';
+import { isWonderProtectedEdge, WONDER_SITE, wonderActions, wondersPhase } from './scenarios/wonders.ts';
 
 /** 移船是免費的，分數低於 base 的立即建造（城市、聚落 ≥ 1），所以建造先做、移船隨後；兩者都在同一個視窗內完成。 */
 const SHIP_MOVE_SCORE = 0.9;
@@ -167,6 +167,14 @@ function giftMovePlans(turn: TurnContext): Plan[] {
   return tribeGiftPlans({ model, level, base: { ...economy, left: { ...economy.left, ships: stock + 1 } } });
 }
 
+/** 移船要保護的活躍未完成部落航線；含存量 + 1 與前三名之外的未連上部落。布匹產地以外為空。 */
+function tribeMovePlans(turn: TurnContext): Plan[] {
+  const { economy, model, level } = turn;
+  if (!isClothScenario(model)) return [];
+  const stock = economy.left.ships;
+  return clothTribePlans({ model, level, base: { ...economy, left: { ...economy.left, ships: stock + 1 } } }, Infinity);
+}
+
 /** easy 不移船（D-SF2）；世外部落例外，easy 也移船去拿禮物（SB-D3），但不為島嶼計畫移船。 */
 function shipMoves(turn: TurnContext): Scored<BotCommand>[] {
   if (isPirateScenario(turn.model)) return pirateLineMoves(turn);
@@ -188,6 +196,7 @@ function islandShipMoves(
   if (!goal) return [];
   const next = goal.ships![0]!;
   const depth = Math.max(...plans.map((plan) => plan.ships?.length ?? 0));
+  const tribes = tribeMovePlans(turn);
   const out: Scored<BotCommand>[] = [];
   // movableShips 依 edge 遞增（rules 逐邊掃描）。
   for (const ship of movable) {
@@ -195,8 +204,10 @@ function islandShipMoves(
     // 拿掉這艘船後，每個島嶼計畫的船數都不變：它不在任何計畫路徑上。
     const lifted = searchShips(turn.model, turn.ctx.selfId, depth, { moving: ship.edge });
     if (plans.some((plan) => lifted.distance[plan.vertex!]! > (plan.ships?.length ?? 0))) continue;
-    if (onTribeRoute(turn.model, turn.economy.plans, ship.edge)) continue;
+    if (onTribeRoute(turn.model, tribes, ship.edge)) continue;
+    if (onExploreRoute(turn.model, turn.economy.plans, ship.edge)) continue;
     if (lengthensRoute(turn.model, gifts, ship.edge, next)) continue;
+    if (isWonderProtectedEdge(turn.model, turn.ctx.selfId, ship.edge)) continue;
     out.push({ item: { type: 'ship.move', from: ship.edge, to: next }, score: SHIP_MOVE_SCORE });
   }
   return out;
@@ -267,13 +278,18 @@ function freeRouteStage(turn: TurnContext): 'pending' | 'action' | null {
 
 /**
  * 各路口沿海邊走到最近目標還要幾條邊（到不了為 Infinity）。目標是船計畫（島嶼聚落、連到部落）的路口與禮物
- * 計畫那條禮物邊的兩端；沒有計畫時，是還沒領過加分的小島上的空點。只是接近程度的估計，不判定合法性。
+ * 計畫（`TRIBE_GIFT`）或走船探索計畫（`FOG_EXPLORE`）的目標邊兩端；沒有計畫時，是還沒領過加分的小島上的
+ * 空點。只是接近程度的估計，不判定合法性。
  */
 function approachDistances(turn: TurnContext): number[] {
   const { model, economy } = turn;
   let goals = economy.plans.flatMap((plan): number[] => {
     if (plan.kind === ISLAND_SETTLEMENT || plan.kind === CLOTH_TRIBE) return [plan.vertex!];
-    return plan.kind === TRIBE_GIFT ? [...model.topo.edges[giftTarget(plan)]!.vertices] : [];
+    if (plan.kind === TRIBE_GIFT) return [...model.topo.edges[giftTarget(plan)]!.vertices];
+    if (plan.kind === FOG_EXPLORE && (plan.ships?.length ?? 0) > 0) {
+      return [...model.topo.edges[exploreTarget(plan)]!.vertices];
+    }
+    return [];
   });
   if (goals.length === 0) goals = unclaimedIslandSpots(model);
   const distance = model.topo.vertices.map(() => Infinity);

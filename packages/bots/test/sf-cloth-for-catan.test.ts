@@ -23,6 +23,7 @@ import {
 } from '@katan/rules';
 import { act, forceTurn, setHand } from '../../rules/test/helpers.ts';
 import { emptySeafarersGame, settle, ship } from '../../rules/test/seafarers-helpers.ts';
+import { isFreeSpot, roadPath } from '../src/board.ts';
 import { setupSpotScore } from '../src/base/setup.ts';
 import { PIP_VALUE, etaRounds, type Plan } from '../src/economy.ts';
 import { fallbackPolicy } from '../src/fallback.ts';
@@ -30,7 +31,7 @@ import { turnContext } from '../src/heuristic.ts';
 import { botModulesOf } from '../src/modules/registry.ts';
 import type { TurnContext } from '../src/modules/types.ts';
 import { seafarersActions, seafarersFreeRouteCandidates } from '../src/modules/seafarers/actions.ts';
-import { pirateOptions, seafarersBanditCandidates } from '../src/modules/seafarers/bandit.ts';
+import { pirateOptions, seafarersBanditCandidates, seafarersPreroll } from '../src/modules/seafarers/bandit.ts';
 import { islandSettlementPlans, seafarersPlanStep } from '../src/modules/seafarers/plan.ts';
 import {
   CLOTH_TRIBE,
@@ -435,9 +436,10 @@ describe('Cloth for Catan: the tribe plan', { timeout: GAME_TIMEOUT }, () => {
             const from = (item as unknown as { from: number }).from;
             return item.type === 'ship.move' && built.includes(from) ? [from] : [];
           });
-        // 控制組：看不到部落計畫時，島嶼計畫會把這條航線上的船移走。
-        const plans = turn.economy.plans.filter((plan) => plan.kind !== CLOTH_TRIBE);
-        const blind = Object.create(turn, { economy: { value: { ...turn.economy, plans } } }) as TurnContext;
+        // 控制組：盤面上沒有有布匹的部落時，島嶼計畫會把這條航線上的船移走。
+        const blindState = cloneState(state);
+        for (const entry of tribesOf(blindState)) entry.cloth = 0;
+        const blind = turnFor(blindState);
         const control = movedOffRoute(blind);
         if (control.length === 0) continue;
         checked += 1;
@@ -445,6 +447,66 @@ describe('Cloth for Catan: the tribe plan', { timeout: GAME_TIMEOUT }, () => {
       }
     }
     expect(checked).toBeGreaterThan(0);
+  });
+
+  it('protects any active uncompleted tribe route even beyond top 3 plans or when ship stock is 0', () => {
+    const empty = emptyBoard();
+    let checkedRank = 0;
+    let checkedFullStock = 0;
+    for (const start of bigIslandVertices(empty)) {
+      const base = cloneState(empty);
+      settle(base, SELF, start);
+      const { model, economy } = turnFor(base);
+      const all = clothTribePlans({ model, level: 'standard', base: { ...economy, left: { ...economy.left, ships: 15 } } }, Infinity);
+      if (all.length <= 3) continue;
+      for (const route of all) {
+        if (route.ships!.length < 2) continue;
+        const state = cloneState(base);
+        // 把這條目標部落設成低收益（cloth=1, number=2），讓另外至少 3 個部落排在 economy.plans 前 3 名。
+        for (const entry of tribesOf(state)) {
+          if (entry.vertex === route.vertex) {
+            entry.cloth = 1;
+            entry.number = 2;
+          } else {
+            entry.cloth = 5;
+            entry.number = 6;
+          }
+        }
+        const built = route.ships!.slice(0, -1);
+        for (const edge of built) ship(state, SELF, edge);
+        const turn = turnFor(state);
+        const movedOff = (acting: TurnContext): number[] =>
+          seafarersActions(acting).flatMap(({ item }) => {
+            const from = (item as unknown as { from: number }).from;
+            return item.type === 'ship.move' && built.includes(from) ? [from] : [];
+          });
+        const blindState = cloneState(state);
+        for (const entry of tribesOf(blindState)) entry.cloth = 0;
+        const control = movedOff(turnFor(blindState));
+        if (control.length > 0 && tribePlans(turn).length === 3 && !tribePlans(turn).some((plan) => plan.vertex === route.vertex)) {
+          checkedRank += 1;
+          expect(movedOff(turn).filter((edge) => control.includes(edge))).toEqual([]);
+        }
+        // 船存量為 0 時，半途部落航線同樣受保護（因為這艘是最後 1 步前段，存量 + 1 可抵達）。
+        const full = cloneState(state);
+        const { model: mFull } = turnFor(full);
+        const used = new Set(built);
+        let leftToPlace = 15 - built.length;
+        for (let edge = 0; edge < mFull.topo.edges.length && leftToPlace > 0; edge++) {
+          if (!full.board.roads[edge] && !used.has(edge) && mFull.topo.edges[edge]!.hexes.every((h) => full.board.layout.terrain[h] === 'sea')) {
+            ship(full, SELF, edge);
+            leftToPlace -= 1;
+          }
+        }
+        const fullTurn = turnFor(full);
+        if (fullTurn.economy.left['ships'] === 0) {
+          checkedFullStock += 1;
+          expect(movedOff(fullTurn)).toEqual([]);
+        }
+      }
+    }
+    expect(checkedRank).toBeGreaterThan(0);
+    expect(checkedFullStock).toBeGreaterThan(0);
   });
 
   it('belongs to Cloth for Catan only', () => {
@@ -639,6 +701,66 @@ describe('Cloth for Catan: the pirate', { timeout: GAME_TIMEOUT }, () => {
     expect(seafarersBanditCandidates(turn, 'seven').length).toBeGreaterThan(0);
     const model = { ...turn.model, profile: { ...turn.model.profile, scenario: 'new-shores' as const } };
     expect(seafarersBanditCandidates(Object.create(turn, { model: { value: model } }) as TurnContext, 'seven')).toEqual([]);
+  });
+
+  it('avoids self-blocking own tribe route and plays knight to unblock it', () => {
+    const { state, vertex, start } = tribeBoard(2);
+    // 規則只在已經連上至少一個部落之後才允許移動海盜（hasTribeRoute），先放一座已接觸某部落的聚落再規劃第二條。
+    const first = tribesOf(state).findIndex((entry) => entry.vertex !== vertex);
+    const firstTribe = tribesOf(state)[first]!;
+    const firstShip = turnFor(state).model.topo.vertices[firstTribe.vertex]!.edges.find((edge) =>
+      turnFor(state).model.topo.edges[edge]!.hexes.every((hex) => state.board.layout.terrain[hex] === 'sea'),
+    )!;
+    const [va, vb] = turnFor(state).model.topo.edges[firstShip]!.vertices;
+    const anchor = va === firstTribe.vertex ? vb : va;
+    if (anchor !== start && isFreeSpot(turnFor(state).model, anchor)) settle(state, SELF, anchor);
+    ship(state, SELF, firstShip);
+    clothSlot(state).links = { [SELF]: [first] };
+    for (const entry of tribesOf(state)) if (entry.vertex !== vertex) entry.cloth = 0;
+
+    const route = tribePlans(turnFor(state)).find((plan) => plan.vertex === vertex)!.ships!;
+    const seaHex = turnFor(state).model.topo.edges[route[0]!]!.hexes.find((hex) => state.board.layout.terrain[hex] === 'sea')!;
+    if (state.board.pirate === seaHex) state.board.pirate = null;
+    const clearTurn = turnFor(state);
+    const clearScore = pirateOptions(clearTurn).find((option) => option.target === seaHex)!.score;
+    const otherHex = pirateOptions(clearTurn).find((option) => option.target !== null && option.target !== seaHex)!.target!;
+    expect(clearScore).toBeLessThan(pirateOptions(clearTurn).find((option) => option.target === otherHex)!.score);
+
+    // 海盜停在自己部落航線上、且手上有船費與騎士卡：preroll 打騎士移走海盜。
+    const blocked = cloneState(state);
+    blocked.turn.phase = 'preroll';
+    blocked.board.pirate = seaHex;
+    blocked.players[0]!.devCards = ['knight'];
+    setHand(blocked, SELF, { lumber: 2, wool: 2 });
+    const preroll = seafarersPreroll(turnFor(blocked));
+    expect(preroll).toHaveLength(1);
+    expect(preroll[0]!.item.type).toBe('dev.playKnight');
+    expect((preroll[0]!.item as unknown as { hex: number | null }).hex).not.toBe(seaHex);
+  });
+
+  it('values disrupting rivals open tribe routes even from a coastal settlement', () => {
+    const { state, vertex } = tribeBoard(2);
+    for (const entry of tribesOf(state)) if (entry.vertex !== vertex) entry.cloth = 0;
+    // p1 已經連上部落並走遠；p2 在另一個大島港口旁剛放聚落，還沒造船，準備朝同一個部落出海。
+    for (const edge of tribePlans(turnFor(state))[0]!.ships!) ship(state, SELF, edge);
+    clothSlot(state).links = { [SELF]: [tribesOf(state).findIndex((entry) => entry.vertex === vertex)] };
+    const { model } = turnFor(state);
+    const rivalStart = bigIslandVertices(state).find((v) => {
+      if (!isFreeSpot(model, v)) return false;
+      const b = cloneState(state);
+      settle(b, 'p2', v);
+      return searchShips(turnFor(b, 'p2').model, 'p2', 3).distance[vertex] <= 3;
+    })!;
+    expect(rivalStart).toBeDefined();
+    settle(state, 'p2', rivalStart);
+    const search = searchShips(turnFor(state, 'p2').model, 'p2', 3);
+    const pathEdge = roadPath(search, vertex)[0]!;
+    const blockHex = model.topo.edges[pathEdge]!.hexes.find((hex) => state.board.layout.terrain[hex] === 'sea')!;
+    const scoreBlocked = scoreAt(turnFor(state), blockHex);
+    // 對照：該部落沒有布匹時，p2 沒有活躍部落航線，該格不再有額外封鎖加分。
+    const emptyTribe = cloneState(state);
+    for (const entry of tribesOf(emptyTribe)) entry.cloth = 0;
+    expect(scoreBlocked).toBeGreaterThan(scoreAt(turnFor(emptyTribe), blockHex));
   });
 });
 

@@ -37,15 +37,17 @@ import { etaRounds, type KindTable, type Plan } from '../src/economy.ts';
 import { turnContext } from '../src/heuristic.ts';
 import { botModulesOf } from '../src/modules/registry.ts';
 import type { TurnContext } from '../src/modules/types.ts';
-import { seafarersFreeRouteCandidates } from '../src/modules/seafarers/actions.ts';
+import { seafarersActions, seafarersFreeRouteCandidates } from '../src/modules/seafarers/actions.ts';
 import { seafarersAnswerFrame } from '../src/modules/seafarers/frames.ts';
 import { seafarersPlanStep } from '../src/modules/seafarers/plan.ts';
 import {
   explorePaths,
+  exploreTarget,
   FOG_EXPLORE,
   fogExplorePlans,
   fogHexValue,
   fogRemaining,
+  onExploreRoute,
   type ExploreKind,
   type FogRemaining,
 } from '../src/modules/seafarers/scenarios/fog.ts';
@@ -773,7 +775,7 @@ describe('Fog Islands: the exploration plan', { timeout: GAME_TIMEOUT }, () => {
     }
   }
 
-  it('offers the next road and the next ship to Road Building', () => {
+  it('offers the next road and the next ship to Road Building, and scores ships approaching explore targets', () => {
     for (const kind of KINDS) {
       const state = frontierBoard(kind, 2);
       state.pending = { kind: 'freeRoads', actor: SELF, remaining: 2, granted: 2 };
@@ -785,13 +787,58 @@ describe('Fog Islands: the exploration plan', { timeout: GAME_TIMEOUT }, () => {
         const only = Object.create(turn, { economy: { value: { ...economy, plans: [plan] } } }) as TurnContext;
         const edge = (kind === 'road' ? plan.roads : plan.ships!)[0]!;
         const type = kind === 'road' ? 'build.road' : 'build.ship';
-        const step = seafarersFreeRouteCandidates(only).find(
+        const candidates = seafarersFreeRouteCandidates(only);
+        const step = candidates.find(
           ({ item }) => item.type === type && (item as unknown as { edge: number }).edge === edge,
         )!;
         expect(step.score, `${level} ${kind}`).toBeCloseTo(100 + plan.score, 10);
+        if (kind === 'ship') {
+          expect(exploreTarget(plan)).toBe(plan.ships!.at(-1));
+          expect(candidates.some(({ item, score }) => item.type === 'build.ship' && score > 0 && score < 100)).toBe(true);
+        }
         expect(applyCommand(cloneState(state), SELF, step.item as never, seededRng(3)).ok).toBe(true);
       }
     }
+  });
+
+  it('protects active seafarers.explore ship routes from island ship moves in seafarersActions', () => {
+    const empty = emptyBoard();
+    const topo = topologyOf(empty);
+    const coast = topo.vertices.flatMap((info, vertex) =>
+      info.hexes.some((hex) => empty.board.layout.terrain[hex] !== 'sea') &&
+      info.edges.some((edge) => empty.board.layout.terrain[topo.edges[edge]!.hexes[0]!] === 'sea' || empty.board.layout.terrain[topo.edges[edge]!.hexes[1] ?? -1] === 'sea')
+        ? [vertex]
+        : [],
+    );
+    let checked = 0;
+    for (const start of coast) {
+      if (checked > 0) break;
+      const base = cloneState(empty);
+      settle(base, SELF, start);
+      const routes = fogExplorePlans({ model: turnFor(base).model, level: 'standard', base: turnFor(base).economy }).filter(
+        (plan) => (plan.ships?.length ?? 0) >= 2,
+      );
+      for (const route of routes) {
+        const state = cloneState(base);
+        const built = route.ships!.slice(0, -1);
+        for (const edge of built) ship(state, SELF, edge);
+        // 讓一個空格翻成森林（陸地聚落目標），給 islandShipMoves 一個目標，並比較有探索計畫與無探索計畫的差異。
+        const activeTurn = turnFor(state);
+        const movedActive = seafarersActions(activeTurn).filter(({ item }) => item.type === 'ship.move');
+        const activePlans = activeTurn.economy.plans;
+        for (const edge of built) {
+          if (onExploreRoute(activeTurn.model, activePlans, edge)) {
+            expect(movedActive.some(({ item }) => (item as unknown as { from: number }).from === edge)).toBe(false);
+            checked += 1;
+          }
+        }
+        const blind = Object.create(activeTurn, {
+          economy: { value: { ...activeTurn.economy, plans: activePlans.filter((plan) => plan.kind !== FOG_EXPLORE) } },
+        }) as TurnContext;
+        for (const edge of built) expect(onExploreRoute(blind.model, blind.economy.plans, edge)).toBe(false);
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 });
 

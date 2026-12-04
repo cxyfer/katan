@@ -143,6 +143,15 @@ export interface ExplorePath {
   readonly hexes: readonly number[];
 }
 
+/** 一條邊兩端交叉點碰到的未知空格（遞增、不重複）。 */
+function fogHexesAt(topo: BoardModel['topo'], hidden: ReadonlySet<number>, edge: number): number[] {
+  const out = new Set<number>();
+  for (const vertex of topo.edges[edge]!.vertices) {
+    for (const hex of topo.vertices[vertex]!.hexes) if (hidden.has(hex)) out.add(hex);
+  }
+  return [...out].sort((a, b) => a - b);
+}
+
 /**
  * 最多放 `cap` 個同一種棋子能到達的、緊鄰空格交叉點的邊（每條邊取最短的路徑），依 edge index 排列。
  * 路徑只走不碰空格的邊：碰到空格的那一步一定翻開，所以不能穿過。最後一條邊只需要一端接得上（另一端有對手
@@ -152,14 +161,7 @@ export function explorePaths(model: BoardModel, kind: ExploreKind, cap: number):
   const hidden = new Set(moduleView(model.view, 'seafarers')?.fog ?? []);
   if (cap <= 0 || hidden.size === 0) return [];
   const { topo, selfId } = model;
-  const fogAt = (edge: number): number[] => {
-    const out = new Set<number>();
-    for (const vertex of topo.edges[edge]!.vertices) {
-      for (const hex of topo.vertices[vertex]!.hexes) if (hidden.has(hex)) out.add(hex);
-    }
-    return [...out].sort((a, b) => a - b);
-  };
-  const clear = (edge: number): boolean => fogAt(edge).length === 0;
+  const clear = (edge: number): boolean => fogHexesAt(topo, hidden, edge).length === 0;
   const search =
     kind === 'ship'
       ? searchShips(model, selfId, cap - 1, { passable: clear })
@@ -175,7 +177,7 @@ export function explorePaths(model: BoardModel, kind: ExploreKind, cap: number):
   const out: ExplorePath[] = [];
   for (let edge = 0; edge < topo.edges.length; edge++) {
     if (model.view.board.roads[edge] || !open(edge)) continue;
-    const hexes = fogAt(edge);
+    const hexes = fogHexesAt(topo, hidden, edge);
     if (hexes.length === 0) continue;
     const [a, b] = topo.edges[edge]!.vertices;
     const from = search.distance[b]! < search.distance[a]! ? b : a;
@@ -230,6 +232,30 @@ export function fogExplorePlans({ model, level, base }: PlanInput): Plan[] {
   const steps = (plan: Plan): number => plan.roads.length + plan.ships!.length;
   candidates.sort((a, b) => b.plan.score - a.plan.score || steps(a.plan) - steps(b.plan) || a.edge - b.edge);
   return candidates.slice(0, PLANS_KEPT).map((candidate) => candidate.plan);
+}
+
+/** 探索計畫的目標邊（路徑的最後一步，放下它就會翻開空格）。 */
+export function exploreTarget(plan: Plan): number {
+  return plan.ships![plan.ships!.length - 1]!;
+}
+
+/**
+ * `edge` 上的船是不是某個活躍的走船探索計畫半途的航線：拿掉它之後，到那個空格要多造船。
+ * 移船（`actions.ts`）不拆這種船；非未知海域劇本一律 false。
+ */
+export function onExploreRoute(model: BoardModel, plans: readonly Plan[], edge: number): boolean {
+  if (!isFogScenario(model)) return false;
+  const routes = plans.filter((plan) => plan.kind === FOG_EXPLORE && (plan.ships?.length ?? 0) > 0);
+  if (routes.length === 0) return false;
+  const hidden = new Set(moduleView(model.view, 'seafarers')?.fog ?? []);
+  if (hidden.size === 0) return false;
+  const depth = Math.max(...routes.map((plan) => plan.ships!.length));
+  const clear = (at: number): boolean => fogHexesAt(model.topo, hidden, at).length === 0;
+  const lifted = searchShips(model, model.selfId, depth - 1, { moving: edge, passable: clear });
+  return routes.some((plan) => {
+    const [a, b] = model.topo.edges[exploreTarget(plan)]!.vertices;
+    return Math.min(lifted.distance[a]!, lifted.distance[b]!) + 1 > plan.ships!.length;
+  });
 }
 
 /** 探索計畫的下一步：路徑的第一條路或第一艘船（費用由骨架先確認，`legalRoads` 不扣存量）。 */

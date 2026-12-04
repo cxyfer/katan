@@ -38,6 +38,7 @@ import { turnContext } from '../src/heuristic.ts';
 import { botModulesOf } from '../src/modules/registry.ts';
 import type { TurnContext } from '../src/modules/types.ts';
 import { seafarersActions, seafarersFreeRouteCandidates } from '../src/modules/seafarers/actions.ts';
+import { pirateOptions, seafarersPreroll } from '../src/modules/seafarers/bandit.ts';
 import { seafarersAnswerFrame } from '../src/modules/seafarers/frames.ts';
 import {
   ACCESS_WEIGHT,
@@ -871,7 +872,7 @@ describe('Forgotten Tribe: a coastal settlement that reaches a gift', { timeout:
     expect(coastSettlementPlans(inputOf(easy))).toEqual([]);
   });
 
-  it('plans one while the pirate blocks every route within the cap', () => {
+  it('ignores the pirate in noGiftRoute, consistent with giftAccessValue, and ignores 0-value ports', () => {
     const state = coastBoard(COAST_START);
     const blocking = pirateTargets(state).find((hex) => {
       const blocked = cloneState(state);
@@ -881,8 +882,26 @@ describe('Forgotten Tribe: a coastal settlement that reaches a gift', { timeout:
     expect(blocking).toBeDefined();
     state.board.pirate = blocking!;
     const turn = turnFor(state);
-    expect(noGiftRoute(turn.model, 4)).toBe(true);
-    expect(coastSettlementPlans(inputOf(turn)).length).toBeGreaterThan(0);
+    // 海盜只是暫時擋路時，`noGiftRoute` 與 `giftAccessValue` 一致不把現有港口視為無路可去。
+    expect(noGiftRoute(turn.model, 4, turn.economy.rates, playerYield(turn.model, SELF, true))).toBe(false);
+    expect(coastSettlementPlans(inputOf(turn))).toEqual([]);
+
+    // 但若唯一到得了的禮物是價值 0 的港口（該資源產能為 0），則視為沒有可拿的禮物，仍規劃沿海聚落。
+    const clear = coastBoard(COAST_START);
+    const made = playerYield(turnFor(clear).model, SELF, true);
+    const missing = RESOURCES.find((resource) => made[resource] === 0)!;
+    setGifts(clear, giftsOf(clear).map(({ edge }): Gift => ({ edge, kind: 'port', harbor: missing })));
+    const zeroTurn = turnFor(clear);
+    expect(noGiftRoute(zeroTurn.model, 4, zeroTurn.economy.rates, made)).toBe(true);
+    // 將直達範圍（4 艘內）以外的禮物換成 VP 標記，從出發點仍沒有有價值的禮物可拿，只能靠新建沿海聚落去拿。
+    const directEdges = new Set(giftRoutes(zeroTurn.model, 4).map((r) => r.gift.edge));
+    setGifts(
+      clear,
+      giftsOf(clear).map((g) => (directEdges.has(g.edge) ? g : ({ edge: g.edge, kind: 'vp' } as Gift))),
+    );
+    const mixedTurn = turnFor(clear);
+    expect(noGiftRoute(mixedTurn.model, 4, mixedTurn.economy.rates, made)).toBe(true);
+    expect(coastSettlementPlans(inputOf(mixedTurn)).length).toBeGreaterThan(0);
   });
 
   it('plans none once every gift is taken', () => {
@@ -1750,6 +1769,85 @@ describe('Forgotten Tribe: a gift step that wins the game', { timeout: GAME_TIME
       }
     }
     for (const [key, count] of Object.entries(seen)) expect(count, key).toBeGreaterThan(0);
+  });
+
+  for (const level of LEVELS) {
+    it(`wins via 1 bank trade and winning build.ship (${level})`, () => {
+      const board = giftBoard(1, 'vp');
+      const close = atScore(board.state, TARGET - 1);
+      setHand(close, SELF, { lumber: 1, ore: 4 });
+      const trade = createBotPolicy(level).decide(viewFor(close, SELF), { ...contextOf(SELF), level })!;
+      expect(trade).toEqual({ type: 'trade.bank', give: 'ore', receive: 'wool' });
+      const afterTrade = applyCommand(close, SELF, trade as never, seededRng(1));
+      expect(afterTrade.ok).toBe(true);
+      if (!afterTrade.ok) return;
+      const build = createBotPolicy(level).decide(viewFor(afterTrade.state, SELF), { ...contextOf(SELF), level })!;
+      expect(build).toEqual({ type: 'build.ship', edge: board.edge });
+      expect(winsByRules(afterTrade.state, build)).toBe(true);
+    });
+
+    it(`plays Year of Plenty, takes missing resources, and builds the winning ship (${level})`, () => {
+      const board = giftBoard(1, 'vp');
+      const close = atScore(board.state, TARGET - 1);
+      close.players[0]!.devCards = ['yearOfPlenty'];
+      setHand(close, SELF, { lumber: 1 });
+      const play = createBotPolicy(level).decide(viewFor(close, SELF), { ...contextOf(SELF), level })!;
+      expect(play).toEqual({ type: 'dev.playYearOfPlenty' });
+      let s = applyCommand(close, SELF, play as never, seededRng(1));
+      expect(s.ok).toBe(true);
+      if (!s.ok) return;
+      const take1 = createBotPolicy(level).decide(viewFor(s.state, SELF), { ...contextOf(SELF), level })!;
+      expect(take1).toEqual({ type: 'pending.takeResource', resource: 'wool' });
+      s = applyCommand(s.state, SELF, take1 as never, seededRng(1));
+      expect(s.ok).toBe(true);
+      if (!s.ok) return;
+      const take2 = createBotPolicy(level).decide(viewFor(s.state, SELF), { ...contextOf(SELF), level })!;
+      expect(take2.type).toBe('pending.takeResource');
+      s = applyCommand(s.state, SELF, take2 as never, seededRng(1));
+      expect(s.ok).toBe(true);
+      if (!s.ok) return;
+      const build = createBotPolicy(level).decide(viewFor(s.state, SELF), { ...contextOf(SELF), level })!;
+      expect(build).toEqual({ type: 'build.ship', edge: board.edge });
+      expect(winsByRules(s.state, build)).toBe(true);
+    });
+
+    it(`places a free ship onto a winning gift edge during Road Building (${level})`, () => {
+      const board = giftBoard(1, 'vp');
+      const close = atScore(board.state, TARGET - 1);
+      setHand(close, SELF, {});
+      close.pending = { kind: 'freeRoads', actor: SELF, remaining: 2, granted: 2 };
+      const command = createBotPolicy(level).decide(viewFor(close, SELF), { ...contextOf(SELF), level })!;
+      expect(command).toEqual({ type: 'build.ship', edge: board.edge });
+      expect(winsByRules(close, command)).toBe(true);
+    });
+  }
+
+  it('avoids self-blocking own gift route and plays knight to unblock it', () => {
+    const board = giftBoard(2, 'vp');
+    const route = board.route;
+    const blockingHex = pirateTargets(board.state).find(
+      (hex): hex is number => hex != null && topologyOf(board.state).edges[route[0]!]!.hexes.includes(hex),
+    )!;
+    expect(blockingHex).toBeDefined();
+    const otherHex = pirateTargets(board.state).find(
+      (hex): hex is number => hex != null && !route.some((edge) => topologyOf(board.state).edges[edge]!.hexes.includes(hex)),
+    )!;
+    expect(otherHex).toBeDefined();
+    const clearTurn = turnFor(board.state);
+    const options = pirateOptions(clearTurn);
+    expect(options.find((o) => o.target === blockingHex)!.score).toBeLessThan(
+      options.find((o) => o.target === otherHex)!.score,
+    );
+
+    const blocked = cloneState(board.state);
+    blocked.turn.phase = 'preroll';
+    blocked.board.pirate = blockingHex;
+    blocked.players[0]!.devCards = ['knight'];
+    setHand(blocked, SELF, { lumber: 2, wool: 2 });
+    const preroll = seafarersPreroll(turnFor(blocked));
+    expect(preroll).toHaveLength(1);
+    expect(preroll[0]!.item.type).toBe('dev.playKnight');
+    expect((preroll[0]!.item as unknown as { hex: number | null }).hex).not.toBe(blockingHex);
   });
 });
 
