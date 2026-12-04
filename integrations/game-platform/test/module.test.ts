@@ -475,6 +475,120 @@ describe('katanModule SDK contract', () => {
       expect(dupReply.code).toBe('E_ALREADY_RESPONDED');
     }
     expect(firstReply.state.game.seq).toBe(offered.state.game.seq + 1);
+
+    // sampleCommand 不得重抽同一位座位已回覆過的結果（維持 SDK-INV-04）
+    const p1View = katanModule.view(firstReply.state, seatViewer(1));
+    const sampleRng = rngFromInt(77);
+    for (let i = 0; i < 10; i++) {
+      const sampled = katanModule.sampleCommand!(p1View, 1, sampleRng);
+      expect(sampled).toEqual({ type: 'trade.respond', offerId, response: 'declined' });
+    }
+    const declinedReply = katanModule.apply(firstReply.state, 1, { type: 'trade.respond', offerId, response: 'declined' });
+    expect(declinedReply.ok).toBe(true);
+    if (declinedReply.ok) {
+      const timeoutCmd = katanModule.onTimeout(declinedReply.state, {
+        seat: 1,
+        kind: 'trade.respond',
+        timeoutClass: 'response',
+        optional: true,
+      });
+      expect(timeoutCmd).toEqual({ type: 'trade.respond', offerId, response: 'interested' });
+    }
+  });
+
+  it('rejects counteroffer settle with E_NOT_CONSENTED when consent is missing or cleared by revise', () => {
+    const seed = seedFromString('counter-settle-consent');
+    let state = katanModule.setup(RULESET_BASE, { setupMode: 'fixed', orderMode: 'join' }, 3, seed);
+    const rng = rngFromInt(23);
+    for (let i = 0; i < 12; i++) {
+      const p = katanModule.pending(state)[0]!;
+      const cmd = katanModule.sampleCommand!(katanModule.view(state, seatViewer(p.seat)), p.seat, rng)!;
+      const r = katanModule.apply(state, p.seat, cmd);
+      if (!r.ok) throw new Error(r.code);
+      state = r.state;
+    }
+    const actionState = structuredClone(state);
+    actionState.game.turn.phase = 'action';
+    actionState.game.turn.dice = [3, 5];
+    actionState.game.players[0]!.resources.lumber += 2;
+    actionState.game.players[1]!.resources.ore += 2;
+
+    const counter = katanModule.apply(actionState, 1, {
+      type: 'trade.offer',
+      to: 'p0',
+      give: { ore: 1 },
+      want: { lumber: 1 },
+    });
+    expect(counter.ok).toBe(true);
+    if (!counter.ok) return;
+    const offerId = counter.state.game.offers[0]!.id;
+
+    // 尚未同意即直接 settle 應遭拒絕
+    const directSettle = katanModule.apply(counter.state, 0, { type: 'trade.settle', offerId });
+    expect(directSettle.ok).toBe(false);
+    if (!directSettle.ok) expect(directSettle.code).toBe('E_NOT_CONSENTED');
+
+    const consented = katanModule.apply(counter.state, 0, { type: 'trade.respond', offerId, response: 'consented' });
+    expect(consented.ok).toBe(true);
+    if (!consented.ok) return;
+
+    // 對方 revise 清空 responses 後，舊 settle 同樣須被 E_NOT_CONSENTED 攔截
+    const revised = katanModule.apply(consented.state, 1, {
+      type: 'trade.revise',
+      offerId,
+      give: { ore: 1 },
+      want: { lumber: 2 },
+    });
+    expect(revised.ok).toBe(true);
+    if (!revised.ok) return;
+
+    const staleSettle = katanModule.apply(revised.state, 0, { type: 'trade.settle', offerId });
+    expect(staleSettle.ok).toBe(false);
+    if (!staleSettle.ok) expect(staleSettle.code).toBe('E_NOT_CONSENTED');
+  });
+
+  it('records opId in a 64-entry recentAccepted ring buffer while preserving strict schema rejection', () => {
+    expect(commandSchema.safeParse({ type: 'turn.roll', opId: 'bridge-1' }).success).toBe(true);
+    expect(commandSchema.safeParse({ type: 'turn.roll', opId: 'bridge-1', extra: 1 }).success).toBe(false);
+
+    const seed = seedFromString('opid-ring');
+    let state = katanModule.setup(RULESET_BASE, { setupMode: 'fixed', orderMode: 'join' }, 3, seed);
+    const rng = rngFromInt(31);
+    for (let i = 0; i < 12; i++) {
+      const p = katanModule.pending(state)[0]!;
+      const cmd = katanModule.sampleCommand!(katanModule.view(state, seatViewer(p.seat)), p.seat, rng)!;
+      const r = katanModule.apply(state, p.seat, { ...cmd, opId: `setup-${i}` });
+      if (!r.ok) throw new Error(r.code);
+      state = r.state;
+    }
+
+    const actionState = structuredClone(state);
+    actionState.game.turn.phase = 'action';
+    actionState.game.turn.dice = [3, 5];
+    actionState.game.players[0]!.resources.lumber += 2;
+    const offered = katanModule.apply(actionState, 0, {
+      type: 'trade.offer',
+      to: 'all',
+      give: { lumber: 1 },
+      want: { ore: 1 },
+      opId: 'offer-op',
+    });
+    expect(offered.ok).toBe(true);
+    if (!offered.ok) return;
+    const offerId = offered.state.game.offers[0]!.id;
+
+    let cur = offered.state;
+    for (let step = 0; step < 65; step++) {
+      const response = step % 2 === 0 ? 'interested' : 'declined';
+      const r = katanModule.apply(cur, 1, { type: 'trade.respond', offerId, response, opId: `r-${step}` });
+      expect(r.ok).toBe(true);
+      if (!r.ok) return;
+      cur = r.state;
+    }
+    const v = katanModule.view(cur, seatViewer(0));
+    expect(v.recentAccepted).toHaveLength(64);
+    expect(v.recentAccepted[0]?.opId).toBe('r-1');
+    expect(v.recentAccepted.at(-1)?.opId).toBe('r-64');
   });
 
   it('keeps devDeck and first roll identical for the same 32-byte seed across different board/order RNG consumption', () => {

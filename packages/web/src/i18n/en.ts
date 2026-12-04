@@ -528,6 +528,7 @@ export const en: Catalog = {
   'play.tradeRevision': 'Revision {revision}',
   'play.tradeExpiresAtWindowEnd': 'Unsettled offers expire when this action window ends.',
   'play.tradeNoReservation': 'An offer reserves no resources until it is settled.',
+  'play.tradeOfferChanged': 'That offer was revised or is no longer open.',
   'play.pending.discard': 'Discard {count} card(s)',
   'play.pending.discardWaiting': 'Waiting for other players to discard',
   'play.pending.discardWaitingEntry': '{player} ({count})',

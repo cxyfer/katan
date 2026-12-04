@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { StrictMode } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COMMAND_ERROR_CODES, createPlayerStats } from '@katan/rules';
@@ -6,7 +7,7 @@ import type { GameEvent } from '@katan/protocol';
 import { OMNISCIENT, rngFromInt, seatViewer, seedFromString } from '@platform/game-sdk';
 import { interpolate, type Locale, type SendResult, type TableSeat } from '@platform/ui-kit';
 import { resolvePortalTarget } from '@katan/web/hosted';
-import katanEntry, { katanClient } from '../src/client.tsx';
+import katanEntry, { getAudioEngine, katanClient } from '../src/client.tsx';
 import { KATAN_MESSAGES } from '../src/messages.ts';
 import { GAME_ID, RULESET_BASE, katanModule, type KatanHostedState } from '../src/module.ts';
 
@@ -408,15 +409,17 @@ describe('katanClient hosted UI components', () => {
     const { rerender } = render(<katanClient.Table {...baseProps} view={view} />);
     const rollBtn = await screen.findByTestId('prompt-roll');
 
-    // (a) 連續點擊兩次只能送出一次，且若含己方 recentAccepted 的新 view 先於 timeout 抵達，直接收斂為 accepted
+    // (a) 連續點擊兩次只能送出一次，且若含相符 opId 的新 view 先於 timeout 抵達，直接收斂為 accepted
     fireEvent.click(rollBtn);
     fireEvent.click(rollBtn);
     expect(send).toHaveBeenCalledTimes(1);
+    const opA = (send.mock.calls.at(-1)![0] as { opId?: string }).opId!;
+    expect(typeof opA).toBe('string');
 
     const viewMineApplied = {
       ...view,
       seq: view.seq + 1,
-      recentAccepted: [{ actorSeat: 0, baseSeq: view.seq, seq: view.seq + 1 }],
+      recentAccepted: [{ opId: opA, actorSeat: 0, baseSeq: view.seq, seq: view.seq + 1 }],
     };
     rerender(<katanClient.Table {...baseProps} view={viewMineApplied} eventSeq={2} />);
     await act(async () => {
@@ -426,7 +429,7 @@ describe('katanClient hosted UI components', () => {
     expect(screen.queryByTestId('command-resolve')).toBeNull();
     expect(screen.queryByTestId('command-retry')).toBeNull();
 
-    // (b) 先收到 timeout 進入 unknown（鎖定重複送出），隨後收到含己方 recentAccepted 的 view 自動轉為 accepted
+    // (b) 先收到 timeout 進入 unknown（鎖定重複送出），隨後收到含相符 opId 的 view 自動轉為 accepted
     fireEvent.click(screen.getByTestId('prompt-roll'));
     await act(async () => {
       resolveDeferred({ ok: false, messageKey: 'platform.err.timeout' });
@@ -436,18 +439,19 @@ describe('katanClient hosted UI components', () => {
 
     fireEvent.click(screen.getByTestId('prompt-roll'));
     expect(send).toHaveBeenCalledTimes(2);
+    const opB = (send.mock.calls.at(-1)![0] as { opId?: string }).opId!;
 
     const viewMineLater = {
       ...viewMineApplied,
       seq: viewMineApplied.seq + 1,
-      recentAccepted: [{ actorSeat: 0, baseSeq: viewMineApplied.seq, seq: viewMineApplied.seq + 1 }],
+      recentAccepted: [{ opId: opB, actorSeat: 0, baseSeq: viewMineApplied.seq, seq: viewMineApplied.seq + 1 }],
     };
     rerender(<katanClient.Table {...baseProps} view={viewMineLater} eventSeq={3} />);
     expect(screen.getByTestId('command-status').getAttribute('data-status')).toBe('accepted');
     expect(screen.queryByTestId('command-resolve')).toBeNull();
     expect(screen.queryByTestId('command-retry')).toBeNull();
 
-    // (c) 先收到 timeout 進入 unknown，隨後收到他方推進的 view（recentAccepted 為 seat 1）轉為 stale，refreshSnapshot 後才可 retry
+    // (c) 先收到 timeout 進入 unknown，即使同一座位（他分頁/timeout）以不同 opId 推進同 baseSeq，也必須判定為 stale，refreshSnapshot 後才可 retry
     fireEvent.click(screen.getByTestId('prompt-roll'));
     await act(async () => {
       resolveDeferred({ ok: false, messageKey: 'platform.err.timeout' });
@@ -457,7 +461,7 @@ describe('katanClient hosted UI components', () => {
     const viewOtherAdvanced = {
       ...viewMineLater,
       seq: viewMineLater.seq + 1,
-      recentAccepted: [{ actorSeat: 1, baseSeq: viewMineLater.seq, seq: viewMineLater.seq + 1 }],
+      recentAccepted: [{ opId: 'other-tab-or-timeout-op', actorSeat: 0, baseSeq: viewMineLater.seq, seq: viewMineLater.seq + 1 }],
     };
     rerender(<katanClient.Table {...baseProps} view={viewOtherAdvanced} eventSeq={4} />);
     expect(screen.getByTestId('command-status').getAttribute('data-status')).toBe('stale');
@@ -489,6 +493,44 @@ describe('katanClient hosted UI components', () => {
     rerender(<katanClient.Table {...baseProps} view={viewStaleRefresh} eventSeq={5} />);
     fireEvent.click(screen.getByTestId('command-refresh'));
     expect(screen.getByTestId('command-status').getAttribute('data-status')).toBe('rejected');
+
+    // (e) recentAccepted 超過 64 筆溢位時保守留在 unknown（不得誤轉可重試 rejected），點擊 Resolve 清空解鎖
+    fireEvent.click(screen.getByTestId('prompt-roll'));
+    await act(async () => {
+      resolveDeferred({ ok: false, messageKey: 'platform.err.timeout' });
+    });
+    expect(screen.getByTestId('command-status').getAttribute('data-status')).toBe('unknown');
+    const overflowRecent = Array.from({ length: 64 }, (_, i) => ({
+      opId: `overflow-${i}`,
+      actorSeat: 1,
+      baseSeq: viewStaleRefresh.seq + 2 + i,
+      seq: viewStaleRefresh.seq + 3 + i,
+    }));
+    const viewOverflow = {
+      ...viewStaleRefresh,
+      seq: viewStaleRefresh.seq + 66,
+      recentAccepted: overflowRecent,
+    };
+    rerender(<katanClient.Table {...baseProps} view={viewOverflow} eventSeq={6} />);
+    expect(screen.getByTestId('command-status').getAttribute('data-status')).toBe('unknown');
+    expect(screen.queryByTestId('command-retry')).toBeNull();
+    fireEvent.click(screen.getByTestId('command-resolve'));
+    expect(screen.queryByTestId('command-status')).toBeNull();
+
+    // (f) 不計時局無新 view 抵達時點擊 Resolve 直接清除 unknown 並解除送出鎖定
+    fireEvent.click(screen.getByTestId('prompt-roll'));
+    await act(async () => {
+      resolveDeferred({ ok: false, messageKey: 'platform.err.network' });
+    });
+    expect(screen.getByTestId('command-status').getAttribute('data-status')).toBe('unknown');
+    fireEvent.click(screen.getByTestId('command-resolve'));
+    expect(screen.queryByTestId('command-status')).toBeNull();
+    const callsBeforeUnlock = send.mock.calls.length;
+    fireEvent.click(screen.getByTestId('prompt-roll'));
+    expect(send).toHaveBeenCalledTimes(callsBeforeUnlock + 1);
+    await act(async () => {
+      resolveDeferred({ ok: true });
+    });
   });
 
   it('renders TimerRing HUD inside game-stage and counts down live into timeBank', async () => {
@@ -535,6 +577,21 @@ describe('katanClient hosted UI components', () => {
         vi.advanceTimersByTime(2000);
       });
       expect(within(screen.getByTestId('hosted-turn-timer')).getByRole('timer').getAttribute('aria-label')).toContain('7s');
+
+      // 同回合 deadline 下若伺服器扣完 timeBank 下推新 bank，不得重複扣除已超時的秒數（290s 而非 280s）
+      nowMs = 30_000;
+      rerender(<katanClient.Table {...common} deadlines={{ 0: 32_000 }} banks={{ 0: 300_000, 1: 300_000, 2: 300_000 }} timeBankMs={300_000} mode="live" />);
+      await act(async () => {
+        nowMs = 42_000;
+        vi.advanceTimersByTime(12_000);
+      });
+      rerender(<katanClient.Table {...common} deadlines={{ 0: 32_000 }} banks={{ 0: 290_000, 1: 300_000, 2: 300_000 }} timeBankMs={300_000} mode="live" />);
+      expect(within(screen.getByTestId('hosted-turn-timer')).getByRole('timer').getAttribute('aria-label')).toContain('290s');
+      await act(async () => {
+        nowMs = 43_000;
+        vi.advanceTimersByTime(1000);
+      });
+      expect(within(screen.getByTestId('hosted-turn-timer')).getByRole('timer').getAttribute('aria-label')).toContain('289s');
 
       // 無截止時間（不計時）與重播模式都不渲染計時器
       rerender(<katanClient.Table {...common} deadlines={{}} mode="live" />);
@@ -631,6 +688,21 @@ describe('katanClient hosted UI components', () => {
     fireEvent.keyDown(dialog2, { key: 'Escape' });
     expect(within(table2).queryByTestId('settle-dialog')).toBeNull();
     expect(within(table1).getByTestId('settle-dialog')).toBe(dialog1);
+
+    // 外層祖先進入全螢幕（fs.contains(table1)）時，對話框仍留於 .katan-table-root 內且可用 Escape 關閉
+    const outerWrapper = screen.getByTestId('two-tables');
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => outerWrapper });
+    try {
+      expect(resolvePortalTarget(table1, table1)).toBe(table1);
+      fireEvent.click(within(table2).getByTestId(`settle-${offerId}`));
+      const ancestorFsDialog = within(table2).getByTestId('settle-dialog');
+      expect(table2.contains(ancestorFsDialog)).toBe(true);
+      expect(ancestorFsDialog.parentElement?.parentElement).toBe(table2);
+      fireEvent.keyDown(ancestorFsDialog, { key: 'Escape' });
+      expect(within(table2).queryByTestId('settle-dialog')).toBeNull();
+    } finally {
+      delete (document as { fullscreenElement?: Element | null }).fullscreenElement;
+    }
   });
 
   it('lets active turn player consent and settle a non-active counteroffer in hosted UI', async () => {
@@ -695,7 +767,7 @@ describe('katanClient hosted UI components', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId(`consent-${offerId}`));
     });
-    expect(send).toHaveBeenCalledWith({ type: 'trade.respond', offerId, response: 'consented' });
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'trade.respond', offerId, response: 'consented', opId: expect.any(String) }));
 
     const view2 = katanModule.view(currentState, seatViewer(0));
     rerender(
@@ -719,12 +791,72 @@ describe('katanClient hosted UI components', () => {
       />,
     );
 
+    // 開啟結算確認框後，若對方突然 revise 變更條款，確認框必須自動關閉並提示
     fireEvent.click(screen.getByTestId(`settle-${offerId}`));
     expect(screen.getByTestId('settle-dialog-terms').textContent).toBe('1×Lumber → 1×Ore');
+    const revised = katanModule.apply(currentState, 1, {
+      type: 'trade.revise',
+      offerId,
+      give: { ore: 1 },
+      want: { lumber: 2 },
+    });
+    if (!revised.ok) throw new Error(revised.code);
+    const viewRevised = katanModule.view(revised.state, seatViewer(0));
+    rerender(
+      <katanClient.Table
+        view={viewRevised}
+        viewer={{ kind: 'seat', seat: 0 }}
+        legal={[]}
+        pending={katanModule.pending(revised.state)}
+        deadlines={{}}
+        banks={{ 0: 300_000, 1: 300_000, 2: 300_000 }}
+        timeBankMs={300_000}
+        events={[...viewRevised.initialEvents]}
+        eventSeq={3}
+        queued={null}
+        seats={seats}
+        locale="en"
+        t={makeTranslator('en')}
+        serverNow={() => 0}
+        send={send}
+        mode="live"
+      />,
+    );
+    expect(screen.queryByTestId('settle-dialog')).toBeNull();
+    expect(screen.getByTestId(`trade-hint-${offerId}`)).toBeTruthy();
+
+    // 重新 consent 新版並完成結算
+    currentState = revised.state;
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(`consent-${offerId}`));
+    });
+    const viewReconsented = katanModule.view(currentState, seatViewer(0));
+    rerender(
+      <katanClient.Table
+        view={viewReconsented}
+        viewer={{ kind: 'seat', seat: 0 }}
+        legal={[]}
+        pending={katanModule.pending(currentState)}
+        deadlines={{}}
+        banks={{ 0: 300_000, 1: 300_000, 2: 300_000 }}
+        timeBankMs={300_000}
+        events={[...viewReconsented.initialEvents]}
+        eventSeq={4}
+        queued={null}
+        seats={seats}
+        locale="en"
+        t={makeTranslator('en')}
+        serverNow={() => 0}
+        send={send}
+        mode="live"
+      />,
+    );
+    fireEvent.click(screen.getByTestId(`settle-${offerId}`));
+    expect(screen.getByTestId('settle-dialog-terms').textContent).toBe('2×Lumber → 1×Ore');
     await act(async () => {
       fireEvent.click(screen.getByTestId('confirm-settle'));
     });
-    expect(send).toHaveBeenLastCalledWith({ type: 'trade.settle', offerId });
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'trade.settle', offerId, opId: expect.any(String) }));
   });
 
   it('disables exchange and trade submission controls and hides OfferRow actions in seat-perspective replay mode', async () => {
@@ -787,5 +919,134 @@ describe('katanClient hosted UI components', () => {
     expect(screen.queryByTestId(`interested-${counterOfferId}`)).toBeNull();
     expect(screen.queryByTestId(`consent-${counterOfferId}`)).toBeNull();
     expect(screen.queryByTestId(`settle-${counterOfferId}`)).toBeNull();
+  });
+
+  it('prevents tight auto-decline retry loop on platform.err.stale-version until view.seq advances', async () => {
+    const seats = makeSeats(3);
+    let state = katanModule.setup(RULESET_BASE, { setupMode: 'fixed', orderMode: 'join' }, 3, seedFromString('auto-decline-stale'));
+    const rng = rngFromInt(37);
+    for (let i = 0; i < 12; i++) {
+      const p = katanModule.pending(state)[0]!;
+      const cmd = katanModule.sampleCommand!(katanModule.view(state, seatViewer(p.seat)), p.seat, rng)!;
+      const r = katanModule.apply(state, p.seat, cmd);
+      if (!r.ok) throw new Error(r.code);
+      state = r.state;
+    }
+    const forced: KatanHostedState = structuredClone(state);
+    forced.game.turn.phase = 'action';
+    forced.game.turn.dice = [3, 5];
+    forced.game.players[0]!.resources.lumber = 2;
+    forced.game.players[1]!.resources.ore = 0;
+
+    const offered = katanModule.apply(forced, 0, {
+      type: 'trade.offer',
+      to: 'all',
+      give: { lumber: 1 },
+      want: { ore: 1 },
+    });
+    if (!offered.ok) throw new Error(offered.code);
+    const offerId = offered.state.game.offers[0]!.id;
+
+    let attempts = 0;
+    const send = vi.fn(async (): Promise<SendResult> => {
+      attempts += 1;
+      if (attempts === 1) return { ok: false, messageKey: 'platform.err.stale-version' };
+      return { ok: true };
+    });
+
+    const view1 = katanModule.view(offered.state, seatViewer(1));
+    const common = {
+      viewer: { kind: 'seat', seat: 1 } as const,
+      legal: [],
+      pending: katanModule.pending(offered.state),
+      deadlines: {},
+      banks: { 0: 300_000, 1: 300_000, 2: 300_000 },
+      timeBankMs: 300_000,
+      events: [...view1.initialEvents],
+      queued: null,
+      seats,
+      locale: 'en' as const,
+      t: makeTranslator('en'),
+      serverNow: () => 0,
+      send,
+      mode: 'live' as const,
+    };
+
+    const { rerender } = render(<katanClient.Table {...common} view={view1} eventSeq={1} />);
+    fireEvent.click(screen.getByTestId('tool-tab-trade'));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('trade-auto-decline'));
+    });
+
+    // stale-version 回傳後，seq 未前進前必須停止在同一版重送
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'trade.respond', offerId, response: 'declined' }));
+
+    // 投影 seq 前進後才允許重試一次並成功
+    const view2 = { ...view1, seq: view1.seq + 1 };
+    await act(async () => {
+      rerender(<katanClient.Table {...common} view={view2} eventSeq={2} />);
+    });
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops background music only when the last live KatanHostedTable unmounts (and survives StrictMode)', () => {
+    const seats = makeSeats(3);
+    const state = katanModule.setup(RULESET_BASE, { setupMode: 'fixed', orderMode: 'join' }, 3, seedFromString('audio-unmount'));
+    const view = katanModule.view(state, seatViewer(0));
+    const common = {
+      view,
+      viewer: { kind: 'seat', seat: 0 } as const,
+      legal: [],
+      pending: katanModule.pending(state),
+      deadlines: {},
+      banks: { 0: 300_000, 1: 300_000, 2: 300_000 },
+      timeBankMs: 300_000,
+      events: [...view.initialEvents],
+      eventSeq: 1,
+      queued: null,
+      seats,
+      locale: 'en' as const,
+      t: makeTranslator('en'),
+      serverNow: () => 0,
+      send: async () => ({ ok: true as const }),
+      mode: 'live' as const,
+    };
+
+    const engine = getAudioEngine();
+    const setSceneSpy = vi.spyOn(engine, 'setScene');
+
+    try {
+      // 1. 單桌卸載時須呼叫 setScene(null)
+      const single = render(<katanClient.Table {...common} />);
+      expect(setSceneSpy).toHaveBeenLastCalledWith('island');
+      setSceneSpy.mockClear();
+      single.unmount();
+      expect(setSceneSpy).toHaveBeenCalledWith(null);
+
+      // 2. 雙桌並存時僅卸載第一桌不得關音樂，卸載最後一桌才呼叫 setScene(null)
+      setSceneSpy.mockClear();
+      const t1 = render(<katanClient.Table {...common} />);
+      const t2 = render(<katanClient.Table {...common} />);
+      setSceneSpy.mockClear();
+      t1.unmount();
+      expect(setSceneSpy).not.toHaveBeenCalledWith(null);
+      t2.unmount();
+      expect(setSceneSpy).toHaveBeenCalledWith(null);
+
+      // 3. StrictMode 重複掛載後仍維持島嶼場景，卸載才停音樂
+      setSceneSpy.mockClear();
+      const strict = render(
+        <StrictMode>
+          <katanClient.Table {...common} />
+        </StrictMode>,
+      );
+      expect(setSceneSpy).toHaveBeenLastCalledWith('island');
+      setSceneSpy.mockClear();
+      strict.unmount();
+      expect(setSceneSpy).toHaveBeenCalledWith(null);
+    } finally {
+      setSceneSpy.mockRestore();
+    }
   });
 });

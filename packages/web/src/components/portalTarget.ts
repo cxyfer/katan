@@ -10,9 +10,9 @@ export function ownedFullscreenElement(anchor?: Element | null, contextRoot?: El
   if (typeof document === 'undefined') return null;
   const fs = document.fullscreenElement;
   if (!fs) return null;
-  if (contextRoot) return contextRoot.contains(fs) || fs.contains(contextRoot) ? fs : null;
-  if (!anchor) return fs;
-  return fs.contains(anchor) ? fs : null;
+  const root = contextRoot ?? anchor?.closest('.katan-table-root') ?? null;
+  if (root) return root.contains(fs) ? fs : null;
+  return fs;
 }
 
 /**

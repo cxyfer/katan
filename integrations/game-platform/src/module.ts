@@ -55,7 +55,7 @@ export const KATAN_QUICK_PHRASES = [
   'goodGame',
 ] as const;
 
-export type KatanCommand = Command;
+export type KatanCommand = Command & { opId?: string };
 
 export interface KatanPrivateEventFact {
   seq: number;
@@ -66,6 +66,7 @@ export interface KatanPrivateEventFact {
 export type RngTuple = [number, number, number, number];
 
 export interface RecentAcceptedEntry {
+  opId: string | null;
   actorSeat: SeatId;
   baseSeq: number;
   seq: number;
@@ -116,30 +117,33 @@ const cardMapSchema = z
   .partial()
   .strict();
 
+const opIdSchema = z.string().min(1).max(64).optional();
+
 export const commandSchema: z.ZodType<KatanCommand> = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('setup.placeBuilding'), vertex: z.number().int().min(0) }).strict(),
-  z.object({ type: z.literal('setup.placeRoad'), edge: z.number().int().min(0) }).strict(),
-  z.object({ type: z.literal('turn.roll') }).strict(),
-  z.object({ type: z.literal('turn.end') }).strict(),
-  z.object({ type: z.literal('build.road'), edge: z.number().int().min(0) }).strict(),
-  z.object({ type: z.literal('build.settlement'), vertex: z.number().int().min(0) }).strict(),
-  z.object({ type: z.literal('build.city'), vertex: z.number().int().min(0) }).strict(),
-  z.object({ type: z.literal('build.devCard') }).strict(),
-  z.object({ type: z.literal('dev.playKnight'), hex: z.number().int().min(0).nullable() }).strict(),
-  z.object({ type: z.literal('dev.playRoadBuilding') }).strict(),
-  z.object({ type: z.literal('dev.playYearOfPlenty') }).strict(),
-  z.object({ type: z.literal('dev.playMonopoly'), resource: resourceSchema }).strict(),
-  z.object({ type: z.literal('pending.discard'), resources: z.array(cardKindSchema) }).strict(),
-  z.object({ type: z.literal('pending.moveRobber'), hex: z.number().int().min(0).nullable() }).strict(),
-  z.object({ type: z.literal('pending.steal'), victim: z.string().min(1) }).strict(),
-  z.object({ type: z.literal('pending.takeResource'), resource: resourceSchema }).strict(),
-  z.object({ type: z.literal('trade.bank'), give: cardKindSchema, receive: cardKindSchema }).strict(),
+  z.object({ type: z.literal('setup.placeBuilding'), vertex: z.number().int().min(0), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('setup.placeRoad'), edge: z.number().int().min(0), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('turn.roll'), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('turn.end'), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('build.road'), edge: z.number().int().min(0), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('build.settlement'), vertex: z.number().int().min(0), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('build.city'), vertex: z.number().int().min(0), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('build.devCard'), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('dev.playKnight'), hex: z.number().int().min(0).nullable(), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('dev.playRoadBuilding'), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('dev.playYearOfPlenty'), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('dev.playMonopoly'), resource: resourceSchema, opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('pending.discard'), resources: z.array(cardKindSchema), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('pending.moveRobber'), hex: z.number().int().min(0).nullable(), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('pending.steal'), victim: z.string().min(1), opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('pending.takeResource'), resource: resourceSchema, opId: opIdSchema }).strict(),
+  z.object({ type: z.literal('trade.bank'), give: cardKindSchema, receive: cardKindSchema, opId: opIdSchema }).strict(),
   z
     .object({
       type: z.literal('trade.offer'),
       to: z.string().min(1),
       give: cardMapSchema,
       want: cardMapSchema,
+      opId: opIdSchema,
     })
     .strict(),
   z
@@ -147,6 +151,7 @@ export const commandSchema: z.ZodType<KatanCommand> = z.discriminatedUnion('type
       type: z.literal('trade.respond'),
       offerId: z.string().min(1),
       response: z.enum(['declined', 'interested', 'consented']),
+      opId: opIdSchema,
     })
     .strict(),
   z
@@ -155,14 +160,16 @@ export const commandSchema: z.ZodType<KatanCommand> = z.discriminatedUnion('type
       offerId: z.string().min(1),
       give: cardMapSchema,
       want: cardMapSchema,
+      opId: opIdSchema,
     })
     .strict(),
-  z.object({ type: z.literal('trade.withdraw'), offerId: z.string().min(1) }).strict(),
+  z.object({ type: z.literal('trade.withdraw'), offerId: z.string().min(1), opId: opIdSchema }).strict(),
   z
     .object({
       type: z.literal('trade.settle'),
       offerId: z.string().min(1),
       counterparty: z.string().min(1).optional(),
+      opId: opIdSchema,
     })
     .strict(),
 ]);
@@ -467,17 +474,35 @@ function apply(prev: KatanHostedState, seat: SeatId, cmd: KatanCommand): ApplyRe
   if (!parsed.success) return err('bad-command');
   if (!pending(prev).some((item) => item.seat === seat)) return err('E_NOT_YOUR_TURN');
 
-  if (parsed.data.type === 'trade.respond') {
+  const { opId, ...rest } = parsed.data;
+  const rulesCmd = rest as Command;
+
+  if (rulesCmd.type === 'trade.respond') {
     const offer = prev.game.offers.find(
-      (candidate) => candidate.id === parsed.data.offerId && candidate.status === 'open',
+      (candidate) => candidate.id === rulesCmd.offerId && candidate.status === 'open',
     );
-    if (offer && offer.responses[actorId] === parsed.data.response) {
+    if (offer && offer.responses[actorId] === rulesCmd.response) {
       return err('E_ALREADY_RESPONDED');
     }
   }
 
+  // 反提案若剛被對方 revise（會清空 responses），不允許主動方照舊確認結算。
+  if (rulesCmd.type === 'trade.settle') {
+    const offer = prev.game.offers.find(
+      (candidate) => candidate.id === rulesCmd.offerId && candidate.status === 'open',
+    );
+    if (
+      offer &&
+      offer.from !== actorId &&
+      offer.to === actorId &&
+      offer.responses[actorId] !== 'consented'
+    ) {
+      return err('E_NOT_CONSENTED');
+    }
+  }
+
   const { rng, nextState } = nextRng(prev.rngState);
-  const outcome = applyCommand(prev.game, actorId, parsed.data, rng);
+  const outcome = applyCommand(prev.game, actorId, rulesCmd, rng);
   if (!outcome.ok) return err(outcome.error.code);
 
   const nextGame = outcome.state;
@@ -499,8 +524,8 @@ function apply(prev: KatanHostedState, seat: SeatId, cmd: KatanCommand): ApplyRe
   });
 
   const recentAccepted = [
-    ...prev.recentAccepted.slice(-15),
-    { actorSeat: seat, baseSeq: prev.game.seq, seq: nextGame.seq },
+    ...prev.recentAccepted.slice(-63),
+    { opId: opId ?? null, actorSeat: seat, baseSeq: prev.game.seq, seq: nextGame.seq },
   ];
 
   return {
@@ -687,17 +712,24 @@ function sampleCommand(v: KatanHostedView, seat: SeatId, rng: Rng): KatanCommand
 
   if (v.turn.phase === 'action') {
     if (v.turn.playerId !== playerId) {
-      const openOffers = v.offers.filter(
-        (offer) =>
-          offer.status === 'open' &&
-          offer.windowId === v.windowId &&
-          offer.from !== playerId &&
-          (offer.to === 'all' || offer.to === playerId),
-      );
-      if (openOffers.length === 0) return null;
-      const offer = rng.pick(openOffers);
-      const response = rng.pick(['declined', 'interested'] as const);
-      return { type: 'trade.respond', offerId: offer.id, response };
+      const candidates = v.offers
+        .filter(
+          (offer) =>
+            offer.status === 'open' &&
+            offer.windowId === v.windowId &&
+            offer.from !== playerId &&
+            (offer.to === 'all' || offer.to === playerId),
+        )
+        .map((offer) => ({
+          offer,
+          choices: (['declined', 'interested'] as const).filter(
+            (r) => r !== offer.responses[playerId],
+          ),
+        }))
+        .filter((entry) => entry.choices.length > 0);
+      if (candidates.length === 0) return null;
+      const picked = rng.pick(candidates);
+      return { type: 'trade.respond', offerId: picked.offer.id, response: rng.pick(picked.choices) };
     }
 
     const hints = v.hints;
@@ -784,7 +816,13 @@ function onTimeout(s: KatanHostedState, p: Pending): KatanCommand {
     const offer = s.game.offers.find(
       (o) => o.status === 'open' && o.windowId === s.game.windowId && o.from !== playerId && (o.to === 'all' || o.to === playerId),
     );
-    if (offer) return { type: 'trade.respond', offerId: offer.id, response: 'declined' };
+    if (offer) {
+      return {
+        type: 'trade.respond',
+        offerId: offer.id,
+        response: offer.responses[playerId] === 'declined' ? 'interested' : 'declined',
+      };
+    }
   }
   return { type: 'turn.end' };
 }

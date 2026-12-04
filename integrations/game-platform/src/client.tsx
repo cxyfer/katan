@@ -44,8 +44,9 @@ import {
 } from './module.ts';
 
 let sharedAudioEngine: AudioEngine | null = null;
+const activeLiveTables = new Set<symbol>();
 
-function getAudioEngine(): AudioEngine {
+export function getAudioEngine(): AudioEngine {
   if (typeof window === 'undefined') return SILENT_AUDIO_ENGINE;
   if (!sharedAudioEngine) sharedAudioEngine = createAudioEngine();
   return sharedAudioEngine;
@@ -166,23 +167,29 @@ function mapHostedErrorMessageId(messageKey: string, locale: KatanLocale): strin
   }
 }
 
+const RECENT_ACCEPTED_LIMIT = 64;
+
 function resolveAgainstView(
-  pending: { baseRevision: number },
+  pending: { commandId: string; baseRevision: number },
   view: KatanHostedView,
-  seat: number | null,
 ): { outcome: 'accepted'; revision: number } | { outcome: 'stale'; revision: number } | null {
-  if (seat !== null) {
-    const hit = view.recentAccepted?.find(
-      (entry) => entry.actorSeat === seat && entry.baseSeq === pending.baseRevision,
-    );
-    if (hit) return { outcome: 'accepted', revision: hit.seq };
-  }
+  const hit = view.recentAccepted?.find(
+    (entry) => entry.opId !== null && entry.opId === pending.commandId,
+  );
+  if (hit) return { outcome: 'accepted', revision: hit.seq };
   if (view.seq > pending.baseRevision) {
-    return { outcome: 'stale', revision: view.seq };
+    const recent = view.recentAccepted ?? [];
+    if (
+      recent.length < RECENT_ACCEPTED_LIMIT ||
+      (recent[0]?.baseSeq ?? view.seq) <= pending.baseRevision
+    ) {
+      return { outcome: 'stale', revision: view.seq };
+    }
   }
   return null;
 }
 
+let bridgeNonce = 0;
 let commandNonce = 0;
 
 function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, GameEvent>) {
@@ -198,10 +205,14 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
   const propsRef = useRef(props);
   propsRef.current = props;
 
+  const bridgeIdRef = useRef<string | null>(null);
+  if (bridgeIdRef.current === null) {
+    bridgeIdRef.current =
+      typeof globalThis.crypto?.randomUUID === 'function'
+        ? globalThis.crypto.randomUUID()
+        : `bridge-${++bridgeNonce}`;
+  }
   const inFlightRef = useRef(false);
-  const viewTickRef = useRef(0);
-  const lastTickedViewRef = useRef<KatanHostedView | null>(null);
-  const failedAtTickRef = useRef<number | null>(null);
   const liveEventsRef = useRef<GameEvent[]>([]);
   const lastCommittedRef = useRef<{ matchTag: string; mode: 'live' | 'replay'; seq: number }>({
     matchTag: props.view.matchTag,
@@ -251,10 +262,6 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
 
   // 將平台傳入的 view / viewer / seats / locale / mode 同步進 Katan 的 TableState
   useLayoutEffect(() => {
-    if (lastTickedViewRef.current !== props.view) {
-      lastTickedViewRef.current = props.view;
-      viewTickRef.current += 1;
-    }
     const resetEpoch =
       lastCommittedRef.current.matchTag !== props.view.matchTag ||
       lastCommittedRef.current.mode !== props.mode ||
@@ -271,9 +278,8 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
     };
     const currentCmd = stateRef.current.command;
     if (currentCmd?.status === 'unknown') {
-      const resolved = resolveAgainstView(currentCmd, props.view, mySeat);
+      const resolved = resolveAgainstView(currentCmd, props.view);
       if (resolved?.outcome === 'accepted') {
-        failedAtTickRef.current = null;
         dispatch({
           type: 'command',
           event: {
@@ -288,7 +294,6 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
         });
         dispatch({ type: 'selection', selection: EMPTY_SELECTION });
       } else if (resolved?.outcome === 'stale') {
-        failedAtTickRef.current = null;
         dispatch({
           type: 'command',
           event: {
@@ -373,15 +378,14 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
     }
     inFlightRef.current = true;
     const baseRevision = current.game?.revision ?? currentProps.view.seq;
-    const commandId = `hosted-cmd-${++commandNonce}`;
+    const commandId = `${bridgeIdRef.current}-${++commandNonce}`;
     dispatch({
       type: 'command',
       event: { kind: 'begin', commandId, labelId, command, baseRevision },
     });
     const finishAmbiguousAck = () => {
       const latestProps = propsRef.current;
-      const latestSeat = latestProps.viewer.kind === 'seat' ? latestProps.viewer.seat : null;
-      const resolved = resolveAgainstView({ baseRevision }, latestProps.view, latestSeat);
+      const resolved = resolveAgainstView({ commandId, baseRevision }, latestProps.view);
       if (resolved?.outcome === 'accepted') {
         const receipt = { commandId, outcome: 'accepted' as const, revision: resolved.revision, events: [] };
         dispatch({ type: 'command', event: { kind: 'receipt', receipt } });
@@ -399,7 +403,6 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
         dispatch({ type: 'command', event: { kind: 'receipt', receipt } });
         return receipt;
       }
-      failedAtTickRef.current = viewTickRef.current;
       dispatch({
         type: 'command',
         event: { kind: 'transport-failure', error: { messageId: 'error.E_INTERNAL' } },
@@ -407,7 +410,7 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
       return null;
     };
     try {
-      const res = await currentProps.send(command as KatanCommand);
+      const res = await currentProps.send({ ...command, opId: commandId } as KatanCommand);
       if (res.ok) {
         const receipt = { commandId, outcome: 'accepted' as const, revision: baseRevision, events: [] };
         dispatch({ type: 'command', event: { kind: 'receipt', receipt } });
@@ -422,7 +425,13 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
       const receipt = {
         commandId,
         outcome: 'rejected' as const,
-        revision: baseRevision,
+        revision:
+          katanMsgKey === 'error.E_STALE_REVISION'
+            ? Math.max(
+                baseRevision + 1,
+                propsRef.current.view.seq + (propsRef.current.view.seq === baseRevision ? 1 : 0),
+              )
+            : baseRevision,
         error: { messageId: katanMsgKey },
         events: [],
       };
@@ -479,11 +488,8 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
       resolveCommand: async () => {
         const currentCmd = stateRef.current.command;
         if (!currentCmd || currentCmd.status !== 'unknown') return;
-        const currentProps = propsRef.current;
-        const seat = currentProps.viewer.kind === 'seat' ? currentProps.viewer.seat : null;
-        const resolved = resolveAgainstView(currentCmd, currentProps.view, seat);
+        const resolved = resolveAgainstView(currentCmd, propsRef.current.view);
         if (resolved?.outcome === 'accepted') {
-          failedAtTickRef.current = null;
           dispatch({
             type: 'command',
             event: {
@@ -495,7 +501,6 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
           return;
         }
         if (resolved?.outcome === 'stale') {
-          failedAtTickRef.current = null;
           dispatch({
             type: 'command',
             event: {
@@ -511,22 +516,8 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
           });
           return;
         }
-        if (failedAtTickRef.current !== null && viewTickRef.current > failedAtTickRef.current) {
-          failedAtTickRef.current = null;
-          dispatch({
-            type: 'command',
-            event: {
-              kind: 'receipt',
-              receipt: {
-                commandId: currentCmd.commandId,
-                outcome: 'rejected',
-                revision: currentProps.view.seq,
-                error: { messageId: 'error.E_INTERNAL' },
-                events: [],
-              },
-            },
-          });
-        }
+        // 無法從 recentAccepted 確認（閒置不計時局或環形緩衝已溢位）時清除卡住的 unknown 狀態，避免誤導重試或死鎖。
+        dispatch({ type: 'command', event: { kind: 'clear' } });
       },
       retryCommand: async () => {
         const pending = stateRef.current.command;
@@ -571,6 +562,7 @@ function HostedTableBridge(props: TableProps<KatanHostedView, KatanCommand, Game
     <KatanTable
       controller={controller}
       hosted
+      readOnly={readOnly}
       hostedOverlay={
         <HostedTurnTimers
           mode={props.mode}
@@ -605,16 +597,29 @@ function SeatDeadlineBadge({
   if (initialTotalRef.current.deadline !== deadline) {
     initialTotalRef.current = { deadline, total: Math.max(1, deadline - serverNow()) };
   }
+  // 同一 deadline 期間伺服器扣完 timeBank 下推新 bank 時，重設起算錨點以免重複扣除已計費秒數。
+  const anchorRef = useRef<{ deadline: number; bank: number | undefined; since: number }>({
+    deadline,
+    bank,
+    since: Math.max(deadline, serverNow()),
+  });
+  if (anchorRef.current.deadline !== deadline || anchorRef.current.bank !== bank) {
+    anchorRef.current = {
+      deadline,
+      bank,
+      since: Math.max(deadline, serverNow()),
+    };
+  }
   const [now, setNow] = useState(() => serverNow());
   useEffect(() => {
     setNow(serverNow());
     const handle = setInterval(() => setNow(serverNow()), 250);
     return () => clearInterval(handle);
-  }, [deadline, serverNow]);
+  }, [deadline, bank, serverNow]);
 
   const remaining = Math.max(0, deadline - now);
-  const overtime = Math.max(0, now - deadline);
-  const liveBank = bank !== undefined ? Math.max(0, bank - overtime) : undefined;
+  const overtimeSinceAnchor = Math.max(0, now - anchorRef.current.since);
+  const liveBank = bank !== undefined ? Math.max(0, bank - overtimeSinceAnchor) : undefined;
   return (
     <div className="hosted-turn-timer__item">
       <TimerRing
@@ -675,6 +680,19 @@ export function KatanHostedTable(props: TableProps<KatanHostedView, KatanCommand
   const storage = useMemo(() => browserStorage(), []);
   const audioEngine = useMemo(() => getAudioEngine(), []);
   const [portalRoot, setPortalRoot] = useState<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (props.mode !== 'live') return;
+    const token = Symbol('katan-live-table');
+    activeLiveTables.add(token);
+    audioEngine.setScene('island');
+    return () => {
+      activeLiveTables.delete(token);
+      if (activeLiveTables.size === 0) {
+        audioEngine.setScene(null);
+      }
+    };
+  }, [audioEngine, props.mode]);
 
   return (
     <div ref={setPortalRoot} className="katan-table-root" data-testid="katan-table-root">

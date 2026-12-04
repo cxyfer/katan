@@ -524,6 +524,7 @@ export const zhHant: Catalog = {
   'play.tradeRevision': '第 {revision} 版',
   'play.tradeExpiresAtWindowEnd': '未完成的提案會在此行動階段結束時逾期。',
   'play.tradeNoReservation': '提案在完成交換前不會保留任何資源。',
+  'play.tradeOfferChanged': '該交易提案已變更或已失效。',
   'play.pending.discard': '棄掉 {count} 張卡',
   'play.pending.discardWaiting': '等待其他玩家棄牌',
   'play.pending.discardWaitingEntry': '{player}（{count} 張）',

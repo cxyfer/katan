@@ -182,19 +182,41 @@ describe('katanBots provider', () => {
       );
       expect(counterDecision).toEqual({ cmd: null });
 
-      // 即使對手持續推進 view.seq 讓 recheckAttempt 重置為 0，超過 maxOfferSteps 仍強制撤回報價
-      const v0StaleOffer = {
-        ...v0AfterReply,
-        seq: v0AfterReply.offers.find((o) => o.id === offerId)!.createdSeq + 10,
-      };
+      // 模擬不計時局中對手交替送出合法回應，使平台每次重設 recheckAttempt = 0；seq 達 maxOfferSteps 時仍強制撤回
+      let curState = responded.state;
+      let curEvents = [...fullHistory, ...responded.events];
+      const maxOfferSteps = Math.max(4, (v0AfterReply.players.length - 1) * 2 + 1);
+      const createdSeq = v0AfterReply.offers.find((o) => o.id === offerId)!.createdSeq;
+      let stepIdx = 0;
+      while (curState.game.seq - createdSeq < maxOfferSteps) {
+        const responderSeat = stepIdx % 2 === 0 ? 1 : 2;
+        const responderId = `p${responderSeat}`;
+        const prevReply = curState.game.offers.find((o) => o.id === offerId)?.responses[responderId];
+        const nextReply = prevReply === 'interested' ? 'declined' : 'interested';
+        const replyRes = katanModule.apply(curState, responderSeat, {
+          type: 'trade.respond',
+          offerId,
+          response: nextReply,
+        });
+        expect(replyRes.ok).toBe(true);
+        if (!replyRes.ok) return;
+        curState = replyRes.state;
+        curEvents = [...curEvents, ...replyRes.events];
+        stepIdx++;
+      }
+
+      const v0AtCap = katanModule.view(curState, seatViewer(0));
+      const ev0AtCap = curEvents
+        .map((e) => katanModule.redact(e, seatViewer(0)))
+        .filter((e): e is GameEvent => e !== null);
       const cappedDecision = unpackBotDecision(
         createKatanBots().policies.normal!.decide({
-          view: v0StaleOffer,
+          view: v0AtCap,
           seat: 0,
           legal: [],
           budgetMs: 200,
           rng: rngFromInt(10),
-          events: ev0AfterReply,
+          events: ev0AtCap,
           recheckAttempt: 0,
         }),
         commandSchema,

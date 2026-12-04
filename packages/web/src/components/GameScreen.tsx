@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useT } from '../i18n/context.tsx';
 import { requiredActionAnnouncement, requiredActionFor } from '../state/pending.ts';
 import type { TableController } from '../state/useTable.ts';
@@ -26,6 +26,9 @@ import { useDevCardChoice } from './useDevCardChoice.ts';
 import '../styles/compact-landscape.css';
 import '../styles/mobile-hand.css';
 
+/** 託管重播或旁觀模式為 `true`，隱藏 OfferRow 等不可操作的互動按鈕。 */
+export const TableReadOnlyContext = createContext(false);
+
 /** 同一張遊戲桌涵蓋橫屏與直屏，切換尺寸不卸載手牌或工具草稿。 */
 export function GameScreen({ controller }: { controller: TableController }) {
   return <KatanTable controller={controller} />;
@@ -35,10 +38,12 @@ export function GameScreen({ controller }: { controller: TableController }) {
 export function KatanTable({
   controller,
   hosted = false,
+  readOnly = false,
   hostedOverlay,
 }: {
   controller: TableController;
   hosted?: boolean;
+  readOnly?: boolean;
   hostedOverlay?: ReactNode;
 }) {
   const t = useT();
@@ -73,8 +78,9 @@ export function KatanTable({
   const interrupted = state.room?.status === 'playing' && state.connection !== 'online';
 
   return (
-    <div className="screen screen--game" id="main" data-testid="game-stage" data-board-stage="" data-layout={compactLandscape ? 'compact-landscape' : undefined}
-      data-hand-dock={narrow || compactLandscape ? 'tally' : undefined} ref={stageRef}>
+    <TableReadOnlyContext.Provider value={readOnly}>
+      <div className="screen screen--game" id="main" data-testid="game-stage" data-board-stage="" data-layout={compactLandscape ? 'compact-landscape' : undefined}
+        data-hand-dock={narrow || compactLandscape ? 'tally' : undefined} ref={stageRef}>
       <div className="table-atmosphere" aria-hidden="true">
         <svg className="table-atmosphere__coast" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" focusable="false">
           <path d="M0 110 100 165 130 230 70 300 145 380 100 455 0 510Z" fill="#082d32" />
@@ -132,6 +138,7 @@ export function KatanTable({
       {hostedOverlay}
       <p className="game__orientation"><GameIcon name="refresh" size={14} />{t('table.landscapeHint')}</p>
       <RotatePrompt />
-    </div>
+      </div>
+    </TableReadOnlyContext.Provider>
   );
 }
