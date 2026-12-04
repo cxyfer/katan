@@ -151,8 +151,8 @@ export function openTribeRoutes(model: BoardModel, playerId: string, maxShips = 
 }
 
 /**
- * 若把海盜放到 `hex`（從無海盜的 `free` 出發），會實際拉長或切斷 `playerId` 未完成部落航線的接觸邊數；
- * 若對手仍有等長替代路線可以繞開 `hex`、完全不增加最短船數，則不計加分（回傳 0）。
+ * 若把海盜放到 `hex`（從無海盜的 `free` 出發），會實際拉長或切斷 `playerId` 未完成部落航線的接觸海邊集合；
+ * 若對手仍有等長替代路線可以繞開 `hex`、完全不增加最短船數，則不計入（回傳空集合）。
  */
 export function disruptedTribeEdges(
   free: BoardModel,
@@ -160,17 +160,17 @@ export function disruptedTribeEdges(
   routes: readonly OpenTribeRoute[],
   hex: number,
   maxShips = MAX_PLAN_SHIPS,
-): number {
+): ReadonlySet<number> {
   const touched = routes.filter((route) => route.edges.some((edge) => free.topo.edges[edge]!.hexes.includes(hex)));
-  if (touched.length === 0) return 0;
+  const edges = new Set<number>();
+  if (touched.length === 0) return edges;
   const blocked: BoardModel = { ...free, view: { ...free.view, board: { ...free.view.board, pirate: hex } } };
   const search = searchShips(blocked, playerId, maxShips, { detached: detachedShips(blocked, playerId) });
-  const edges = new Set<number>();
   for (const route of touched) {
     if (search.distance[route.vertex]! <= route.ships) continue;
     for (const edge of route.edges) if (free.topo.edges[edge]!.hexes.includes(hex)) edges.add(edge);
   }
-  return edges.size;
+  return edges;
 }
 
 /**

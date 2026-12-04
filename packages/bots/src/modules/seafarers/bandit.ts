@@ -217,10 +217,12 @@ export function pirateOptions(turn: TurnContext): PirateOption[] {
   const frontValue = (hex: number): number => {
     let value = 0;
     for (const front of fronts) {
-      let touching = 0;
-      for (const edge of front.edges) if (model.topo.edges[edge]!.hexes.includes(hex)) touching += 1;
-      const tribeTouching = front.tribes.length === 0 ? 0 : disruptedTribeEdges(free, front.id, front.tribes, hex);
-      value += FRONT_VALUE * (Math.min(touching, FRONT_CAP) + Math.min(tribeTouching, FRONT_CAP)) * front.lead;
+      const blocked = new Set<number>();
+      for (const edge of front.edges) if (model.topo.edges[edge]!.hexes.includes(hex)) blocked.add(edge);
+      if (front.tribes.length > 0) {
+        for (const edge of disruptedTribeEdges(free, front.id, front.tribes, hex)) blocked.add(edge);
+      }
+      value += FRONT_VALUE * Math.min(blocked.size, FRONT_CAP) * front.lead;
     }
     return value;
   };

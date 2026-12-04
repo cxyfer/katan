@@ -783,7 +783,7 @@ describe('Cloth for Catan: the pirate', { timeout: GAME_TIMEOUT }, () => {
       if (routes.length === 0) continue;
       const hex = routes[0]!.edges
         .flatMap((edge) => [...m2.topo.edges[edge]!.hexes])
-        .find((h) => b.board.layout.terrain[h] === 'sea' && disruptedTribeEdges(m2, 'p2', routes, h, 3) > 0);
+        .find((h) => b.board.layout.terrain[h] === 'sea' && disruptedTribeEdges(m2, 'p2', routes, h, 3).size > 0);
       if (hex !== undefined) {
         picked = { rivalStart: v, blockHex: hex };
         break;
@@ -825,7 +825,7 @@ describe('Cloth for Catan: the pirate', { timeout: GAME_TIMEOUT }, () => {
             (h) =>
               b.board.layout.terrain[h] === 'sea' &&
               b.board.pirate !== h &&
-              disruptedTribeEdges(m2, 'p2', routes, h, 4) === 0,
+              disruptedTribeEdges(m2, 'p2', routes, h, 4).size === 0,
           );
         if (bypassHex === undefined) continue;
         tested += 1;
@@ -891,6 +891,55 @@ describe('Cloth for Catan: the pirate', { timeout: GAME_TIMEOUT }, () => {
           expect(sBoth).toBeCloseTo(sOne, 10);
           tested += 1;
         }
+      }
+    }
+    expect(tested).toBeGreaterThan(0);
+  });
+
+  it('does not double-count an edge shared by frontier and rival open tribe routes', () => {
+    const empty = emptyBoard();
+    let tested = 0;
+    for (const rivalStart of bigIslandVertices(empty)) {
+      if (tested > 0) break;
+      const b = cloneState(empty);
+      settle(b, 'p2', rivalStart);
+      const initialRoutes = openTribeRoutes(turnFor(b, 'p2').model, 'p2', 4).filter((r) => r.edges.length >= 2);
+      for (const route of initialRoutes) {
+        if (tested > 0) break;
+        const step0 = route.edges[0]!;
+        const nextEdge = route.edges[1]!;
+        const withShip = cloneState(b);
+        ship(withShip, 'p2', step0);
+        const m2 = turnFor(withShip, 'p2').model;
+        const openAfter = openTribeRoutes(m2, 'p2', 4);
+        const hex = m2.topo.edges[nextEdge]!.hexes.find((h) => {
+          if (withShip.board.layout.terrain[h] !== 'sea' || withShip.board.pirate === h) return false;
+          const blocked = disruptedTribeEdges(m2, 'p2', openAfter, h, 4);
+          return blocked.size === 1 && blocked.has(nextEdge);
+        });
+        if (hex === undefined) continue;
+        // 找一個遠離 hex 與該部落的 p1 起點，確保 p1 自身路線不受部落有布與否影響。
+        let setup: GameState | null = null;
+        for (const v of bigIslandVertices(withShip)) {
+          if (v === rivalStart || !isFreeSpot(m2, v)) continue;
+          const probe = cloneState(withShip);
+          settle(probe, SELF, v);
+          const ownPlan = tribePlans(turnFor(probe)).find((plan) => plan.vertex !== route.vertex);
+          if (!ownPlan) continue;
+          for (const edge of ownPlan.ships!) ship(probe, SELF, edge);
+          const d1 = searchShips(turnFor(probe, SELF).model, SELF, 4).distance;
+          if (d1[route.vertex]! <= 4) continue;
+          for (const entry of tribesOf(probe)) if (entry.vertex !== route.vertex) entry.cloth = 0;
+          clothSlot(probe).links = { [SELF]: [tribesOf(probe).findIndex((entry) => entry.vertex === ownPlan.vertex)] };
+          setup = probe;
+          break;
+        }
+        if (setup === null) continue;
+        const frontierOnly = cloneState(setup);
+        for (const entry of tribesOf(frontierOnly)) entry.cloth = 0;
+        // frontier 已計過 nextEdge（+1.5），與部落航線合併後不可重複累加或超過單一對手上限。
+        expect(scoreAt(turnFor(setup), hex)).toBeCloseTo(scoreAt(turnFor(frontierOnly), hex), 10);
+        tested += 1;
       }
     }
     expect(tested).toBeGreaterThan(0);
