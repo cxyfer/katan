@@ -9,7 +9,7 @@ touch, screen-reader or 200%-zoom evidence exists yet (`docs/FIDELITY.md`, gap 5
 
 | Path | Contents | Captured from | Producer |
 |---|---|---|---|
-| [`current/`](current/) | Entry → home → lobby → setup → table → tools → post-game statistics, full three-player game, zh-Hant and en | `a200840` (2026-11-04) | [`scripts/screenshots/capture-current.py`](../../scripts/screenshots/capture-current.py) |
+| [`current/`](current/) | Entry → home → lobby → setup → table → tools → post-game statistics, full three-player game, zh-Hant and en | `2fc7e44` (2026-12-04) | [`scripts/screenshots/capture-current.py`](../../scripts/screenshots/capture-current.py) |
 | [`hand-cards/`](hand-cards/) | Card faces from PR #27: collapsed/expanded hand fan, card inspect and development-card closeups (desktop, phone, landscape) | `a200840` (2026-11-04) | [`scripts/hand-cards/capture.py`](../../scripts/hand-cards/capture.py) |
 | [`discard-prompt/`](discard-prompt/) | Discard picker from PR #33: card-based selection, per-resource caps, the waiting state for other players, and large discards at phone and short viewports | `a200840` (2026-11-04) | [`scripts/discard-prompt/capture.py`](../../scripts/discard-prompt/capture.py) |
 | [`table-ui-polish/`](table-ui-polish/) | Dice focus, hand-gain feedback, trade surface (desktop and mobile) | 2026-10-30 | `scripts/table-ui-polish/verify.py`, see [work record](../aegis/work/2026-10-30-table-ui-polish.md) |
@@ -37,6 +37,7 @@ touch, screen-reader or 200%-zoom evidence exists yet (`docs/FIDELITY.md`, gap 5
 | [`compact-hud/`](compact-hud/README.md) | Floating HUD on short landscape phones from PR #89 (844×390, 740×360, 568×320, touch) and the save state kept visible in that layout from PR #90, saved from the leave dialog and shown as a pill over the board | `3ce2779` (2026-11-12) | [`scripts/compact-hud/capture.py`](../../scripts/compact-hud/capture.py) |
 | [`dialog-portal/`](dialog-portal/README.md) | Trade settle dialog rendered through a portal instead of clipped by the table panel (PR #92), desktop and short landscape | `a200840` (2026-11-04) | [`scripts/dialog-portal/capture.py`](../../scripts/dialog-portal/capture.py) |
 | [`action-rail/`](action-rail/README.md) | Regrouped action rail: collapsed icon dock and expanded cards for the base game, Cities & Knights and Seafarers + Cities & Knights, the shared reason from another seat, desktop, phone and phone landscape, both locales | `3ce2779` (2026-11-12) | [`scripts/action-rail/capture.py`](../../scripts/action-rail/capture.py) |
+| [`v0.4.8-table-and-ck/`](v0.4.8-table-and-ck/README.md) | v0.4.8 highlights: official 5–6 Cities & Knights lobby/table, live & overdue advisory turn clock, hidden empty T&B scenario tab, and multi-tab seat reclaim button, desktop and phone, both locales | `2fc7e44` (2026-12-04) | ad hoc Playwright run (`v0.4.8`) |
 
 `current/`, `hand-cards/` and `discard-prompt/` reflect the table as it is
 now. The other sets are focused feature reviews kept with their work records;
@@ -55,20 +56,19 @@ change touches what they show (see [Curation rules](#curation-rules)).
 
 Since 2026-11-12 the action rail on the right is a grouped two-column dock
 that expands into cards, and roll and end turn stay in the turn prompt
-(`action-rail/`). Table captures taken before that, including `current/` and
-the expansion sets, still show the old single-column rail; `compact-hud/` was
-recaptured with the change.
+(`action-rail/`). `current/` was refreshed on 2026-12-04 (`2fc7e44`) and now
+reflects this layout; older expansion feature sets captured before 2026-11-12
+still show the earlier single-column rail.
 
 Since 2026-11-07 the table has no separate table menu in the bottom-right
 corner: Save and leave and the all-seat save-and-pause proposal moved into the
-leave dialog in the status strip. Table captures taken before that, including
-`current/`, still show the menu button in that corner; nothing else in them
-changed. `compact-hud/`, whose save-state captures used the menu, was
-recaptured with the change.
+leave dialog in the status strip. The refreshed `current/` captures reflect
+this change (`compact-hud/` was also recaptured with it); older pre-2026-11-07
+captures still show the corner menu button.
 
 ## `current/`
 
-Captured on 2026-11-04 from `a200840` (the `pnpm build` output served with
+Captured on 2026-12-04 from `2fc7e44` (the `pnpm build` output served with
 `WEB_DIST_PATH` set), with a real three-player game driven through the UI up to
 the table. The game is then finished through the same HTTP API the client uses,
 choosing legal moves from each player's own `hints`, so the result screen and
@@ -77,8 +77,10 @@ scale factor 1. The script makes no assertions; it fails on any browser runtime
 error. The two lobby captures are full page, because PR #29 added the room
 settings plaque and the lobby is now taller than one 1366×768 viewport.
 
-This set is the refresh after PR #49 (which followed #38). What changed on
-screen since #49 is:
+The 2026-12-04 refresh updates `current/` from `a200840` to include the notice
+board tab on the home screen, the grouped two-column action rail, the leave
+dialog in the status strip (replacing the removed bottom-right table menu), and
+the tightened table HUD. What earlier changed on screen since #49 is:
 
 - Home (`02-home`): the create-room form has separate expansion ("擴充") and
   scenario ("劇本") selectors, a game-order selector ("遊戲順序", join order by
