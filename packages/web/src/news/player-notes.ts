@@ -55,8 +55,12 @@ export const PLAYER_NOTES: readonly PlayerNote[] = [
         en: 'Home-screen visits now wait until you sign in before opening a live connection.',
       },
       {
-        'zh-Hant': '航海家劇本的電腦對手會規劃奇觀與部落禮物的收官致勝步，並在對手快蓋完奇觀時拒絕與對方交易。',
-        en: 'Computer opponents in Seafarers scenarios plan endgame wonder and gift wins and refuse trades with rivals close to completing a wonder.',
+        'zh-Hant': '航海家劇本的電腦對手會規劃奇觀與部落禮物的收官致勝步。',
+        en: 'Computer opponents in Seafarers scenarios plan endgame wonder and gift wins.',
+      },
+      {
+        'zh-Hant': '在喀坦奇觀中，電腦對手會拒絕與奇觀快蓋完的對手交易。',
+        en: 'Computer opponents in The Wonders of Katan refuse trades with rivals close to completing a wonder.',
       },
       {
         'zh-Hant': '航海家劇本的「標準」電腦對手在移船時會護住進行中的探索、部落與「巨像」五段航線。',
@@ -75,8 +79,12 @@ export const PLAYER_NOTES: readonly PlayerNote[] = [
         en: 'Computer opponents in Explorers & Pirates place the pirate to block loaded mission ships and rival fish or spice routes.',
       },
       {
-        'zh-Hant': '探險家與海盜的「標準」電腦對手會搶攻巢穴英雄平手優勢，並從已攻下的巢穴重複調度閒置船員。',
-        en: 'Standard computer opponents in Explorers & Pirates contest lair hero tie-breaks and reuse idle crews from captured lairs.',
+        'zh-Hant': '探險家與海盜的「標準」電腦對手在海盜巢穴會爭取英雄平手優勢。',
+        en: 'Standard computer opponents in Explorers & Pirates contest lair hero tie-breaks.',
+      },
+      {
+        'zh-Hant': '探險家與海盜的「標準」電腦對手在任務仍缺人手時，會從已攻下的巢穴回收閒置船員。',
+        en: 'Standard computer opponents in Explorers & Pirates pick up idle crews from captured lairs when missions still need them.',
       },
     ],
   },
