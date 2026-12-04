@@ -32,6 +32,7 @@ import { geometryOf } from './plans.ts';
 import { ROUTE_HORIZON, routesWithTribute, routeWorld, type RoutePath, type RouteWorld } from './route.ts';
 import {
   activeShip,
+  canStep,
   cargoPhaseGuard,
   epHints,
   epPlayer,
@@ -225,7 +226,7 @@ function freeAction(f: Fleet, hints: EpHints, best: ReadonlyMap<string, number>,
   for (const info of movableFirst(hints.ships)) {
     const ship = ep.ships.find((entry) => entry.id === info.id);
     if (!ship || ship.cargo.length > 0 || yieldsToImmediateLoad(f, ship)) continue;
-    const immobile = info.done || info.movesLeft <= 0;
+    const immobile = !canStep(info);
     if (keepsLastFishHold(ep, f.me, ship, info)) continue;
     const harbor = ep.harbors.find(
       (entry) =>
@@ -255,7 +256,7 @@ function shipBestScore(f: Fleet, ship: EpShipView, cargo: readonly EpCargo[], le
 interface StagingShip {
   readonly ship: EpShipView;
   readonly left: number;
-  readonly done: boolean;
+  readonly movable: boolean;
   readonly paid: boolean;
   readonly best: number;
   readonly harbors: readonly number[];
@@ -276,7 +277,7 @@ function canStageFromHarbor(f: Fleet, ship: EpShipView, left: number, paid: bool
       return {
         ship: entry,
         left: entryLeft,
-        done: false,
+        movable: entryLeft > 0,
         paid: entryPaid,
         best: voyagesOf(f, entry, entryLeft, entryPaid)[0]?.score ?? 0,
         harbors: entry.id === ship.id ? harbors : harborsTouching(f, entry),
@@ -292,7 +293,7 @@ function stageUnlock(f: Fleet, entry: StagingShip, guard: CargoPhaseGuard): BotC
   const { ship } = entry;
   if (ship.cargo.length === 0 || !onlySettlerOrCrew(ship.cargo)) return null;
   const hexes = hexesAt(f.g, ship);
-  const currentScore = entry.done || entry.left <= 0 ? 0 : shipBestScore(f, ship, ship.cargo, entry.left, entry.paid);
+  const currentScore = !entry.movable ? 0 : shipBestScore(f, ship, ship.cargo, entry.left, entry.paid);
   for (const harborVertex of entry.harbors) {
     const harbor = ep.harbors.find((candidate) => candidate.vertex === harborVertex && candidate.player === f.me);
     if (!harbor) continue;
@@ -350,7 +351,7 @@ function stageTransfer(f: Fleet, entry: StagingShip, all: readonly StagingShip[]
   const { ep } = f.g;
   const { ship } = entry;
   if (ship.cargo.length === 0) return null;
-  const immobile = entry.done || entry.left <= 0;
+  const immobile = !entry.movable;
   const shipScore = immobile ? 0 : shipBestScore(f, ship, ship.cargo, entry.left, entry.paid);
   const gold = f.standard ? (epPlayer(ep, f.me)?.gold ?? 0) : 0;
   // 已在船艙中的 settler 不佔額外生產需求；只要還有 plain 聚落配額就能由另一艘船載去定居。
@@ -363,7 +364,7 @@ function stageTransfer(f: Fleet, entry: StagingShip, all: readonly StagingShip[]
     for (const piece of ['settler', 'crew'] as const) {
       if (!ship.cargo.includes(piece) || !hasRoom(harbor.cargo, piece) || !guard.canUnload(ship.id, harbor.vertex, piece)) continue;
       for (const other of all) {
-        if (other.ship.id === ship.id || other.done || other.left <= 0) continue;
+        if (other.ship.id === ship.id || !other.movable) continue;
         if (!hasRoom(other.ship.cargo, piece)) continue;
         if (other.harbors.includes(harbor.vertex) && guard.canLoad(other.ship.id, harbor.vertex, piece)) {
           const otherCurrent = shipBestScore(f, other.ship, other.ship.cargo, other.left, other.paid);
@@ -391,7 +392,7 @@ function stageTransfer(f: Fleet, entry: StagingShip, all: readonly StagingShip[]
 }
 
 function stageVoyage(f: Fleet, entry: StagingShip, guard: CargoPhaseGuard): BotCommand | null {
-  if (entry.done || entry.left <= 0) return null;
+  if (!entry.movable) return null;
   const { ep } = f.g;
   const { ship } = entry;
   if (ship.cargo.length === 0 || !onlySettlerOrCrew(ship.cargo)) return null;
@@ -431,7 +432,8 @@ function harborStaging(f: Fleet, hints: EpHints, best: ReadonlyMap<string, numbe
   const entries: StagingShip[] = hints.ships.map((info) => ({
     ship: ep.ships.find((entry) => entry.id === info.id)!,
     left: info.movesLeft,
-    done: info.done,
+    // `ep.chase` 已於前一步優先處理，而 `ep.extraMove` 不會對沒有合法步的船觸發，故這裡直接以 `canStep` 判定能否繼續移動。
+    movable: canStep(info),
     paid: ep.turn.ships[info.id]?.tribute ?? false,
     best: best.get(info.id) ?? 0,
     harbors: info.harbors,
@@ -470,7 +472,7 @@ export function epMovement(turn: TurnContext): BotCommand | null | undefined {
   const fleet = fleetOf(turn, g);
   // 能動的船與它們可執行的航程。
   const candidates = hints.ships
-    .filter((info) => !info.done && info.movesLeft > 0 && info.steps.length > 0)
+    .filter(canStep)
     .map((info) => {
       const ship = ep.ships.find((entry) => entry.id === info.id)!;
       const paid = ep.turn.ships[info.id]?.tribute ?? false;

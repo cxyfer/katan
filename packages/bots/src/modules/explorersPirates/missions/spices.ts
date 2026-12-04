@@ -11,7 +11,7 @@ import { EP_SWIFT_MAX } from '@katan/rules';
 import type { BotCommand } from '../../types.ts';
 import { isSeaRoute } from '../geometry.ts';
 import type { Fleet } from '../movement.ts';
-import { epPlayer, type EpShipView } from '../view.ts';
+import { canStep, epPlayer, type EpShipView } from '../view.ts';
 import { atAnchor } from './fish.ts';
 import { edgesAround, hasRoom, hexesAt, movableFirst, yieldsToImmediateLoad } from './lairs.ts';
 import { farmsToCrew, farmsToLoad, haulValue, trackOpen } from './tracks.ts';
@@ -94,7 +94,7 @@ export const spicesMission: Mission = {
     for (const info of movableFirst(hints.ships)) {
       const ship = ep.ships.find((entry) => entry.id === info.id);
       if (!ship || !hasRoom(ship.cargo, 'crew') || yieldsToImmediateLoad(f, ship)) continue;
-      if (info.done || info.movesLeft <= 0) continue;
+      if (!canStep(info)) continue;
       const harbor = ep.harbors.find(
         (entry) => info.harbors.includes(entry.vertex) && entry.cargo.includes('crew') && guard.canLoad(info.id, entry.vertex, 'crew'),
       );

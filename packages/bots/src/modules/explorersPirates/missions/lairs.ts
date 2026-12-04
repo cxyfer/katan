@@ -11,7 +11,7 @@ import type { BotCommand } from '../../types.ts';
 import { isSeaRoute, type EpGeometry } from '../geometry.ts';
 import type { Fleet } from '../movement.ts';
 import { ROUTE_HORIZON, routesWithTribute, routeWorld } from '../route.ts';
-import { epHints, epPlayer, shipHints, type EpHints, type EpShipHints, type EpShipView, type EpView } from '../view.ts';
+import { canStep, epHints, epPlayer, shipHints, type EpHints, type EpShipHints, type EpShipView, type EpView } from '../view.ts';
 import { farmsToCrew, farmsToLoad, trackOpen } from './tracks.ts';
 import type { Mission, MissionTarget } from './index.ts';
 
@@ -133,7 +133,7 @@ export function hasBetterCrewUse(f: Fleet, ship: EpShipView, excludeHex: number)
   const hasPirate = Boolean(ep.pirate && ep.pirate.owner !== ship.player);
   const info = shipHints(epHints(f.turn.view.hints), ship.id);
   const record = ep.turn.ships[ship.id];
-  const paidNow = !(info?.done ?? record?.done) && (info?.movesLeft ?? 0) > 0 && (record?.tribute ?? false);
+  const paidNow = Boolean(info && canStep(info) && (record?.tribute ?? false));
   const baseRoutes = routesWithTribute(world, ship.edge, ROUTE_HORIZON, false, gold, hasPirate);
   const turnRoutes = paidNow ? routesWithTribute(world, ship.edge, info!.movesLeft, true, gold, hasPirate) : null;
   for (const hex of candidates) {
@@ -158,12 +158,12 @@ export function crewNeedCount(ep: EpView, me: string): number {
 }
 
 export function movableFirst(ships: readonly EpShipHints[]): EpShipHints[] {
-  return ships.slice().sort((a, b) => Number(!b.done && b.movesLeft > 0) - Number(!a.done && a.movesLeft > 0) || b.movesLeft - a.movesLeft);
+  return ships.slice().sort((a, b) => Number(canStep(b)) - Number(canStep(a)) || b.movesLeft - a.movesLeft);
 }
 
-/** 若這艘無法移動的船是己方最後一艘能裝魚的空船，不在回合尾把船艙載滿，以免下回合失去擲魚資格。 */
+/** 若這艘無法再移動（`!canStep`）的船是己方最後一艘能裝魚的空船，不在回合尾把船艙載滿，以免下回合失去擲魚資格。 */
 export function keepsLastFishHold(ep: EpView, me: string, ship: EpShipView, info: EpShipHints): boolean {
-  if (!(info.done || info.movesLeft <= 0) || !hasRoom(ship.cargo, 'fish')) return false;
+  if (canStep(info) || !hasRoom(ship.cargo, 'fish')) return false;
   if (!ep.missions.includes('fish') || !trackOpen(ep, me, 'fish')) return false;
   return ep.ships.filter((entry) => entry.player === me && hasRoom(entry.cargo, 'fish')).length <= 1;
 }
@@ -233,7 +233,7 @@ export const lairsMission: Mission = {
     for (const info of movableFirst(hints.ships)) {
       const ship = ep.ships.find((entry) => entry.id === info.id);
       if (!ship || !hasRoom(ship.cargo, 'crew') || yieldsToImmediateLoad(f, ship)) continue;
-      if (open.length > 0 && !info.done && info.movesLeft > 0) {
+      if (open.length > 0 && canStep(info)) {
         const harbor = ep.harbors.find(
           (entry) => info.harbors.includes(entry.vertex) && entry.cargo.includes('crew') && guard.canLoad(info.id, entry.vertex, 'crew'),
         );

@@ -445,6 +445,33 @@ describe('harbour staging (ep.unload / ep.swap) and anti-loop guard', () => {
     expect(afterReached.has(targetEdge) && fogAtEnds(gAfter, targetEdge).length > 0).toBe(true);
     expect(decide(state, me)?.type).not.toBe('ep.unload');
   });
+
+  it('does not unload cargo to a receiver ship with movesLeft > 0 but no legal steps', () => {
+    const { state, me } = toAction('ep-pirate-lairs-2025', 3, 1);
+    const rival = state.players.map((player) => player.id).find((id) => id !== me)!;
+    const slot = slotOf(state);
+    enterMovement(state, null);
+    slot.fog = [];
+    slot.gold[me] = 0;
+    const harbor = slot.harbors.find((entry) => entry.player === me)!;
+    harbor.cargo = [];
+    const shipA = slot.ships.find((entry) => entry.player === me)!;
+    const topo = getTopology(state.board.layout.topologyId);
+    const harborSeaEdges = topo.vertices[harbor.vertex]!.edges.filter((e) => topo.edges[e]!.hexes.some((h) => state.board.layout.terrain[h] === 'sea'));
+    shipA.edge = harborSeaEdges[0]!;
+    shipA.cargo = ['settler'];
+    slot.turn.ships[shipA.id] = { used: 4, extra: false, done: true, tribute: false, chased: false };
+    const shipB = { id: `s${slot.nextShip++}`, player: me, edge: harborSeaEdges[1] ?? harborSeaEdges[0]!, cargo: [] as string[] };
+    slot.ships.push(shipB);
+    const seaHex = topo.edges[shipB.edge]!.hexes.find((h) => state.board.layout.terrain[h] === 'sea')!;
+    slot.pirate = { hex: seaHex, owner: rival };
+    slot.turn.ships[shipB.id] = { used: 0, extra: false, done: false, tribute: false, chased: true };
+    const pinnedHint = epHints(viewFor(state, me).hints)!.ships.find((entry) => entry.id === shipB.id)!;
+    expect(pinnedHint.done).toBe(false);
+    expect(pinnedHint.movesLeft).toBeGreaterThan(0);
+    expect(pinnedHint.steps).toEqual([]);
+    expect(decide(state, me)?.type).not.toBe('ep.unload');
+  });
 });
 
 describe('proactive gold domestic offers (standard only)', () => {

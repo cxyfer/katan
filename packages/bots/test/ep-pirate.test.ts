@@ -312,6 +312,7 @@ describe('hero crew optimization (lairs.ts)', () => {
 
   it('rolls fish before picking up an idle crew on a movable ship, and skips pickCrew on an immobile last fish-capable ship', () => {
     const { state, me } = toAction('ep-full-2025', 3, 1);
+    const rival = state.players.map((player) => player.id).find((id) => id !== me)!;
     const slot = slotOf(state);
     enterMovement(state, null);
     const ship = slot.ships.find((entry) => entry.player === me)!;
@@ -331,7 +332,18 @@ describe('hero crew optimization (lairs.ts)', () => {
     // 可移動的船在擲完漁獲骰後才撿回該名閒置 crew。
     slot.turn.fishRolled = true;
     expect(decide(state, me, 'standard')).toEqual({ type: 'ep.pickCrew', ship: ship.id, hex: capturedHex });
+    // 若這艘最後可裝魚的船還有 MP 但沒有合法步（steps: []，例如被 0 金過路費封死），也必須保留空艙。
+    slot.gold[me] = 0;
+    const blockHex = topo.edges[ship.edge]!.hexes.find((h) => h !== capturedHex && state.board.layout.terrain[h] === 'sea')!;
+    slot.pirate = { hex: blockHex, owner: rival };
+    slot.turn.ships[ship.id] = { used: 0, extra: false, done: false, tribute: false, chased: true };
+    const pinnedHint = hintsOf(viewFor(state, me)).ships.find((entry) => entry.id === ship.id)!;
+    expect(pinnedHint.done).toBe(false);
+    expect(pinnedHint.movesLeft).toBeGreaterThan(0);
+    expect(pinnedHint.steps).toEqual([]);
+    expect(decide(state, me, 'standard')?.type).not.toBe('ep.pickCrew');
     // 若這艘最後可裝魚的船已結束移動（done），則必須保留空艙供下回合擲魚，不得再用 pickCrew 佔滿。
+    slot.pirate = null;
     slot.turn.ships[ship.id] = { used: 4, extra: false, done: true, tribute: false, chased: false };
     expect(decide(state, me, 'standard')?.type).not.toBe('ep.pickCrew');
   });

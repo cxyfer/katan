@@ -46,6 +46,11 @@ export function shipHints(hints: EpHints | undefined, shipId: string): EpShipHin
   return hints?.ships?.find((ship) => ship.id === shipId);
 }
 
+/** 該船本回合目前仍可移動（未 done、有剩餘 MP 且至少有一條合法步）。 */
+export function canStep(info: EpShipHints): boolean {
+  return !info.done && info.movesLeft > 0 && info.steps.length > 0;
+}
+
 /** 手上的羊毛張數（extraMove 的費用）。 */
 export function woolOf(view: GameView, playerId: string): number {
   return view.players.find((player) => player.id === playerId)?.resources?.wool ?? 0;
