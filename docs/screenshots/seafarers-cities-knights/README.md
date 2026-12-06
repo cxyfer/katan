@@ -1,5 +1,7 @@
 # Seafarers + Cities & Knights captures (Heading for New Shores combined)
 
+> **Assets:** WebP captures for this set are hosted in [`cxyfer/katan-assets/screenshots/seafarers-cities-knights`](https://github.com/cxyfer/katan-assets/tree/main/screenshots/seafarers-cities-knights).
+
 Review captures for phase P4, taken by `scripts/seafarers-cities-knights/capture.py`
 against the production build (`pnpm build`, service on `127.0.0.1`, headless
 Chromium with software WebGL, zh-Hant, reduced motion). The rooms are real
@@ -18,20 +20,20 @@ player 1. Other seats and filler turns are played over the API.
 
 | File | Renderer | Viewport | State |
 |---|---|---|---|
-| `lobby-combined.png` | – | 1366×900 | lobby: a `sf-ck-new-shores-2025` room (Cities & Knights + Seafarers resolves to Heading for New Shores) with a standard and an easy bot, the add-bot toolbar (easy and standard; hard plays only the base game), room settings and the ruleset chip (v0.4.3) |
-| `p4-svg-desktop-chase-pirate-knight.png` | SVG | 1366×900 | COMB-6: an active knight next to the pirate’s sea hex (on the ships) chases it |
-| `p4-svg-desktop-chase-pirate-target.png` | SVG | 1366×900 | COMB-6: the pirate moves to sea hexes (or the frame) only; land is not offered |
-| `p4-svg-desktop-after-chase.png` | SVG | 1366×900 | ships, the lying knight on the sea intersection, pirate and robber together |
-| `p4-svg-phone-chase-robber.png` | SVG | 390×844 | SFCK-4: a knight chasing the robber moves the robber only: land targets, no pirate frame |
-| `p4-3d-desktop-knight-across-ships.png` | 3D | 1366×900 | COMB-2: the knight’s targets reach across own roads and ships (junction at the own building) |
-| `p4-3d-desktop-board.png` | 3D | 1366×900 | 3D: ships, knights on the sea intersection and the coast, pirate and robber |
-| `p4-svg-desktop-score.png` | SVG | 1366×900 | score: island bonus, metropolis, defender, merchant and Longest Trade Route together |
-| `p3-r3f-desktop-chase-pirate-knight.png` | 3D | 1366×900 | COMB-6: an active knight next to the pirate’s sea hex (on the ships) chases it |
-| `p3-r3f-desktop-chase-pirate-target.png` | 3D | 1366×900 | COMB-6: the pirate moves to sea hexes (or the frame) only; land is not offered |
-| `p3-svg-phone-board.png` | SVG | 390×844 | phone board after the pirate chase |
-| `p6-3d-phone-chase-pirate-knight.png` | 3D | 390×844 | COMB-6: an active knight next to the pirate’s sea hex (on the ships) chases it |
-| `p6-3d-phone-chase-pirate-target.png` | 3D | 390×844 | COMB-6: the pirate moves to sea hexes (or the frame) only; land is not offered |
-| `p6-svg-desktop-board.png` | SVG | 1366×900 | board after the pirate chase |
+| `lobby-combined.webp` | – | 1366×900 | lobby: a `sf-ck-new-shores-2025` room (Cities & Knights + Seafarers resolves to Heading for New Shores) with a standard and an easy bot, the add-bot toolbar (easy and standard; hard plays only the base game), room settings and the ruleset chip (v0.4.3) |
+| `p4-svg-desktop-chase-pirate-knight.webp` | SVG | 1366×900 | COMB-6: an active knight next to the pirate’s sea hex (on the ships) chases it |
+| `p4-svg-desktop-chase-pirate-target.webp` | SVG | 1366×900 | COMB-6: the pirate moves to sea hexes (or the frame) only; land is not offered |
+| `p4-svg-desktop-after-chase.webp` | SVG | 1366×900 | ships, the lying knight on the sea intersection, pirate and robber together |
+| `p4-svg-phone-chase-robber.webp` | SVG | 390×844 | SFCK-4: a knight chasing the robber moves the robber only: land targets, no pirate frame |
+| `p4-3d-desktop-knight-across-ships.webp` | 3D | 1366×900 | COMB-2: the knight’s targets reach across own roads and ships (junction at the own building) |
+| `p4-3d-desktop-board.webp` | 3D | 1366×900 | 3D: ships, knights on the sea intersection and the coast, pirate and robber |
+| `p4-svg-desktop-score.webp` | SVG | 1366×900 | score: island bonus, metropolis, defender, merchant and Longest Trade Route together |
+| `p3-r3f-desktop-chase-pirate-knight.webp` | 3D | 1366×900 | COMB-6: an active knight next to the pirate’s sea hex (on the ships) chases it |
+| `p3-r3f-desktop-chase-pirate-target.webp` | 3D | 1366×900 | COMB-6: the pirate moves to sea hexes (or the frame) only; land is not offered |
+| `p3-svg-phone-board.webp` | SVG | 390×844 | phone board after the pirate chase |
+| `p6-3d-phone-chase-pirate-knight.webp` | 3D | 390×844 | COMB-6: an active knight next to the pirate’s sea hex (on the ships) chases it |
+| `p6-3d-phone-chase-pirate-target.webp` | 3D | 390×844 | COMB-6: the pirate moves to sea hexes (or the frame) only; land is not offered |
+| `p6-svg-desktop-board.webp` | SVG | 1366×900 | board after the pirate chase |
 
 Clauses: COMB-2 (knights cross the sea along own ships), COMB-6 (a knight
 chases the pirate), SFCK-4 (a robber chase moves the robber only) and COMB-7
@@ -42,11 +44,11 @@ hexes and the frame for the pirate, no land; land only for the robber), the
 pirate's and robber's hex after the move, the knight lying down, the knight's
 new vertex and every score mark.
 
-For v0.4.3, bots can play both combined profiles. `lobby-combined.png` was
+For v0.4.3, bots can play both combined profiles. `lobby-combined.webp` was
 re-taken by `scripts/bots-seafarers-cities-knights/capture.py` against the
 production build: a `sf-ck-new-shores-2025` room created through the lobby
 ("Cities & Knights + Seafarers") where the host added a standard and an easy bot
-from the toolbar; the script writes it as `sfck-lobby-bots-1366x900-zh-Hant.png`
+from the toolbar; the script writes it as `sfck-lobby-bots-1366x900-zh-Hant.webp`
 in its output directory and checks that only easy and standard are offered, with
 the hard note shown, and that the unsupported note is gone. It replaces the
 earlier lobby capture (four humans ready, with the note that bots could not play

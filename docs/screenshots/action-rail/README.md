@@ -1,5 +1,7 @@
 # Action rail
 
+> **Assets:** WebP captures for this set are hosted in [`cxyfer/katan-assets/screenshots/action-rail`](https://github.com/cxyfer/katan-assets/tree/main/screenshots/action-rail).
+
 Review captures for the regrouped action rail on the right of the table. They
 were rendered from commit `3ce2779` on 2026-11-12 by
 [`scripts/action-rail/capture.py`](../../../scripts/action-rail/capture.py).
@@ -25,18 +27,18 @@ its scroll and client height and the number of visible actions.
 
 | File | Locale | Viewport | State |
 |---|---|---|---|
-| `base-collapsed-1366x768-zh-Hant.png` | zh-Hant | 1366×768 | Base game, own action phase: two rows of build tiles; the toggle counts the available actions |
-| `base-expanded-1366x768-zh-Hant.png` | zh-Hant | 1366×768 | The same rail expanded into cards with cost and reason |
-| `ck-collapsed-1366x768-zh-Hant.png` | zh-Hant | 1366×768 | Cities & Knights: build and knights groups, knight verbs as badges on the shield |
-| `ck-expanded-1366x768-zh-Hant.png` | zh-Hant | 1366×768 | Cities & Knights expanded with group headings |
-| `ck-expanded-1366x768-en.png` | en | 1366×768 | The same in English, where the labels are longer |
-| `sfck-collapsed-1366x768-zh-Hant.png` | zh-Hant | 1366×768 | Seafarers + Cities & Knights, 13 optional actions in seven rows, no scrolling |
-| `sfck-expanded-1366x768-zh-Hant.png` | zh-Hant | 1366×768 | All three groups expanded, fitting the 1366×768 table without scrolling |
-| `sfck-waiting-expanded-1366x768-zh-Hant.png` | zh-Hant | 1366×768 | Another seat's view: "目前不是你的回合。" shown once at the top instead of on every card |
-| `sfck-collapsed-390x844-zh-Hant.png` | zh-Hant | 390×844 | Phone: smaller tiles, both columns inside the rail |
-| `sfck-expanded-390x844-zh-Hant.png` | zh-Hant | 390×844 | Phone, expanded over the board |
-| `ck-collapsed-844x390-zh-Hant.png` | zh-Hant | 844×390 | Phone landscape (touch): the rail sits under the turn prompt and scrolls, fading at the end that still has actions |
-| `ck-expanded-844x390-zh-Hant.png` | zh-Hant | 844×390 | Phone landscape, expanded above the hand dock |
+| `base-collapsed-1366x768-zh-Hant.webp` | zh-Hant | 1366×768 | Base game, own action phase: two rows of build tiles; the toggle counts the available actions |
+| `base-expanded-1366x768-zh-Hant.webp` | zh-Hant | 1366×768 | The same rail expanded into cards with cost and reason |
+| `ck-collapsed-1366x768-zh-Hant.webp` | zh-Hant | 1366×768 | Cities & Knights: build and knights groups, knight verbs as badges on the shield |
+| `ck-expanded-1366x768-zh-Hant.webp` | zh-Hant | 1366×768 | Cities & Knights expanded with group headings |
+| `ck-expanded-1366x768-en.webp` | en | 1366×768 | The same in English, where the labels are longer |
+| `sfck-collapsed-1366x768-zh-Hant.webp` | zh-Hant | 1366×768 | Seafarers + Cities & Knights, 13 optional actions in seven rows, no scrolling |
+| `sfck-expanded-1366x768-zh-Hant.webp` | zh-Hant | 1366×768 | All three groups expanded, fitting the 1366×768 table without scrolling |
+| `sfck-waiting-expanded-1366x768-zh-Hant.webp` | zh-Hant | 1366×768 | Another seat's view: "目前不是你的回合。" shown once at the top instead of on every card |
+| `sfck-collapsed-390x844-zh-Hant.webp` | zh-Hant | 390×844 | Phone: smaller tiles, both columns inside the rail |
+| `sfck-expanded-390x844-zh-Hant.webp` | zh-Hant | 390×844 | Phone, expanded over the board |
+| `ck-collapsed-844x390-zh-Hant.webp` | zh-Hant | 844×390 | Phone landscape (touch): the rail sits under the turn prompt and scrolls, fading at the end that still has actions |
+| `ck-expanded-844x390-zh-Hant.webp` | zh-Hant | 844×390 | Phone landscape, expanded above the hand dock |
 
 The script also saves the other combinations (base on phone and landscape,
 the collapsed views from another seat, and so on). Only the files above are

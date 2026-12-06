@@ -1,5 +1,7 @@
 # Compact target picker
 
+> **Assets:** WebP captures for this set are hosted in [`cxyfer/katan-assets/screenshots/target-picker`](https://github.com/cxyfer/katan-assets/tree/main/screenshots/target-picker).
+
 Review captures for the compact target picker (#85). They were rendered from
 commit `3002f91` on 2026-11-07.
 
@@ -19,12 +21,12 @@ zoom) and touch-emulated phones.
 
 | File | Locale | Viewport | State |
 |---|---|---|---|
-| `01-target-list-1366x768-en.png` | en | 1366×768 | "List targets" popover with 54 legal intersections, anchored below the toolbar |
-| `02-ambiguous-picker-1366x640-en.png` | en | 1366×640 | Three legal targets within one touch target; picker lists all three |
-| `03-dismissed-by-outside-click-1366x640-en.png` | en | 1366×640 | Picker dismissed by an empty-board click, nothing selected |
-| `04-ambiguous-picker-1366x640-zh-Hant.png` | zh-Hant | 1366×640 | The same three-target picker in Traditional Chinese |
-| `05-ambiguous-picker-844x390-en.png` | en | 844×390 | Four-target picker on a touch-emulated short landscape phone |
-| `06-ambiguous-picker-390x844-zh-Hant.png` | zh-Hant | 390×844 | Four-target picker on a touch-emulated portrait phone |
+| `01-target-list-1366x768-en.webp` | en | 1366×768 | "List targets" popover with 54 legal intersections, anchored below the toolbar |
+| `02-ambiguous-picker-1366x640-en.webp` | en | 1366×640 | Three legal targets within one touch target; picker lists all three |
+| `03-dismissed-by-outside-click-1366x640-en.webp` | en | 1366×640 | Picker dismissed by an empty-board click, nothing selected |
+| `04-ambiguous-picker-1366x640-zh-Hant.webp` | zh-Hant | 1366×640 | The same three-target picker in Traditional Chinese |
+| `05-ambiguous-picker-844x390-en.webp` | en | 844×390 | Four-target picker on a touch-emulated short landscape phone |
+| `06-ambiguous-picker-390x844-zh-Hant.webp` | zh-Hant | 390×844 | Four-target picker on a touch-emulated portrait phone |
 
 The script asserts the picker stays inside the viewport, has a close button, and
 that an outside click closes it without selecting a target or forwarding the

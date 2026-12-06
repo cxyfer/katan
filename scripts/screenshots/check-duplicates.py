@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""找出截圖目錄中位元組相同或像素相同的 PNG。
+"""找出截圖目錄中位元組相同或像素相同的圖片（PNG / WebP）。
 
 用法：
     python3 scripts/screenshots/check-duplicates.py [目錄 ...]
 
 未指定目錄時檢查 docs/screenshots。可同時傳入新拍攝的目錄與
-docs/screenshots，在 commit 前確認新圖沒有重複既有的截圖。
+既有資產目錄（例如 cxyfer/katan-assets 的 screenshots/），在 commit 前確認
+新圖沒有重複既有的截圖。
 發現重複時以結束碼 1 結束；需要 Pillow。
 """
 
@@ -16,12 +17,19 @@ from pathlib import Path
 
 from PIL import Image
 
+IMAGE_SUFFIXES = {".png", ".webp"}
 
-def pngs(roots):
-    # 根目錄可能互相包含（例如新拍攝目錄位於 docs/screenshots 之下），以實際路徑去重
+
+def images(roots):
+    # 根目錄可能互相包含（例如新拍攝目錄位於目標目錄之下），以實際路徑去重
     seen = set()
     for root in roots:
-        for path in sorted(Path(root).rglob("*.png")):
+        root_path = Path(root)
+        if not root_path.exists():
+            continue
+        for path in sorted(root_path.rglob("*")):
+            if not path.is_file() or path.suffix.lower() not in IMAGE_SUFFIXES:
+                continue
             real = path.resolve()
             if real not in seen:
                 seen.add(real)
@@ -48,7 +56,7 @@ def pixel_digest(path):
 
 def main(argv):
     roots = argv or ["docs/screenshots"]
-    paths = list(pngs(roots))
+    paths = list(images(roots))
     byte_groups = groups(paths, file_digest)
     # 位元組相同的組只留第一張參與像素比較，避免同一組重複回報
     seen = {path for group in byte_groups for path in group[1:]}
@@ -58,7 +66,7 @@ def main(argv):
             print(label)
             for path in group:
                 print(f"  {path}")
-    print(f"checked {len(paths)} PNG files, {len(byte_groups) + len(pixel_groups)} duplicate groups")
+    print(f"checked {len(paths)} image files, {len(byte_groups) + len(pixel_groups)} duplicate groups")
     return 1 if byte_groups or pixel_groups else 0
 
 

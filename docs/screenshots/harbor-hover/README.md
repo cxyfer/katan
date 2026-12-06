@@ -1,16 +1,18 @@
 # Harbour hover captures
 
+> **Assets:** WebP captures for this set are hosted in [`cxyfer/katan-assets/screenshots/harbor-hover`](https://github.com/cxyfer/katan-assets/tree/main/screenshots/harbor-hover).
+
 Focused review captures for the 2026-11-01 harbour hover fix. The 3D harbour
 hit target used to cover only the floating plaque; the pier and moored boat
 showed no tooltip. The captures hover the far end of the rendered footprint.
 
 | File | Renderer | Viewport | State |
 |---|---|---|---|
-| `r3f-desktop.png` | 3D | 1366×900 | zh-Hant table with the harbour 34 tooltip open |
-| `r3f-desktop-detail.png` | 3D | 1366×900 | crop of the same harbour and tooltip |
-| `svg-desktop-detail.png` | SVG | 1366×900 | harbour token and tooltip |
-| `r3f-mobile-detail.png` | 3D | 390×844 | phone crop with harbour 34 and tooltip |
-| `svg-mobile-detail.png` | SVG | 390×844 | phone crop with harbour 34 and tooltip |
+| `r3f-desktop.webp` | 3D | 1366×900 | zh-Hant table with the harbour 34 tooltip open |
+| `r3f-desktop-detail.webp` | 3D | 1366×900 | crop of the same harbour and tooltip |
+| `svg-desktop-detail.webp` | SVG | 1366×900 | harbour token and tooltip |
+| `r3f-mobile-detail.webp` | 3D | 390×844 | phone crop with harbour 34 and tooltip |
+| `svg-mobile-detail.webp` | SVG | 390×844 | phone crop with harbour 34 and tooltip |
 
 Captured on 2026-11-07 from `feat/resource-dice-target-hint` at commit
 `3002f91` (after the #44 harbour remodel) using the
