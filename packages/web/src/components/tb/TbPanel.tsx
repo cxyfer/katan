@@ -42,11 +42,12 @@ export function TbPanel({ controller }: { controller: TableController }) {
 }
 
 /** Rule summaries for the help panel: the scenario first, then its variants. */
-export function TbHelp({ controller }: { controller: TableController }) {
+export function TbHelp({ controller, profileId: profileIdProp }: { controller?: TableController; profileId?: string }) {
   const t = useT();
-  const view = shownTradersBarbarians(controller.state) ?? controller.state.game?.view;
-  const profile = view ? getProfile(view.profileId) : undefined;
-  if (!view || !profile || !profile.expansions.includes('tradersBarbarians')) return null;
+  const view = controller ? (shownTradersBarbarians(controller.state) ?? controller.state.game?.view) : undefined;
+  const resolvedProfileId = profileIdProp ?? view?.profileId;
+  const profile = resolvedProfileId ? getProfile(resolvedProfileId) : undefined;
+  if (!profile || !profile.expansions.includes('tradersBarbarians')) return null;
   const ids = [...(profile.scenario ? [profile.scenario] : []), ...profile.variants];
   return (
     <div className="tb-help" data-testid="tb-help">

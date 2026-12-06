@@ -5,6 +5,7 @@
 @import './styles/board-visual.css' layer(table);
 @import './styles/board-targets.css';
 @import './styles/board-3d-effects.css';
+@import './styles/result-layout.css';
 @import './styles/safe-area.css';
 
 @layer table {

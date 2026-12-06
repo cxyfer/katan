@@ -7,7 +7,8 @@ import { GameBrand, GameIcon, PregameScene } from './GameArt.tsx';
 import { useLocale, useT } from '../i18n/context.tsx';
 import { formatDateTime } from '../i18n/format.ts';
 import type { ScreenProps } from './props.ts';
-import { expansionLabelIds, resolveRuleset, scenarioLabelIds } from '../state/rulesets.ts';
+import { resolveRuleset } from '../state/rulesets.ts';
+import { RulesetSelector } from './RulesetSelector.tsx';
 
 /**
  * Home: resume list, create/join, public room browser (docs/SPEC.md §4.2, §4.8).
@@ -50,7 +51,6 @@ export function HomeScreen({ controller }: ScreenProps) {
     if (ruleset.playerCount !== capacity) setCapacity(ruleset.playerCount);
     if (ruleset.playerCountAdjusted) setAdjustedTo(ruleset.playerCount);
   }, [ruleset.playerCount, ruleset.playerCountAdjusted, capacity]);
-  const joinLabels = (ids: string[]) => ids.map((id) => t(id)).join(' + ');
   // 佈局模式與遊戲順序改在房間設定中調整；建房時先用規則集允許的預設值。
   const setupOptions = chosenProfile?.setupModes ?? ['fixed', 'variable'];
   const effectiveSetup = setupOptions.includes('fixed') ? 'fixed' : (setupOptions[0] ?? 'fixed');
@@ -148,77 +148,31 @@ export function HomeScreen({ controller }: ScreenProps) {
               <p className="muted">{t('island.home.createDescription')}</p>
             </div>
           </div>
-          <div className="form-grid">
-            <div className="field">
-              <label htmlFor="room-visibility">{t('lobby.visibility')}</label>
-              <select
-                id="room-visibility"
-                value={visibility}
-                onChange={(event) => setVisibility(event.target.value as 'private' | 'public')}
-              >
-                <option value="private">{t('lobby.visibility.private')}</option>
-                <option value="public">{t('lobby.visibility.public')}</option>
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="room-expansions">{t('lobby.expansions')}</label>
-              <select
-                id="room-expansions"
-                data-testid="expansion-select"
-                value={ruleset.expansion?.key ?? ''}
-                onChange={(event) => { setAdjustedTo(null); setExpansionKey(event.target.value); }}
-              >
-                {ruleset.expansions.length === 0 && <option value="">{t('app.none')}</option>}
-                {ruleset.expansions.map((choice) => (
-                  <option key={choice.key} value={choice.key}>{joinLabels(expansionLabelIds(choice))}</option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="room-scenario">{t('lobby.scenario')}</label>
-              <select
-                id="room-scenario"
-                data-testid="scenario-select"
-                value={ruleset.scenario?.key ?? ''}
-                disabled={ruleset.scenarios.length <= 1}
-                onChange={(event) => { setAdjustedTo(null); setScenarioKey(event.target.value); }}
-              >
-                {ruleset.scenarios.length === 0 && <option value="">{t('app.none')}</option>}
-                {ruleset.scenarios.map((choice) => (
-                  <option key={choice.key} value={choice.key}>{joinLabels(scenarioLabelIds(choice))}</option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="room-capacity">{t('lobby.capacity')}</label>
-              <select
-                id="room-capacity"
-                value={effectiveCapacity}
-                onChange={(event) => { setAdjustedTo(null); setCapacity(Number(event.target.value)); }}
-              >
-                {capacityOptions.map((count) => (
-                  <option key={count} value={count}>{count}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-          {chosenProfile && (
-            <p className="muted" data-testid="resolved-profile">
-              {t('lobby.resolvedProfile', { profile: t(chosenProfile.labelKey) })}
-              {' · '}
-              {t('lobby.requiredBoxes', { boxes: chosenProfile.requiredBoxes.map((box) => t(`box.${box}`)) })}
-            </p>
-          )}
-          {ruleset.scenarioNarrowsPlayers && ruleset.scenarioPlayerRange && (
-            <p className="muted" data-testid="scenario-player-counts">
-              {t(adjustedTo !== null ? 'lobby.scenarioPlayerCountsAdjusted' : 'lobby.scenarioPlayerCounts', {
-                min: ruleset.scenarioPlayerRange.min,
-                max: ruleset.scenarioPlayerRange.max,
-                count: adjustedTo ?? effectiveCapacity,
-              })}
-            </p>
-          )}
-          {chosenProfile?.paired && <p className="muted">{t('lobby.pairedNote')}</p>}
+          <RulesetSelector
+            profiles={state.profiles}
+            expansionKey={expansionKey}
+            scenarioKey={scenarioKey}
+            playerCount={capacity}
+            resolved={ruleset}
+            capacityLimit={capacityLimit}
+            adjustedTo={adjustedTo}
+            onExpansionChange={(key) => { setAdjustedTo(null); setExpansionKey(key); }}
+            onScenarioChange={(key) => { setAdjustedTo(null); setScenarioKey(key); }}
+            onPlayerCountChange={(count) => { setAdjustedTo(null); setCapacity(count); }}
+            leadingField={
+              <div className="field">
+                <label htmlFor="room-visibility">{t('lobby.visibility')}</label>
+                <select
+                  id="room-visibility"
+                  value={visibility}
+                  onChange={(event) => setVisibility(event.target.value as 'private' | 'public')}
+                >
+                  <option value="private">{t('lobby.visibility.private')}</option>
+                  <option value="public">{t('lobby.visibility.public')}</option>
+                </select>
+              </div>
+            }
+          />
           <div className="form-actions">
             <button
               type="button"

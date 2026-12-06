@@ -1,0 +1,579 @@
+/* 自動對齊 pregame.css，所有選擇器限定於 .katan-table-root 內以避免污染宿主樣式。 */
+/*
+ * 入口、首頁與房間大廳：黃昏港灣場景。
+ * 視覺重心只放在全幅場景與遊戲字標；面板一律是安靜的深色黃銅框「告示板」，
+ * 唯一的羊皮紙元素是大廳的邀請碼船票。
+ */
+.katan-table-root .screen [hidden],
+.katan-table-root .dialog-backdrop [hidden] {
+  display: none !important;
+}
+
+.katan-table-root .pregame {
+  --sea-deep: #06202c;
+  --brass: #e2b866;
+  --brass-soft: #d9b06a55;
+  --brass-deep: #8f6630;
+  --parchment: #f3e6c4;
+  --parchment-ink: #3a2c1a;
+  --plaque-bg: #0b2833d9;
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  max-width: none;
+  min-height: 100dvh;
+  margin: 0;
+  padding: 0 clamp(1rem, 4vw, 3.5rem) 1.5rem;
+  overflow-x: clip;
+  background: var(--sea-deep);
+}
+
+/* ---------- 場景 ---------- */
+.katan-table-root .pregame-scene { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.katan-table-root .pregame-scene > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.katan-table-root .pregame-scene::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, #06202ccc 0%, #06202c55 38%, transparent 62%),
+    linear-gradient(180deg, transparent 55%, #06202c99 100%);
+}
+.katan-table-root .pregame-scene__wave { animation: pregame-wave 9s linear infinite; }
+.katan-table-root .pregame-scene__wave--mid { animation-duration: 13s; animation-direction: reverse; }
+.katan-table-root .pregame-scene__wave--near { animation-duration: 17s; }
+.katan-table-root .pregame-scene__glint { animation: pregame-glint 5s ease-in-out infinite alternate; }
+.katan-table-root .pregame-scene__island {
+  position: absolute;
+  right: clamp(1rem, 12vw, 14rem);
+  bottom: -2vh;
+  width: min(36vw, 520px);
+  z-index: 1;
+  animation: pregame-island-rise 1.1s cubic-bezier(.2, .8, .2, 1) both, pregame-bob 7s ease-in-out 1.1s infinite;
+}
+.katan-table-root .pregame-scene__island .island-illustration { max-height: none; }
+@keyframes pregame-wave { to { transform: translateX(-80px); } }
+@keyframes pregame-glint { from { opacity: .65; } to { opacity: 1; } }
+@keyframes pregame-island-rise { from { opacity: 0; transform: translateY(48px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes pregame-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+
+/* ---------- 頂列與品牌 ---------- */
+.katan-table-root .island-illustration { display: block; width: 100%; height: auto; overflow: visible; }
+.katan-table-root .pregame__topbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 68px; padding: .75rem 0; }
+.katan-table-root .screen--entry .pregame__topbar { justify-content: flex-end; }
+.katan-table-root .pregame__topbar-end { display: flex; align-items: center; gap: .9rem; min-width: 0; }
+.katan-table-root .pregame .language-switch { display: flex; gap: .5rem; align-items: center; margin: 0; color: #d8cfb5; font-size: .75rem; }
+.katan-table-root .pregame .language-switch select { min-height: 38px; padding: .35rem 1.8rem .35rem .7rem; font-size: .8rem; background: #0a2530cc; border-color: var(--brass-soft); }
+.katan-table-root .game-brand { display: flex; gap: .7rem; align-items: center; min-width: 0; }
+.katan-table-root .game-brand__mark { display: grid; place-items: center; flex: 0 0 auto; }
+.katan-table-root .hex-emblem { display: block; filter: drop-shadow(0 3px 6px #0006); }
+.katan-table-root .game-brand__name { display: block; font-family: var(--font-display); font-size: 1.12rem; font-weight: 700; letter-spacing: .06em; line-height: 1.25; color: #f6e7c3; }
+.katan-table-root .game-brand__tagline { display: block; margin-top: .2rem; color: var(--text-muted); font-family: var(--font); font-size: .68rem; font-weight: 400; letter-spacing: .03em; }
+.katan-table-root .game-brand--compact .game-brand__name { font-size: 1rem; }
+.katan-table-root .identity-badge { display: inline-flex; align-items: center; gap: .5rem; min-width: 0; padding: .25rem .8rem .25rem .3rem; border: 1px solid var(--brass-soft); border-radius: 999px; background: #0a2530cc; color: #efe4c6; font-size: .82rem; font-weight: 600; }
+.katan-table-root .identity-badge__token { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 auto; clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%); background: linear-gradient(160deg, #f0d398, #b98a45); color: #2c2414; font-size: .68rem; font-weight: 800; }
+.katan-table-root .identity-badge__name { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- 共用：告示板、按鈕、表單 ---------- */
+.katan-table-root .plaque, .katan-table-root .pregame .card {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  padding: 1.35rem 1.5rem;
+  color: var(--text);
+  background: linear-gradient(180deg, #11323ef0, var(--plaque-bg));
+  border: 1px solid var(--brass-soft);
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 4px #0a2833, inset 0 0 0 5px #d9b06a24, 0 24px 60px #02101870;
+  backdrop-filter: blur(6px);
+}
+.katan-table-root .pregame .card { margin-bottom: 1rem; }
+.katan-table-root .pregame :where(h2) { font-family: var(--font-display); font-size: 1.15rem; letter-spacing: .03em; color: #f4e6c4; }
+.katan-table-root .pregame .muted { color: #b9c6c2; }
+.katan-table-root .pregame input, .katan-table-root .pregame select { background: #071d26; border-color: #4f6766; }
+.katan-table-root .pregame input:focus, .katan-table-root .pregame select:focus { border-color: var(--brass); box-shadow: 0 0 0 3px #e2b86626; outline: none; }
+.katan-table-root .pregame input:focus-visible, .katan-table-root .pregame select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.katan-table-root .pregame .button { border-radius: 5px; }
+.katan-table-root .pregame .button--primary {
+  background: linear-gradient(180deg, #f5dba0, #d9a95c 60%, #c4914a);
+  border-color: #f7e1ad;
+  color: #2a2010;
+  box-shadow: 0 3px 0 #7a5326, 0 10px 22px #0005, inset 0 1px #fff7;
+  text-shadow: 0 1px #fff5;
+}
+.katan-table-root .pregame .button--primary:hover:not(:disabled) { background: linear-gradient(180deg, #fbe6b8, #e6b86e 60%, #d09c52); }
+.katan-table-root .pregame .button--primary:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #7a5326, 0 6px 14px #0005, inset 0 1px #fff7; }
+.katan-table-root .button--primary:disabled { background: #2a4148; border-color: #4f6668; color: #a9b8b4; box-shadow: none; text-shadow: none; opacity: .8; }
+.katan-table-root .button--hero { min-height: 52px; padding-inline: 1.5rem; font-size: 1.02rem; letter-spacing: .04em; }
+.katan-table-root .button--small { min-height: 40px; padding: .4rem .8rem; font-size: .8rem; }
+.katan-table-root .section-heading { display: flex; gap: .8rem; align-items: center; margin-bottom: 1rem; }
+.katan-table-root .section-heading h2, .katan-table-root .section-heading p { margin-bottom: 0; }
+.katan-table-root .section-heading__icon { display: inline-grid; place-items: center; width: 40px; height: 44px; flex: 0 0 auto; color: var(--brass); background: #e2b8661a; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+.katan-table-root .section-heading__copy { flex: 1; min-width: 0; }
+.katan-table-root .section-heading__copy p { margin-top: .3rem; font-size: .8rem; color: var(--text-muted); }
+.katan-table-root .status-tag { display: inline-flex; align-items: center; gap: .3rem; padding: .1rem .55rem; font-size: .72rem; color: #c0cbbd; background: #8b9c8d15; border: 1px solid #687b6950; border-radius: 999px; }
+.katan-table-root .status-tag--ready { background: #8ab68322; border-color: #6e996b90; color: #bfe6b0; }
+
+/* ---------- 入口：標題畫面 ---------- */
+.katan-table-root .screen--entry { display: flex; flex-direction: column; }
+.katan-table-root .entry-stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .4rem; width: min(100%, 640px); margin: 0 auto; padding-bottom: 1rem; text-align: center; }
+.katan-table-root .game-logo { display: flex; flex-direction: column; align-items: center; gap: .3rem; animation: pregame-logo-in .9s cubic-bezier(.2, .8, .2, 1) both; }
+.katan-table-root .game-logo__emblem { width: clamp(64px, 9vh, 92px); height: auto; margin-bottom: .3rem; filter: drop-shadow(0 6px 14px #000a); }
+.katan-table-root .game-logo__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2.6rem, 7vw, 5rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: .06em;
+  color: #f2cf86;
+  background: linear-gradient(180deg, #fff3cf 0%, #f2cf86 45%, #c48f43 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 3px 0 #4b3216) drop-shadow(0 12px 22px #000b);
+}
+.katan-table-root .game-logo__tagline { margin: .4rem 0 0; color: #e7d8b4; font-size: .85rem; letter-spacing: .08em; }
+.katan-table-root .entry-stage__lede { margin: .9rem 0 0; color: #f4e9cf; font-family: var(--font-display); font-size: clamp(1rem, 1.6vw, 1.2rem); }
+.katan-table-root .entry-stage__island { width: min(100%, 460px); margin: -.5rem 0 -1.5rem; animation: pregame-island-rise 1.1s cubic-bezier(.2, .8, .2, 1) .15s both; }
+.katan-table-root .entry-stage__island .island-illustration { display: block; width: 100%; max-height: clamp(150px, 30vh, 300px); animation: pregame-bob 7s ease-in-out 1.3s infinite; }
+.katan-table-root .entry-card { width: min(100%, 540px); text-align: left; animation: pregame-logo-in .9s cubic-bezier(.2, .8, .2, 1) .3s both; }
+.katan-table-root .entry-card__heading { margin-bottom: .3rem; font-size: 1.3rem; }
+.katan-table-root .entry-card__intro { margin-bottom: .9rem; color: #c3cfca; font-size: .86rem; }
+.katan-table-root .entry-card__form { display: flex; gap: .6rem; }
+.katan-table-root .entry-card__form input { flex: 1; min-height: 52px; font-size: 1.05rem; }
+.katan-table-root .entry-card .error { margin: .6rem 0 0; }
+.katan-table-root .entry-card__features { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; margin: 1rem 0 0; padding: 0; list-style: none; color: #cdd7c8; font-size: .78rem; }
+.katan-table-root .entry-card__features li { display: inline-flex; align-items: center; gap: .4rem; }
+.katan-table-root .entry-card__features svg { color: var(--brass); }
+.katan-table-root .entry-card__note { display: flex; gap: .5rem; align-items: flex-start; margin: .9rem 0 0; padding-top: .8rem; border-top: 1px solid #d9b06a26; color: #9fb1b0; font-size: .72rem; line-height: 1.7; }
+.katan-table-root .entry-card__note svg { margin-top: .15rem; }
+/* 橫屏入口：左側標題與島嶼插圖、右側暱稱卡，整個畫面一頁看完。 */
+@media (orientation: landscape) and (min-width: 600px) {
+  .katan-table-root .screen--entry { height: 100dvh; min-height: 0; overflow: hidden; padding-bottom: 0; }
+  .katan-table-root .screen--entry .pregame__topbar { flex: 0 0 auto; }
+  .katan-table-root .entry-stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(340px, 500px);
+    grid-template-rows: auto minmax(0, auto);
+    grid-template-areas: "title card" "island card";
+    align-content: center;
+    align-items: center;
+    column-gap: clamp(2rem, 6vw, 6rem);
+    row-gap: 0;
+    width: min(100%, 1240px);
+    padding-bottom: clamp(1rem, 4vh, 3rem);
+    /* 極矮或放大字級時在舞台內捲動，暱稱卡不會被裁掉。 */
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .katan-table-root .entry-stage__title { grid-area: title; align-self: end; }
+  .katan-table-root .entry-stage__island { grid-area: island; align-self: start; justify-self: center; width: min(100%, 440px); margin: 0; }
+  .katan-table-root .entry-stage__island .island-illustration { max-height: clamp(120px, 34vh, 320px); }
+  .katan-table-root .entry-card { grid-area: card; align-self: center; width: 100%; }
+  .katan-table-root .entry-card__form { flex-direction: column; }
+  .katan-table-root .entry-card__form .button { width: 100%; }
+  .katan-table-root .game-logo__title { font-size: clamp(2.4rem, 5.2vw, 5rem); white-space: nowrap; }
+}
+@media (orientation: landscape) and (min-width: 600px) and (max-height: 560px) {
+  .katan-table-root .game-logo__emblem { width: 52px; }
+  .katan-table-root .game-logo__title { font-size: clamp(2rem, 6vh, 3rem); }
+  .katan-table-root .entry-stage__lede { margin-top: .4rem; font-size: .95rem; }
+  .katan-table-root .entry-stage__island .island-illustration { max-height: 28vh; }
+  .katan-table-root .entry-card { padding: 1rem 1.2rem; }
+  .katan-table-root .entry-card__intro { margin-bottom: .6rem; font-size: .8rem; }
+  .katan-table-root .entry-card__form input, .katan-table-root .entry-card__form .button { min-height: 44px; }
+  .katan-table-root .entry-card__features { display: none; }
+  .katan-table-root .entry-card__note { margin-top: .6rem; padding-top: .5rem; font-size: .66rem; line-height: 1.5; }
+}
+@keyframes pregame-logo-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+
+/* ---------- 首頁：主選單 ---------- */
+.katan-table-root .screen--home { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; padding-bottom: 0; }
+.katan-table-root .home-stage { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 4rem); width: 100%; max-width: 1320px; margin: 0 auto; padding: 1.5rem 0 2rem; }
+.katan-table-root .home-stage__menu { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 1.6rem; min-height: 0; }
+.katan-table-root .home-stage__title { margin: 0 0 .6rem; font-family: var(--font-display); font-size: clamp(1.8rem, 2.5vw, 2.4rem); font-weight: 700; line-height: 1.2; color: #f6e7c3; text-shadow: 0 3px 18px #0009; }
+.katan-table-root .home-stage__description { margin: 0; max-width: 30ch; color: #cbd6d0; font-size: .9rem; }
+.katan-table-root .home__nav { display: flex; flex-direction: column; gap: .5rem; }
+.katan-table-root .home__nav-tab {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .8rem;
+  width: 100%;
+  min-height: 64px;
+  padding: .6rem .9rem .6rem .7rem;
+  text-align: left;
+  color: #e8e0c8;
+  background: #0a2733cc;
+  border: 1px solid #ffffff14;
+  border-radius: 6px;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  transition: background .18s, border-color .18s, transform .18s;
+}
+.katan-table-root .home__nav-tab:hover { border-color: var(--brass-soft); background: #103542e0; transform: translateX(3px); }
+.katan-table-root .home__nav-tab::before { content: ''; position: absolute; left: -1px; top: 12px; bottom: 12px; width: 3px; border-radius: 2px; background: transparent; transition: background .18s; }
+.katan-table-root .home__nav-tab--active { background: linear-gradient(90deg, #3b3220f0, #0f303ce6); border-color: #d9b06a99; }
+.katan-table-root .home__nav-tab--active::before { background: var(--brass); }
+.katan-table-root .home__nav-icon { display: grid; place-items: center; width: 44px; height: 48px; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background: #ffffff10; color: #d9c79c; }
+.katan-table-root .home__nav-tab--active .home__nav-icon { background: linear-gradient(160deg, #f3d696, #b98a45); color: #2c2414; }
+.katan-table-root .home__nav-copy { display: flex; flex-direction: column; min-width: 0; }
+.katan-table-root .home__nav-label { font-family: var(--font-display); font-size: 1.05rem; font-weight: 700; letter-spacing: .03em; }
+.katan-table-root .home__nav-hint { color: #a9bab7; font-size: .74rem; line-height: 1.4; }
+.katan-table-root .home__nav-count { min-width: 1.6rem; padding: .05rem .45rem; border-radius: 999px; background: #e2b86630; color: #f3d696; font-size: .75rem; font-weight: 700; text-align: center; }
+.katan-table-root .home-stage__panel { align-self: start; max-height: 100%; overflow: auto; padding: 1.6rem 1.8rem; scrollbar-width: thin; }
+.katan-table-root .home-pane { animation: pregame-pane-in .25s ease both; }
+.katan-table-root .home-pane[hidden] { display: none; }
+.katan-table-root .home__actions { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 0; }
+.katan-table-root .home__create { padding-right: 1.6rem; }
+.katan-table-root .home__join { padding-left: 1.6rem; border-left: 1px solid #d9b06a2e; }
+.katan-table-root .home__join form { display: flex; flex-direction: column; gap: .4rem; margin-top: .4rem; }
+.katan-table-root .home__join input { text-transform: uppercase; letter-spacing: .18em; font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 1.3rem; text-align: center; }
+.katan-table-root .home__join input::placeholder { letter-spacing: 0; text-transform: none; font-family: var(--font); font-size: .85rem; }
+.katan-table-root .home__join .form-actions .button { width: 100%; }
+.katan-table-root .home__join-note { display: flex; align-items: center; gap: .45rem; margin: 1rem 0 0; padding-top: .8rem; border-top: 1px solid #d9b06a26; font-size: .76rem; }
+.katan-table-root .home__create .form-actions { margin-top: .5rem; }
+.katan-table-root .home__create .form-actions .button { width: 100%; }
+.katan-table-root .home__identity form { display: flex; flex-wrap: wrap; gap: .65rem; align-items: flex-end; margin-bottom: 1rem; }
+.katan-table-root .home__identity .field { flex: 1 1 16rem; margin: 0; }
+.katan-table-root .home__nav-count--new { background: linear-gradient(160deg, #f3d696, #b98a45); color: #2c2414; letter-spacing: .04em; }
+/* 公告牌：最新一則以黃銅邊框強調，較早的版本依序列在下方。 */
+.katan-table-root .news-list { display: flex; flex-direction: column; gap: .9rem; margin: .4rem 0 0; padding: 0; list-style: none; }
+.katan-table-root .news-entry { padding: .9rem 1.1rem; border: 1px solid #d9b06a2e; border-radius: 10px; background: #ffffff08; }
+.katan-table-root .news-entry--latest { border-color: #d9b06a80; background: linear-gradient(180deg, #3b322040, #ffffff08); }
+.katan-table-root .news-entry__header { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; }
+.katan-table-root .news-entry__version { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: .8rem; font-weight: 700; color: #f3d696; }
+.katan-table-root .news-entry__date { font-size: .78rem; }
+.katan-table-root .news-entry__tag { padding: .05rem .5rem; border-radius: 999px; background: #e2b86630; color: #f3d696; font-size: .7rem; font-weight: 700; }
+.katan-table-root .news-entry__title { margin: .35rem 0 .5rem; font-family: var(--font-display); font-size: 1.05rem; color: #f6e7c3; }
+.katan-table-root .news-entry__items { display: flex; flex-direction: column; gap: .35rem; margin: 0; padding-left: 1.1rem; color: #d7e0da; font-size: .86rem; line-height: 1.55; }
+.katan-table-root .news-entry__items li::marker { color: var(--brass, #d9b06a); }
+.katan-table-root .resume-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: .7rem; }
+.katan-table-root .resume-card { display: flex; gap: .9rem; align-items: center; padding: .9rem 1rem; border: 1px solid #d9b06a33; border-radius: 6px; background: #ffffff08; }
+.katan-table-root .resume-card p { margin: .2rem 0 0; font-size: .76rem; }
+.katan-table-root .resume-card .button { flex: 0 0 auto; }
+.katan-table-root .resume-card__icon { flex: 0 0 auto; color: var(--brass); }
+.katan-table-root .resume-card__copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* 已退出標記不在字中斷開：卡片文字欄的 overflow-wrap: anywhere 會把窄欄（英文版）裡的標記拆成「Withdra／wn」。 */
+.katan-table-root .resume-card .badge { white-space: nowrap; overflow-wrap: normal; }
+.katan-table-root .room-filters { display: flex; flex-wrap: wrap; gap: .65rem 1.2rem; align-items: center; margin-bottom: .6rem; }
+.katan-table-root .room-filters .field { margin: 0; }
+.katan-table-root .field--inline { flex-direction: row; align-items: center; }
+.katan-table-root .room-list { overflow: auto; }
+.katan-table-root .room-list .table th { color: #c9b98f; }
+.katan-table-root .room-row:hover { background: #e2b86610; }
+.katan-table-root .pregame .empty-state { min-height: 170px; background: #06202c66; border-color: #d9b06a40; }
+.katan-table-root .pregame .empty-state > .game-icon { color: var(--brass); }
+@keyframes pregame-pane-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* ---------- 房間大廳 ---------- */
+/* 橫向一頁：標題與座位、房間設定、邀請碼與開始三欄並列，不需要捲動。 */
+.katan-table-root .screen--lobby { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; padding-bottom: 0; }
+.katan-table-root .screen--lobby > *:not(.pregame-scene) { width: 100%; max-width: 1440px; margin-inline: auto; }
+.katan-table-root .screen--lobby .pregame__topbar { flex: 0 0 auto; min-height: 56px; padding: .5rem 0; }
+.katan-table-root .lobby__layout {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) clamp(260px, 24vw, 340px);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "head head aside" "main config aside";
+  gap: clamp(.7rem, 1.6vh, 1.1rem) clamp(.8rem, 1.4vw, 1.2rem);
+  padding-bottom: clamp(.8rem, 2vh, 1.4rem);
+}
+.katan-table-root .lobby__heading { grid-area: head; display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1.2rem; min-width: 0; }
+.katan-table-root .lobby__title { margin: 0; font-family: var(--font-display); font-size: clamp(1.5rem, 2.6vw, 2.2rem); line-height: 1.2; color: #f6e7c3; text-shadow: 0 3px 18px #0009; }
+.katan-table-root .lobby__description { flex: 1 1 18rem; margin: 0; color: #cbd6d0; font-size: .86rem; }
+.katan-table-root .lobby__summary { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: .45rem; margin: .2rem 0 0; padding: 0; list-style: none; }
+.katan-table-root .lobby__summary li { display: inline-flex; align-items: center; gap: .4rem; padding: .2rem .7rem; border: 1px solid #d9b06a40; border-radius: 999px; background: #0a2733cc; color: #e3d9bd; font-size: .74rem; }
+.katan-table-root .lobby__summary svg { color: var(--brass); }
+.katan-table-root .lobby__main, .katan-table-root .lobby__config, .katan-table-root .lobby__aside {
+  display: flex; flex-direction: column; gap: clamp(.6rem, 1.4vh, 1rem); min-width: 0; min-height: 0;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+}
+.katan-table-root .lobby__main { grid-area: main; }
+.katan-table-root .lobby__config { grid-area: config; }
+.katan-table-root .lobby__aside { grid-area: aside; padding: .3rem .4rem 0; }
+.katan-table-root .lobby__layout .plaque { flex: 0 0 auto; padding: clamp(.8rem, 2vh, 1.2rem) clamp(.9rem, 1.4vw, 1.3rem); }
+.katan-table-root .lobby__layout .section-heading { margin-bottom: clamp(.5rem, 1.4vh, .9rem); }
+.katan-table-root .lobby__layout .section-heading__icon { width: 34px; height: 38px; }
+
+/* 邀請碼船票：唯一的羊皮紙元素，左緣打孔。 */
+.katan-table-root .lobby-invite {
+  position: relative;
+  padding: 1rem 1.3rem 1rem 1.9rem;
+  color: var(--parchment-ink);
+  background: linear-gradient(170deg, #f8eccd, #ead7aa);
+  border-radius: 6px;
+  box-shadow: 0 18px 40px #0007, inset 0 0 0 1px #fff6, inset 0 0 40px #b8925520;
+  -webkit-mask: radial-gradient(circle at 0 50%, transparent 11px, #000 12px);
+  mask: radial-gradient(circle at 0 50%, transparent 11px, #000 12px);
+  transform: rotate(-1deg);
+}
+.katan-table-root .lobby-invite::before { content: ''; position: absolute; top: 10px; bottom: 10px; left: 1.05rem; border-left: 2px dashed #b8925580; }
+.katan-table-root .lobby-invite__label { margin: 0; color: #8a6a3a; font-family: var(--font); font-size: .74rem; font-weight: 700; letter-spacing: .06em; }
+.katan-table-root .lobby-invite .lobby-invite__code { margin: .1rem 0 .4rem; }
+.katan-table-root .lobby-invite__code code { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: clamp(1.6rem, 2.8vw, 2.3rem); font-weight: 700; letter-spacing: .16em; color: #2d2213; white-space: nowrap; }
+.katan-table-root .lobby-invite__actions { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .7rem; }
+.katan-table-root .lobby-invite .button--ghost { color: #3a2c1a; border-color: #8a6a3a80; background: #fff4; }
+.katan-table-root .lobby-invite .button--ghost:hover:not(:disabled) { background: #fff8; border-color: #8a6a3a; box-shadow: none; }
+.katan-table-root .lobby-invite .button:focus-visible { outline-color: #6b4a1c; }
+.katan-table-root .lobby-invite__copied { color: #4f6b2e; font-size: .74rem; font-weight: 600; }
+.katan-table-root .lobby-invite__hint { margin: .5rem 0 0; color: #6d5a3d; font-size: .74rem; line-height: 1.5; }
+.katan-table-root .lobby-invite__host { display: flex; align-items: center; gap: .35rem; margin: .5rem 0 0; padding-top: .5rem; border-top: 1px solid #b8925555; color: #5a4526; font-size: .76rem; font-weight: 600; }
+
+.katan-table-root .lobby-settings__form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem 1rem; }
+.katan-table-root .lobby-settings__form .field { flex: 1 1 10rem; margin: 0; }
+.katan-table-root .lobby-settings__form .field label { font-size: .8rem; }
+.katan-table-root .lobby-settings__form .field p { margin: .3rem 0 0; font-size: .72rem; }
+.katan-table-root .lobby-settings__form .button { flex: 0 0 auto; margin-bottom: .1rem; }
+.katan-table-root .lobby-settings .section-heading__copy p { font-size: .74rem; }
+.katan-table-root .lobby-policy { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; align-items: end; }
+.katan-table-root .lobby-policy > .section-heading, .katan-table-root .lobby-policy > .field--checkbox, .katan-table-root .lobby-policy > p, .katan-table-root .lobby-policy > .button { grid-column: 1 / -1; }
+.katan-table-root .lobby-policy > .button { justify-self: start; }
+.katan-table-root .lobby-policy > p { margin-bottom: .6rem; font-size: .76rem; }
+.katan-table-root .lobby__config .lobby-policy { grid-template-columns: minmax(0, 1fr); }
+.katan-table-root .lobby__config .lobby-policy > .field:not(.field--checkbox) { display: grid; grid-template-columns: minmax(0, 1fr) 6.5rem; align-items: center; gap: .6rem; }
+.katan-table-root .lobby__config .lobby-policy > .field:not(.field--checkbox) label { margin: 0; line-height: 1.35; }
+.katan-table-root .lobby__config .lobby-policy > .field input { text-align: right; }
+/* 兩個選單共用同一欄，欄寬取最寬選項的內容寬度（「依進房順序」、"Random draw"），
+   不再固定 6.5rem 而截斷選取值；欄位本身以 contents 攤平到表單格線上。 */
+.katan-table-root .lobby__config .lobby-settings__form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .45rem .6rem; }
+.katan-table-root .lobby__config .lobby-settings__form .field { display: contents; }
+.katan-table-root .lobby__config .lobby-settings__form .field label { margin: 0; }
+.katan-table-root .lobby__config .lobby-settings__form .field select { width: 100%; min-width: 4.5rem; }
+.katan-table-root .lobby__config .lobby-settings__form .field p { grid-column: 1 / -1; margin: -.15rem 0 .2rem; }
+.katan-table-root .lobby__config .lobby-settings__form .button { grid-column: 1 / -1; justify-self: end; margin: 0; }
+/* 設定欄太窄、標籤與選單排不進同一列時（矮橫屏手機、1024 寬的三欄），標籤改放在選單上方，選單佔滿整列。 */
+.katan-table-root .lobby__config .lobby-settings { container: lobby-settings / inline-size; }
+@container lobby-settings (width < 16rem) {
+  .katan-table-root .lobby__config .lobby-settings__form { grid-template-columns: minmax(0, 1fr); row-gap: .3rem; }
+  .katan-table-root .lobby__config .lobby-settings__form .field select { margin-bottom: .2rem; }
+}
+.katan-table-root .lobby__seat-count { padding: .2rem .65rem; border-radius: 999px; background: #e2b86626; color: #f3d696; font-size: .85rem; font-weight: 700; }
+.katan-table-root .lobby__seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: .6rem; margin: 0 0 clamp(.6rem, 1.6vh, 1rem); }
+.katan-table-root .lobby__occupied, .katan-table-root .lobby__empty { display: contents; }
+/* 座位卡：左側色帶與頭像，右側名字、顏色與狀態；兩欄排列讓四個座位一眼看完。 */
+.katan-table-root .lobby-seat {
+  --seat-color: #9caaa3;
+  position: relative;
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr) auto;
+  grid-template-areas: "avatar name number" "avatar meta meta" "avatar status status";
+  align-content: center;
+  align-items: center;
+  gap: .1rem .75rem;
+  min-width: 0;
+  min-height: 92px;
+  padding: .6rem .8rem .6rem 1rem;
+  text-align: left;
+  border: 1px solid #ffffff1a;
+  border-radius: 8px;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--seat-color) 24%, transparent), #ffffff05 70%);
+  overflow-wrap: anywhere;
+}
+.katan-table-root .lobby-seat::before { content: ''; position: absolute; inset: -1px auto -1px -1px; width: 5px; border-radius: 8px 0 0 8px; background: var(--seat-color); }
+.katan-table-root .lobby-seat p, .katan-table-root .lobby-seat h3 { margin: 0; }
+.katan-table-root .lobby-seat__avatar {
+  grid-area: avatar;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 54px;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--seat-color) 85%, #fff), color-mix(in srgb, var(--seat-color) 70%, #10222a));
+  color: #fbf6e8;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  text-shadow: 0 1px 2px #0007;
+}
+.katan-table-root .lobby-seat--white .lobby-seat__avatar { color: #2d2a22; text-shadow: none; }
+.katan-table-root .lobby-seat__number { grid-area: number; align-self: start; padding-top: .15rem; font-size: .66rem; color: #9fb1b0; white-space: nowrap; }
+.katan-table-root .lobby-seat__name { grid-area: name; font-size: .92rem; font-weight: 700; line-height: 1.3; }
+.katan-table-root .lobby-seat__meta { grid-area: meta; display: flex; flex-wrap: wrap; gap: .35rem; font-size: .72rem; }
+.katan-table-root .lobby-seat__host { display: inline-flex; align-items: center; gap: .2rem; color: var(--brass); }
+.katan-table-root .lobby-seat__status { grid-area: status; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .45rem; margin-top: .15rem; font-size: .72rem; }
+.katan-table-root .lobby-seat__connection { font-size: .68rem; }
+.katan-table-root .lobby-seat--ready { border-color: #7fae7c80; }
+.katan-table-root .lobby-seat--self { box-shadow: 0 0 0 1px #d9b06a66, 0 0 24px #e2b86618; }
+.katan-table-root .lobby-seat--empty { grid-template-areas: "avatar name number"; border: 1px dashed #d9b06a40; background: #06202c55; color: var(--text-muted); }
+.katan-table-root .lobby-seat--empty::before { display: none; }
+.katan-table-root .lobby-seat--empty .lobby-seat__avatar { background: #ffffff10; color: #8ea5a7; }
+.katan-table-root .lobby-seat--empty .lobby-seat__avatar svg { width: 24px; height: 24px; }
+.katan-table-root .lobby-seat--empty .lobby-seat__name { font-weight: 500; font-size: .85rem; color: #9fb1b0; }
+.katan-table-root .lobby-seat--red { --seat-color: #c9584a; }
+.katan-table-root .lobby-seat--blue { --seat-color: #4f8fc0; }
+.katan-table-root .lobby-seat--orange { --seat-color: #e09a45; }
+.katan-table-root .lobby-seat--white { --seat-color: #e4e0d0; }
+.katan-table-root .lobby-seat--green { --seat-color: #5ea06f; }
+.katan-table-root .lobby-seat--brown { --seat-color: #9c7552; }
+.katan-table-root .seat-picker { margin: 0; padding: 1rem 0 0; border: 0; border-top: 1px solid #d9b06a2e; border-radius: 0; }
+.katan-table-root .seat-picker legend { padding: 0 0 .2rem; color: #f3d696; font-weight: 600; }
+.katan-table-root .color-list { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0 0; }
+.katan-table-root .color-choice { gap: .5rem; }
+.katan-table-root .color-choice::before { content: ''; width: 14px; height: 16px; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background: var(--seat-color, #b8b8aa); }
+.katan-table-root .color-choice--red { --seat-color: #c9584a; }
+.katan-table-root .color-choice--blue { --seat-color: #4f8fc0; }
+.katan-table-root .color-choice--orange { --seat-color: #e09a45; }
+.katan-table-root .color-choice--white { --seat-color: #e4e0d0; }
+.katan-table-root .color-choice--green { --seat-color: #5ea06f; }
+.katan-table-root .color-choice--brown { --seat-color: #9c7552; }
+.katan-table-root .lobby-players .form-actions { margin-top: 0; }
+.katan-table-root .lobby__paired-note { margin: 0; color: #b9c6c2; font-size: .82rem; }
+.katan-table-root .lobby-start { border-color: #d9b06a99; }
+.katan-table-root .lobby-start h2 { margin-bottom: .6rem; }
+.katan-table-root .lobby-start > .button--primary { width: 100%; margin: .4rem 0 .2rem; }
+.katan-table-root .lobby-start > p { margin-bottom: .4rem; font-size: .84rem; }
+.katan-table-root .lobby-start__blockers { padding: .7rem .9rem; border-left: 3px solid var(--warning); border-radius: 4px; background: #f2ce8912; }
+.katan-table-root .lobby-start__blockers p { margin-bottom: .3rem; font-size: .85rem; }
+.katan-table-root .lobby-start__blockers ul { margin: 0; padding-left: 1.1rem; color: #cbd6d0; font-size: .8rem; }
+.katan-table-root .lobby-start__leave { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
+.katan-table-root .lobby-start__leave .button { flex: 1; }
+.katan-table-root .lobby-policy .field label { font-size: .8rem; }
+.katan-table-root .lobby-policy .field { margin-bottom: .6rem; }
+.katan-table-root .pregame > .error { padding: .7rem 1rem; border-radius: 6px; background: #3a1d1ccc; }
+
+/* ---------- 響應式 ---------- */
+@media (max-width: 1300px) {
+  .katan-table-root .home__actions { grid-template-columns: minmax(0, 1fr); }
+  .katan-table-root .home__create { padding: 0 0 1.4rem; }
+  .katan-table-root .home__join { padding: 1.4rem 0 0; border-left: 0; border-top: 1px solid #d9b06a2e; }
+  .katan-table-root .pregame-scene__island { width: min(34vw, 420px); }
+}
+/* 只有直屏或很窄的畫面才改成單欄捲動；橫屏一律維持一頁式。 */
+@media (max-width: 860px) and (orientation: portrait), (max-width: 599px) {
+  .katan-table-root .screen--home { height: auto; min-height: 100dvh; overflow: visible; padding-bottom: 1.5rem; }
+  .katan-table-root .home-stage { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1.2rem; padding-top: .5rem; }
+  .katan-table-root .home-stage__menu { gap: 1rem; }
+  .katan-table-root .home-stage__description { max-width: none; }
+  .katan-table-root .home__nav { flex-direction: row; gap: .4rem; overflow-x: auto; padding-bottom: .2rem; scrollbar-width: none; }
+  .katan-table-root .home__nav::-webkit-scrollbar { display: none; }
+  .katan-table-root .home__nav-tab { flex: 0 0 auto; width: auto; min-height: 48px; grid-template-columns: auto auto auto; gap: .5rem; padding: .35rem .8rem .35rem .4rem; }
+  .katan-table-root .home__nav-tab:hover { transform: none; }
+  .katan-table-root .home__nav-tab::before { display: none; }
+  .katan-table-root .home__nav-icon { width: 32px; height: 36px; }
+  .katan-table-root .home__nav-label { font-size: .9rem; white-space: nowrap; }
+  .katan-table-root .home__nav-hint { display: none; }
+  .katan-table-root .home-stage__panel { max-height: none; overflow: visible; }
+  .katan-table-root .pregame-scene__island { display: none; }
+  .katan-table-root .pregame-scene::after { background: linear-gradient(180deg, #06202c66 0%, #06202c99 100%); }
+}
+/* 大廳的直屏後備不分寬度：直立的大平板（例如 1024×1366）也改成單欄捲動。
+   窄於 820px 的橫屏（多數手機橫放）三欄只剩約 90–160px，座位名字與「Random draw」選單都排不下，同樣改單欄。 */
+@media (orientation: portrait), (max-width: 819px) {
+  .katan-table-root .screen--lobby { height: auto; min-height: 100dvh; overflow: visible; padding-bottom: 1.5rem; }
+  .katan-table-root .lobby__layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "head" "main" "aside" "config"; }
+  .katan-table-root .lobby__main, .katan-table-root .lobby__config, .katan-table-root .lobby__aside { overflow: visible; }
+  .katan-table-root .lobby-invite { justify-self: start; width: min(100%, 420px); }
+}
+/* 高螢幕：三欄依內容高度排列並垂直置中，不把面板拉成細長空框。 */
+@media (min-height: 900px) and (orientation: landscape) {
+  .katan-table-root .lobby__layout { grid-template-rows: auto auto; align-content: center; padding-bottom: 6vh; }
+}
+/* 中等寬度橫屏：三欄變窄，政策欄位的輸入框縮窄；房間設定的選單維持內容寬度。 */
+@media (max-width: 900px) and (orientation: landscape) {
+  .katan-table-root .lobby__config .lobby-policy > .field:not(.field--checkbox) { grid-template-columns: minmax(0, 1fr) 4.5rem; }
+}
+@media (max-width: 1100px) and (orientation: landscape) {
+  .katan-table-root .lobby-policy { grid-template-columns: minmax(0, 1fr); }
+  .katan-table-root .lobby__layout .section-heading__copy p { display: none; }
+}
+/* 矮橫屏：收掉說明文字與裝飾圖示，讓三欄內容盡量不需要欄內捲動。 */
+@media (max-height: 640px) and (orientation: landscape) {
+  .katan-table-root .pregame__topbar { min-height: 48px; padding: .35rem 0; }
+  .katan-table-root .screen--lobby .pregame__topbar { min-height: 48px; padding: .35rem 0; }
+  .katan-table-root .lobby__description, .katan-table-root .lobby-invite__hint, .katan-table-root .lobby__layout .section-heading__icon { display: none; }
+  .katan-table-root .lobby__title { font-size: clamp(1.25rem, 2.2vw, 1.7rem); }
+  .katan-table-root .lobby-seat { min-height: 70px; padding-block: .45rem; }
+  .katan-table-root .lobby-seat__avatar { width: 40px; height: 45px; font-size: .9rem; }
+  .katan-table-root .lobby-seat { grid-template-columns: 42px minmax(0, 1fr) auto; }
+  .katan-table-root .lobby__summary { flex: 0 1 auto; margin: 0; }
+  .katan-table-root .lobby__summary li { padding-block: .1rem; font-size: .7rem; }
+  .katan-table-root .lobby-settings__form .field p { display: none; }
+  .katan-table-root .lobby-invite { padding-block: .7rem; }
+  .katan-table-root .lobby-invite__code code { font-size: clamp(1.3rem, 2.4vw, 1.9rem); }
+  .katan-table-root .lobby__layout .field label { font-size: .74rem; }
+  .katan-table-root .lobby__layout input, .katan-table-root .lobby__layout select { min-height: 38px; padding-block: .3rem; }
+  .katan-table-root .button--hero { min-height: 46px; }
+  .katan-table-root .home-stage { grid-template-columns: minmax(230px, 320px) minmax(0, 1fr); gap: clamp(1rem, 3vw, 2.5rem); padding: .4rem 0 1rem; }
+  .katan-table-root .home-stage__menu { gap: .7rem; }
+  .katan-table-root .home-stage__title { margin: 0; font-size: clamp(1.3rem, 2.2vw, 1.8rem); }
+  .katan-table-root .home-stage__description { display: none; }
+  .katan-table-root .home__nav { gap: .35rem; }
+  .katan-table-root .home__nav-tab { min-height: 48px; padding-block: .3rem; }
+  .katan-table-root .home__nav-icon { width: 34px; height: 38px; }
+  .katan-table-root .home-stage__panel { padding: 1rem 1.25rem; }
+  .katan-table-root .home__actions { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .katan-table-root .home__create { padding: 0 1.2rem 0 0; }
+  .katan-table-root .home__join { padding: 0 0 0 1.2rem; border-top: 0; border-left: 1px solid #d9b06a2e; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  /* 大廳右欄：邀請碼與開始面板縮成一個畫面高；房主已標在座位卡上。 */
+  .katan-table-root .lobby-invite { padding: .5rem .9rem .5rem 1.7rem; }
+  .katan-table-root .lobby-invite__host { display: none; }
+  .katan-table-root .lobby-invite .lobby-invite__code { margin: 0 0 .25rem; }
+  .katan-table-root .lobby-invite .button--small { min-height: 34px; }
+  .katan-table-root .lobby-start h2 { margin-bottom: .2rem; font-size: 1rem; }
+  .katan-table-root .lobby-start > p { font-size: .74rem; }
+  .katan-table-root .lobby-start > .button--hero { min-height: 40px; margin-top: .2rem; }
+  .katan-table-root .lobby-start__leave { margin-top: .4rem; }
+  .katan-table-root .lobby-start__leave .button { min-height: 36px; }
+  /* 手機橫屏：選單收成只有圖示的窄欄，把寬度留給建立／加入表單。 */
+  .katan-table-root .home-stage { grid-template-columns: 58px minmax(0, 1fr); gap: 1rem; }
+  .katan-table-root .home-stage__title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .katan-table-root .home__nav-tab { grid-template-columns: 34px; justify-content: center; padding: .3rem; }
+  .katan-table-root .home__nav-copy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .katan-table-root .home__nav-count { position: absolute; top: 2px; right: 2px; min-width: 1.1rem; padding: 0 .25rem; font-size: .6rem; }
+  .katan-table-root .home__nav-tab:hover { transform: none; }
+  .katan-table-root .home__nav-hint { display: none; }
+  .katan-table-root .home__nav-tab { min-height: 42px; }
+  .katan-table-root .home__join-note { display: none; }
+}
+@media (max-width: 560px) {
+  .katan-table-root .pregame { padding-inline: .85rem; }
+  .katan-table-root .pregame__topbar { min-height: 60px; }
+  .katan-table-root .pregame .language-switch__label { display: none; }
+  .katan-table-root .identity-badge__name { max-width: 6.5rem; }
+  .katan-table-root .screen--home .game-brand__name { display: none; }
+  .katan-table-root .lobby-policy { grid-template-columns: minmax(0, 1fr); }
+  .katan-table-root .game-brand--compact .game-brand__name { font-size: .9rem; }
+  .katan-table-root .plaque, .katan-table-root .pregame .card { padding: 1.1rem 1rem; }
+  .katan-table-root .home-stage__panel { padding: 1.2rem 1rem; }
+  .katan-table-root .entry-card__form { flex-direction: column; }
+  .katan-table-root .entry-stage__island { margin-bottom: -1rem; }
+  .katan-table-root .lobby__seats { grid-template-columns: minmax(0, 1fr); gap: .55rem; }
+  .katan-table-root .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .katan-table-root .resume-card { flex-wrap: wrap; }
+  .katan-table-root .room-list thead { display: none; }
+  .katan-table-root .room-list, .katan-table-root .room-list tbody { display: block; }
+  .katan-table-root .room-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem .8rem; padding: .9rem 0; border-bottom: 1px solid var(--border); }
+  .katan-table-root .room-list td { display: block; padding: .2rem 0; border: 0; font-size: .8rem; }
+  .katan-table-root .room-list td::before { content: attr(data-label); display: block; margin-bottom: .1rem; color: var(--text-muted); font-size: .65rem; }
+  .katan-table-root .room-list td:last-child { align-self: end; }
+}
+
+/* 減少動態：場景與進場動畫直接停用，元素停在最終狀態；不依賴 base 層全域規則的 !important 層序。 */
+@media (prefers-reduced-motion: reduce) {
+  .katan-table-root .pregame-scene__wave, .katan-table-root .pregame-scene__glint, .katan-table-root .pregame-scene__island,
+  .katan-table-root .entry-stage__island, .katan-table-root .entry-stage__island .island-illustration,
+  .katan-table-root .game-logo, .katan-table-root .entry-card, .katan-table-root .home-pane { animation: none; }
+  .katan-table-root .home__nav-tab { transition: none; }
+  .katan-table-root .home__nav-tab:hover { transform: none; }
+}
+
+/* 託管模式調整：場景背景與大廳容器貼合 .katan-table-root，不以 fixed / 100dvh 溢出宿主容器。 */
+.katan-table-root .pregame {
+  min-height: 100%;
+}
+.katan-table-root .pregame-scene {
+  position: absolute;
+}
+.katan-table-root .screen--lobby[data-hosted="true"] {
+  height: 100%;
+  min-height: 100%;
+}

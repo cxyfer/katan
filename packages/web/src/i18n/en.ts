@@ -600,6 +600,8 @@ export const en: Catalog = {
   'play.resultReason.abandoned': 'Ended without a winner',
   'play.resultReason.expired': 'Closed after a long period of inactivity',
   'play.resultBackToLobby': 'Back to lobby',
+  'play.resultRematch': 'Rematch',
+  'play.resultReplay': 'Replay',
   'play.resultFinalBoard': 'Final board',
 
   // --- post-game statistics ------------------------------------------------
