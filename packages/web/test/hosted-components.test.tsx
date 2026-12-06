@@ -329,14 +329,18 @@ describe('Hosted lobby/ruleset/color components and isolation', () => {
     const profiles: ProfileView[] = PROFILES.filter((p) => p.enabled).map((p) => ({
       id: p.id,
       labelKey: p.labelKey,
+      ruleVersion: p.ruleVersion,
       expansions: [...p.expansions],
       scenario: p.scenario,
       variants: [...p.variants],
       requiredBoxes: [...p.requiredBoxes],
       playerCounts: [...p.playerCounts],
       paired: p.paired,
+      victoryTarget: p.victoryTarget,
       setupModes: [...p.setupModes],
       enabled: p.enabled,
+      botSeats: true,
+      botLevels: ['easy', 'standard'],
     }));
     const sfCk = profiles.find((p) => p.id === 'sf-ck-new-shores-2025')!;
     const sel = selectionFromProfile(sfCk);
