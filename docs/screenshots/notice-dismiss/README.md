@@ -1,5 +1,7 @@
 # Transient notice dismissal
 
+> **Assets:** WebP captures for this set are hosted in [`cxyfer/katan-assets/screenshots/notice-dismiss`](https://github.com/cxyfer/katan-assets/tree/main/screenshots/notice-dismiss).
+
 Captured from the production build with the deterministic four-seat `hex-r2`
 fixture at 1366×768 in zh-Hant. The harness routes `turn.end` commands to a
 definite `E_NOT_YOUR_TURN` rejection (twice) and then to a transport failure.
@@ -13,12 +15,12 @@ reason and retry; there is no duplicate toast.
 
 | File | State |
 |---|---|
-| `01-rejected-receipt-zh-Hant.png` | Rejected receipt: reason, retry and the 8 s ring, about 1.5 s in; no toast |
-| `02-hover-holds-zh-Hant.png` | Pointer over the receipt: the ring is grey and stopped, the receipt stays |
-| `03-before-turn-change-zh-Hant.png` | A second rejection with a fresh ring before the fixture advances the turn |
-| `04-after-turn-change-zh-Hant.png` | The turn change faded the receipt out |
-| `05-network-toast-and-unknown-zh-Hant.png` | Transport failure: the network toast (top centre, 6 s ring) and the unknown-outcome receipt (× only, no ring) |
-| `06-unknown-stays-zh-Hant.png` | The toast is gone after its deadline; the unknown-outcome receipt remains until it is resolved |
+| `01-rejected-receipt-zh-Hant.webp` | Rejected receipt: reason, retry and the 8 s ring, about 1.5 s in; no toast |
+| `02-hover-holds-zh-Hant.webp` | Pointer over the receipt: the ring is grey and stopped, the receipt stays |
+| `03-before-turn-change-zh-Hant.webp` | A second rejection with a fresh ring before the fixture advances the turn |
+| `04-after-turn-change-zh-Hant.webp` | The turn change faded the receipt out |
+| `05-network-toast-and-unknown-zh-Hant.webp` | Transport failure: the network toast (top centre, 6 s ring) and the unknown-outcome receipt (× only, no ring) |
+| `06-unknown-stays-zh-Hant.webp` | The toast is gone after its deadline; the unknown-outcome receipt remains until it is resolved |
 
 The capture run measured:
 

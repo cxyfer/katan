@@ -1,5 +1,7 @@
 # Cities & Knights captures (core rules and progress cards)
 
+> **Assets:** WebP captures for this set are hosted in [`cxyfer/katan-assets/screenshots/cities-knights`](https://github.com/cxyfer/katan-assets/tree/main/screenshots/cities-knights).
+
 Review captures for phase P2, taken by `scripts/cities-knights/capture.py`
 against the production build (`pnpm build`, service on `127.0.0.1`, headless
 Chromium 145 with software WebGL, zh-Hant, reduced motion). Every state comes
@@ -15,25 +17,25 @@ profiles). The progress-card captures (`progress-*`, below) come from
 
 | File | Renderer | Viewport | State |
 |---|---|---|---|
-| `lobby-cities-knights.png` | – | 1366×900 | lobby: a `ck-2025` room with a standard and an easy bot, the add-bot toolbar (easy and standard; hard plays only the base game), room settings and the ruleset chip (v0.4.2) |
-| `live-knight-recruit-svg.png` | SVG | 1366×900 | recruit a knight: free intersections on own routes, knight preview |
-| `live-wall-target-svg.png` | SVG | 1366×900 | city wall: own cities without a wall |
-| `live-panel-svg.png` | SVG | 1366×900 | C&K panel: barbarian track, event roll, improvement chart, progress hand (shown, not playable) |
-| `live-knight-move-targets-svg.png` | SVG | 1366×900 | move a knight, second step: reachable intersections |
-| `live-board-3d.png` | 3D | 1366×900 | knight, wall and city in the diorama |
-| `live-board-svg-phone.png` | SVG | 390×844 | phone table with the C&K status badge |
-| `live-board-r3f-phone.png` | 3D | 390×844 | the same in 3D |
-| `live-panel-phone.png` | – | 390×844 | phone: C&K panel |
-| `live-pillage-prompt-svg.png` | SVG | 1366×900 | barbarians won: the weakest defender picks the city to pillage |
-| `live-attack-svg.png` | SVG | 1366×900 | attack result, 5 vs 1 (barbarians) |
-| `live-after-attack-3d.png` | 3D | 1366×900 | after the first attack: the robber is on the desert |
-| `map-6p-svg-desktop.png` | SVG | 1366×900 | `ck-paired-2025` board during setup |
-| `map-6p-r3f-desktop.png` | 3D | 1366×900 | the same in 3D |
+| `lobby-cities-knights.webp` | – | 1366×900 | lobby: a `ck-2025` room with a standard and an easy bot, the add-bot toolbar (easy and standard; hard plays only the base game), room settings and the ruleset chip (v0.4.2) |
+| `live-knight-recruit-svg.webp` | SVG | 1366×900 | recruit a knight: free intersections on own routes, knight preview |
+| `live-wall-target-svg.webp` | SVG | 1366×900 | city wall: own cities without a wall |
+| `live-panel-svg.webp` | SVG | 1366×900 | C&K panel: barbarian track, event roll, improvement chart, progress hand (shown, not playable) |
+| `live-knight-move-targets-svg.webp` | SVG | 1366×900 | move a knight, second step: reachable intersections |
+| `live-board-3d.webp` | 3D | 1366×900 | knight, wall and city in the diorama |
+| `live-board-svg-phone.webp` | SVG | 390×844 | phone table with the C&K status badge |
+| `live-board-r3f-phone.webp` | 3D | 390×844 | the same in 3D |
+| `live-panel-phone.webp` | – | 390×844 | phone: C&K panel |
+| `live-pillage-prompt-svg.webp` | SVG | 1366×900 | barbarians won: the weakest defender picks the city to pillage |
+| `live-attack-svg.webp` | SVG | 1366×900 | attack result, 5 vs 1 (barbarians) |
+| `live-after-attack-3d.webp` | 3D | 1366×900 | after the first attack: the robber is on the desert |
+| `map-6p-svg-desktop.webp` | SVG | 1366×900 | `ck-paired-2025` board during setup |
+| `map-6p-r3f-desktop.webp` | 3D | 1366×900 | the same in 3D |
 
-For v0.4.2, bots can play both Cities & Knights profiles. `lobby-cities-knights.png`
+For v0.4.2, bots can play both Cities & Knights profiles. `lobby-cities-knights.webp`
 was taken by `scripts/bots-cities-knights/capture.py` against the production
 build: a `ck-2025` room where the host added a standard and an easy bot from the
-toolbar; the script writes it as `ck-lobby-bots-1366x900-zh-Hant.png` in its output directory (sha256 `e3fc1fb9d0d48adb…`, no page errors). The other captures are unchanged.
+toolbar; the script writes it as `ck-lobby-bots-1366x900-zh-Hant.webp` in its output directory (sha256 `e3fc1fb9d0d48adb…`, no page errors). The other captures are unchanged.
 
 ## Progress cards and the merchant (P3)
 
@@ -49,30 +51,30 @@ card) are reproducible with the script and not committed.
 
 | File | Renderer | Viewport | State |
 |---|---|---|---|
-| `progress-hand-preroll-svg.png` | SVG | 1366×900 | hand before the roll: Alchemy playable, the others say "after the roll" |
-| `progress-alchemy-dice-svg.png` | SVG | 1366×900 | Alchemy: the two production dice chosen before the roll |
-| `progress-crane-choice-svg.png` | SVG | 1366×900 | Crane: pick the improvement track |
-| `progress-invention-choice-svg.png` | SVG | 1366×900 | Invention: two number discs to swap |
-| `progress-hand-trade-svg.png` | SVG | 1366×900 | trade hand with the 2:1 and merchant status |
-| `progress-harbor-offers-svg.png` | SVG | 1366×900 | Commercial Harbor: one offer per player |
-| `progress-harbor-answer-svg.png` | SVG | 1366×900 | the offered player picks the commodity to give back |
-| `progress-guild-dues-pick-svg.png` | SVG | 1366×900 | Guild Dues: the richer player's hand is shown to the taker, who takes 2 cards |
-| `progress-espionage-peek-svg.png` | SVG | 1366×900 | Espionage: only the spy sees the target's progress cards |
-| `progress-sabotage-prompt-svg.png` | SVG | 1366×900 | Sabotage: an affected player chooses the discard |
-| `progress-wedding-prompt-svg.png` | SVG | 1366×900 | Wedding: a richer player chooses the cards to give |
-| `progress-victory-cards-svg.png` | SVG | 1366×900 | Printing and Constitution are revealed when drawn and score at once |
-| `progress-merchant-target-svg-desktop.png` | SVG | 1366×900 | Merchant: legal hexes |
-| `progress-merchant-placed-svg-desktop.png` | SVG | 1366×900 | the merchant on its hex in the owner's colour |
-| `progress-merchant-placed-r3f-desktop.png` | 3D | 1366×900 | the merchant figure in the diorama |
-| `progress-treason-remove-svg-desktop.png` | SVG | 1366×900 | Treason: the chosen player removes one of their knights |
-| `progress-treason-place-ghost-svg-desktop.png` | SVG | 1366×900 | Treason: the knight ghost on the chosen site (the confirm card is hidden for the shot) |
-| `progress-treason-place-ghost-r3f-desktop.png` | 3D | 1366×900 | the same in 3D |
-| `progress-diplomacy-rebuild-svg-desktop.png` | SVG | 1366×900 | Diplomacy: the removed own road may be rebuilt for free |
-| `progress-diplomacy-rebuild-r3f-desktop.png` | 3D | 1366×900 | the same in 3D |
-| `progress-hand-board-svg-phone.png` | SVG | 390×844 | phone: the hand sheet with board-target cards |
-| `progress-merchant-placed-svg-phone.png` | SVG | 390×844 | phone: the merchant |
-| `progress-merchant-placed-r3f-phone.png` | 3D | 390×844 | phone: the merchant in 3D |
-| `progress-engineering-target-r3f-phone.png` | 3D | 390×844 | phone: Engineering, free wall sites |
+| `progress-hand-preroll-svg.webp` | SVG | 1366×900 | hand before the roll: Alchemy playable, the others say "after the roll" |
+| `progress-alchemy-dice-svg.webp` | SVG | 1366×900 | Alchemy: the two production dice chosen before the roll |
+| `progress-crane-choice-svg.webp` | SVG | 1366×900 | Crane: pick the improvement track |
+| `progress-invention-choice-svg.webp` | SVG | 1366×900 | Invention: two number discs to swap |
+| `progress-hand-trade-svg.webp` | SVG | 1366×900 | trade hand with the 2:1 and merchant status |
+| `progress-harbor-offers-svg.webp` | SVG | 1366×900 | Commercial Harbor: one offer per player |
+| `progress-harbor-answer-svg.webp` | SVG | 1366×900 | the offered player picks the commodity to give back |
+| `progress-guild-dues-pick-svg.webp` | SVG | 1366×900 | Guild Dues: the richer player's hand is shown to the taker, who takes 2 cards |
+| `progress-espionage-peek-svg.webp` | SVG | 1366×900 | Espionage: only the spy sees the target's progress cards |
+| `progress-sabotage-prompt-svg.webp` | SVG | 1366×900 | Sabotage: an affected player chooses the discard |
+| `progress-wedding-prompt-svg.webp` | SVG | 1366×900 | Wedding: a richer player chooses the cards to give |
+| `progress-victory-cards-svg.webp` | SVG | 1366×900 | Printing and Constitution are revealed when drawn and score at once |
+| `progress-merchant-target-svg-desktop.webp` | SVG | 1366×900 | Merchant: legal hexes |
+| `progress-merchant-placed-svg-desktop.webp` | SVG | 1366×900 | the merchant on its hex in the owner's colour |
+| `progress-merchant-placed-r3f-desktop.webp` | 3D | 1366×900 | the merchant figure in the diorama |
+| `progress-treason-remove-svg-desktop.webp` | SVG | 1366×900 | Treason: the chosen player removes one of their knights |
+| `progress-treason-place-ghost-svg-desktop.webp` | SVG | 1366×900 | Treason: the knight ghost on the chosen site (the confirm card is hidden for the shot) |
+| `progress-treason-place-ghost-r3f-desktop.webp` | 3D | 1366×900 | the same in 3D |
+| `progress-diplomacy-rebuild-svg-desktop.webp` | SVG | 1366×900 | Diplomacy: the removed own road may be rebuilt for free |
+| `progress-diplomacy-rebuild-r3f-desktop.webp` | 3D | 1366×900 | the same in 3D |
+| `progress-hand-board-svg-phone.webp` | SVG | 390×844 | phone: the hand sheet with board-target cards |
+| `progress-merchant-placed-svg-phone.webp` | SVG | 390×844 | phone: the merchant |
+| `progress-merchant-placed-r3f-phone.webp` | 3D | 390×844 | phone: the merchant in 3D |
+| `progress-engineering-target-r3f-phone.webp` | 3D | 390×844 | phone: Engineering, free wall sites |
 
 All 23 playable card types are played through the UI (hand button, board
 target or form, prompt answers) in the SVG renderer on desktop. The renderer

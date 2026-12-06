@@ -1,5 +1,7 @@
 # Expansion platform captures
 
+> **Assets:** WebP captures for this set are hosted in [`cxyfer/katan-assets/screenshots/expansion-platform`](https://github.com/cxyfer/katan-assets/tree/main/screenshots/expansion-platform).
+
 Review captures for the 2026-11-01 expansion platform (P0). The renderers now
 draw any topology: a scenario map's sea hexes stay open water, the shoreline
 runs between land and sea, every island gets its own beach, and harbours face
@@ -7,15 +9,15 @@ the sea. The base 19- and 30-hex boards must not change.
 
 | File | Renderer | Viewport | State |
 |---|---|---|---|
-| `game-hex-r2-r3f-desktop.png` | 3D | 1366×900 | base board in a zh-Hant table (unchanged) |
-| `game-hex-r2-svg-desktop.png` | SVG | 1366×900 | base board (unchanged) |
-| `game-hex-r56-r3f-desktop.png` | 3D | 1366×900 | 30-hex 5–6 player board (unchanged) |
-| `game-hex-r56-svg-mobile.png` | SVG | 390×844 | 30-hex board on a phone (unchanged) |
-| `game-sample-archipelago-r3f-desktop.png` | 3D | 1366×900 | sample archipelago: sea frame, four islands, gold, five harbours |
-| `game-sample-archipelago-svg-desktop.png` | SVG | 1366×900 | the same board with its sea cells outlined |
-| `game-sample-archipelago-r3f-mobile.png` | 3D | 390×844 | phone fit of the archipelago |
-| `game-sample-archipelago-svg-mobile.png` | SVG | 390×844 | phone fit of the archipelago |
-| `preview-archipelago-default-desktop.png` | 3D | 1366×900 | `?preview=archipelago` model display (no room) |
+| `game-hex-r2-r3f-desktop.webp` | 3D | 1366×900 | base board in a zh-Hant table (unchanged) |
+| `game-hex-r2-svg-desktop.webp` | SVG | 1366×900 | base board (unchanged) |
+| `game-hex-r56-r3f-desktop.webp` | 3D | 1366×900 | 30-hex 5–6 player board (unchanged) |
+| `game-hex-r56-svg-mobile.webp` | SVG | 390×844 | 30-hex board on a phone (unchanged) |
+| `game-sample-archipelago-r3f-desktop.webp` | 3D | 1366×900 | sample archipelago: sea frame, four islands, gold, five harbours |
+| `game-sample-archipelago-svg-desktop.webp` | SVG | 1366×900 | the same board with its sea cells outlined |
+| `game-sample-archipelago-r3f-mobile.webp` | 3D | 390×844 | phone fit of the archipelago |
+| `game-sample-archipelago-svg-mobile.webp` | SVG | 390×844 | phone fit of the archipelago |
+| `preview-archipelago-default-desktop.webp` | 3D | 1366×900 | `?preview=archipelago` model display (no room) |
 
 The sample archipelago is the rules package's synthetic `sample-archipelago`
 board (`packages/rules/src/sample-boards.ts`); it is not a rulebook map and no

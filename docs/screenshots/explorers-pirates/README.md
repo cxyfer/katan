@@ -1,5 +1,7 @@
 # Explorers & Pirates captures
 
+> **Assets:** WebP captures for this set are hosted in [`cxyfer/katan-assets/screenshots/explorers-pirates`](https://github.com/cxyfer/katan-assets/tree/main/screenshots/explorers-pirates).
+
 Review captures for phase P6, taken by `scripts/explorers-pirates/capture.py`.
 The harness ran against the production build (`pnpm build`, service on
 `127.0.0.1:3064`) in headless Chromium 145 with software WebGL and reduced
@@ -33,20 +35,20 @@ Every one ran through the UI in SVG and was reached in 3D, and 25 also ran in 3D
 
 | File | Renderer | Viewport | State |
 |---|---|---|---|
-| `land-ho-lobby.png` | – | 1366×900 | lobby on the room page, all four seats ready, before the start (re-captured from `369b7fe`, 2026-11-08): Explorers & Pirates → Land Ho!, no bot seated; bot note 「電腦對手尚未支援這個規則組合。」 |
-| `land-ho-start-svg.png` | SVG | 1366×900 | Land Ho! printed start: the starting island, harbour settlements and ships; parrot and goose fog |
-| `land-ho-start-r3f.png` | 3D | 1366×900 | the same in 3D: fog banks with region markers, ships and harbour flags |
-| `land-ho-movement-svg.png` | SVG | 1366×900 | Movement phase prompt: per-ship sail, found and extra-move buttons |
-| `land-ho-final-svg.png` | SVG | 1366×900 | result: explored islands and the remaining fog on the final board |
-| `pirate-lairs-start-svg.png` | SVG | 1366×900 | Pirate Lairs, variable setup: marked harbour intersections on the starting island |
-| `pirate-lairs-start-r3f.png` | 3D | 1366×900 | the same in 3D |
-| `fish-start-svg.png` | SVG | 1366×900 | Fish for Katan map with the Council of Katan and fog |
-| `fish-start-svg-phone.png` | SVG | 390×844 | phone layout of the same |
-| `fish-start-r3f-phone.png` | 3D | 390×844 | phone layout in 3D |
-| `spices-start-svg.png` | SVG | 1366×900 | Spices for Katan map |
-| `explorers-pirates-start-svg.png` | SVG | 1366×900 | full Explorers & Pirates map (EP25), variable setup |
-| `explorers-pirates-start-r3f.png` | 3D | 1366×900 | the same in 3D |
-| `explorers-pirates-movement-svg.png` | SVG | 1366×900 | Movement phase with cargo actions (unload settler, swap with the harbour) and a player's pirate ship with its owner flag |
-| `explorers-pirates-final-r3f.png` | 3D | 1366×900 | result of the full mission: 17 VP |
+| `land-ho-lobby.webp` | – | 1366×900 | lobby on the room page, all four seats ready, before the start (re-captured from `369b7fe`, 2026-11-08): Explorers & Pirates → Land Ho!, no bot seated; bot note 「電腦對手尚未支援這個規則組合。」 |
+| `land-ho-start-svg.webp` | SVG | 1366×900 | Land Ho! printed start: the starting island, harbour settlements and ships; parrot and goose fog |
+| `land-ho-start-r3f.webp` | 3D | 1366×900 | the same in 3D: fog banks with region markers, ships and harbour flags |
+| `land-ho-movement-svg.webp` | SVG | 1366×900 | Movement phase prompt: per-ship sail, found and extra-move buttons |
+| `land-ho-final-svg.webp` | SVG | 1366×900 | result: explored islands and the remaining fog on the final board |
+| `pirate-lairs-start-svg.webp` | SVG | 1366×900 | Pirate Lairs, variable setup: marked harbour intersections on the starting island |
+| `pirate-lairs-start-r3f.webp` | 3D | 1366×900 | the same in 3D |
+| `fish-start-svg.webp` | SVG | 1366×900 | Fish for Katan map with the Council of Katan and fog |
+| `fish-start-svg-phone.webp` | SVG | 390×844 | phone layout of the same |
+| `fish-start-r3f-phone.webp` | 3D | 390×844 | phone layout in 3D |
+| `spices-start-svg.webp` | SVG | 1366×900 | Spices for Katan map |
+| `explorers-pirates-start-svg.webp` | SVG | 1366×900 | full Explorers & Pirates map (EP25), variable setup |
+| `explorers-pirates-start-r3f.webp` | 3D | 1366×900 | the same in 3D |
+| `explorers-pirates-movement-svg.webp` | SVG | 1366×900 | Movement phase with cargo actions (unload settler, swap with the harbour) and a player's pirate ship with its owner flag |
+| `explorers-pirates-final-r3f.webp` | 3D | 1366×900 | result of the full mission: 17 VP |
 
 The result screen keeps the shared statistics table, whose columns are cities, longest road and knights. The E&P score breakdown is in the players panel during play.

@@ -1,5 +1,7 @@
 # Landscape one-page layout
 
+> **Assets:** WebP captures for this set are hosted in [`cxyfer/katan-assets/screenshots/landscape-ui`](https://github.com/cxyfer/katan-assets/tree/main/screenshots/landscape-ui).
+
 Captured on 2026-11-01 from `e3cf207` (the `pnpm build` output served with
 `WEB_DIST_PATH` set), with a real three-player game. Entry, room creation,
 joining, ready and start go through the UI; setup placements and later turns
