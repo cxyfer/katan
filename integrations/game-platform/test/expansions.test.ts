@@ -365,15 +365,23 @@ describe('expansion RNG isolation, hiddenFacts, E&P movement guard, shared victo
     }
   });
 
-  it('honors SDK 6.1 seat.meta.color with validation, deduplication, and preferredColor fallback', () => {
+  it('honors SDK 6.1 seat.meta.color with 3-pass priority over passive preferredColor, deduplication, and fallback', () => {
     const seats = [
       { attributes: { preferredColor: 'red' }, meta: { color: 'green' } },
-      { attributes: { preferredColor: 'orange' }, meta: { color: 'green' } }, // 重複 meta.color -> 退回未用顏色
-      { attributes: { preferredColor: 'white' }, meta: { color: 'invalid-color' } }, // 無效 meta.color -> 退回 preferredColor
+      { attributes: { preferredColor: 'orange' }, meta: { color: 'green' } }, // 重複 meta.color -> 第二輪改用 preferredColor: orange
+      { attributes: { preferredColor: 'white' }, meta: { color: 'invalid-color' } }, // 無效 meta.color -> 第二輪退回 preferredColor: white
       { attributes: {} },
     ] as unknown as SeatInit[];
 
-    expect(resolveSeatColors(4, seats)).toEqual(['green', 'red', 'white', 'blue']);
+    expect(resolveSeatColors(4, seats)).toEqual(['green', 'orange', 'white', 'red']);
+
+    // seat 0 僅有被動 preferredColor: 'red'，seat 1 在房內明確選了 meta.color: 'red' -> seat 1 優先取得 'red'
+    const crossSeat = [
+      { attributes: { preferredColor: 'red' } },
+      { attributes: {}, meta: { color: 'red' } },
+      { attributes: { preferredColor: 'blue' } },
+    ] as unknown as SeatInit[];
+    expect(resolveSeatColors(3, crossSeat)).toEqual(['orange', 'red', 'blue']);
 
     const state = katanModule.setup(
       rulesetIdForProfile('base-2025'),
@@ -382,6 +390,6 @@ describe('expansion RNG isolation, hiddenFacts, E&P movement guard, shared victo
       seedFromString('seat-meta-color'),
       seats,
     );
-    expect(state.game.players.map((p) => p.color)).toEqual(['green', 'red', 'white', 'blue']);
+    expect(state.game.players.map((p) => p.color)).toEqual(['green', 'orange', 'white', 'red']);
   });
 });

@@ -434,25 +434,37 @@ function nextRng(seed: RngTuple): { rng: KatanRng; nextState: () => RngTuple } {
   return { rng, nextState: () => [st[0], st[1], st[2], st[3]] };
 }
 
-/** 兩階段無衝突配對玩家偏好顏色：第一輪依座位序先搶先得（優先取 SDK 6.1 `seat.meta.color`，再退回 `seat.attributes.preferredColor`），第二輪為衝突或未設定者補上剩餘顏色。 */
+/** 三階段無衝突配對玩家顏色：第一輪依座位序優先滿足 SDK 6.1 房內明確選色 `seat.meta.color`，第二輪為未分配座位套用 `seat.attributes.preferredColor`，第三輪補上剩餘顏色。 */
 export function resolveSeatColors(seatCount: number, seats?: SeatInit[]): PlayerColor[] {
   const assigned: (PlayerColor | null)[] = Array.from({ length: seatCount }, () => null);
   const used = new Set<PlayerColor>();
+  // 第一輪：明確的房內選色（seat.meta.color）優先於其他座位的被動偏好（attributes.preferredColor）
   for (let i = 0; i < seatCount; i++) {
     const seat = seats?.[i] as (SeatInit & { meta?: { color?: unknown } }) | undefined;
     const metaColor = seat?.meta?.color;
-    const attrColor = seat?.attributes?.preferredColor;
-    const candidate =
-      typeof metaColor === 'string' && (PLAYER_COLORS as readonly string[]).includes(metaColor)
-        ? (metaColor as PlayerColor)
-        : typeof attrColor === 'string' && (PLAYER_COLORS as readonly string[]).includes(attrColor)
-          ? (attrColor as PlayerColor)
-          : undefined;
-    if (candidate && !used.has(candidate)) {
-      assigned[i] = candidate;
-      used.add(candidate);
+    if (
+      typeof metaColor === 'string' &&
+      (PLAYER_COLORS as readonly string[]).includes(metaColor) &&
+      !used.has(metaColor as PlayerColor)
+    ) {
+      assigned[i] = metaColor as PlayerColor;
+      used.add(metaColor as PlayerColor);
     }
   }
+  // 第二輪：尚未分配的座位採用個人檔案預設偏好顏色（attributes.preferredColor）
+  for (let i = 0; i < seatCount; i++) {
+    if (assigned[i] !== null) continue;
+    const attrColor = seats?.[i]?.attributes?.preferredColor;
+    if (
+      typeof attrColor === 'string' &&
+      (PLAYER_COLORS as readonly string[]).includes(attrColor) &&
+      !used.has(attrColor as PlayerColor)
+    ) {
+      assigned[i] = attrColor as PlayerColor;
+      used.add(attrColor as PlayerColor);
+    }
+  }
+  // 第三輪：剩餘座位依序分配未使用的顏色
   const available = PLAYER_COLORS.filter((color) => !used.has(color));
   let cursor = 0;
   return assigned.map((color) => color ?? available[cursor++]!);
