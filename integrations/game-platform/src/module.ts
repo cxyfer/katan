@@ -1,12 +1,16 @@
 import {
   BA_DECK,
+  CK_DEFENDER_FRAME,
   CK_PROGRESS_DECKS,
+  CK_SCIENCE_FRAME,
   CK_TRACKS,
   COMMODITIES,
   COSTS,
+  GOLD_FRAME,
   PLAYER_COLORS,
   PROFILES,
   RESOURCES,
+  TB_FRAME_KINDS,
   actionHints,
   applyCommand,
   createGame,
@@ -611,11 +615,24 @@ function setup(
   };
 }
 
+/** 僅允許 `responders[0]` 依序作答的模組 pending frame（其餘多回應者 frame 如 pillage / progressDiscard / wagonAssign 皆為真正同時作答）。 */
+const SEQUENTIAL_MODULE_FRAMES: ReadonlySet<string> = new Set([
+  GOLD_FRAME,
+  CK_DEFENDER_FRAME,
+  CK_SCIENCE_FRAME,
+  TB_FRAME_KINDS.wagonBid,
+]);
+
 function pending(s: KatanHostedState): Pending[] {
   if (s.game.result !== null || s.game.turn.phase === 'gameOver') return [];
   const { pending: frame } = effectivePending(s.game);
   if (frame !== null) {
-    return pendingResponders(frame).map((playerId) => ({
+    const allResponders = pendingResponders(frame);
+    const activeResponders =
+      'module' in frame && SEQUENTIAL_MODULE_FRAMES.has(frame.kind)
+        ? allResponders.slice(0, 1)
+        : allResponders;
+    return activeResponders.map((playerId) => ({
       seat: platformSeatFromPlayerId(playerId),
       kind: frame.kind,
       timeoutClass: 'decision' as const,

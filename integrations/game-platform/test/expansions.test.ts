@@ -9,7 +9,17 @@ import {
   type SeatInit,
 } from '@platform/game-sdk';
 import { checkRedaction, replay } from '@platform/game-sdk/testing';
-import { PROFILES, moduleCommandTypes, type GameEndCause, type GameEvent } from '@katan/rules';
+import {
+  CK_DEFENDER_FRAME,
+  CK_PILLAGE_FRAME,
+  CK_SCIENCE_FRAME,
+  GOLD_FRAME,
+  PROFILES,
+  TB_FRAME_KINDS,
+  moduleCommandTypes,
+  type GameEndCause,
+  type GameEvent,
+} from '@katan/rules';
 import { describe, expect, it } from 'vitest';
 import { katanBots } from '../src/bots.ts';
 import { KATAN_MESSAGES } from '../src/messages.ts';
@@ -391,5 +401,42 @@ describe('expansion RNG isolation, hiddenFacts, E&P movement guard, shared victo
       seats,
     );
     expect(state.game.players.map((p) => p.color)).toEqual(['green', 'orange', 'white', 'red']);
+  });
+
+  it('exposes only responders[0] for sequential module frames while keeping all responders for simultaneous frames', () => {
+    const seed = seedFromString('sequential-vs-simultaneous-frames');
+    const tbState = katanModule.setup(
+      rulesetIdForProfile('tb-merchant-trains-2025'),
+      { setupMode: 'variable', orderMode: 'join' },
+      3,
+      seed,
+    );
+
+    // 依序作答 frame：wagonBid / gold / defender / science 只能暴露 responders[0]
+    for (const [kind, module] of [
+      [TB_FRAME_KINDS.wagonBid, 'tradersBarbarians'],
+      [GOLD_FRAME, 'seafarers'],
+      [CK_DEFENDER_FRAME, 'citiesKnights'],
+      [CK_SCIENCE_FRAME, 'citiesKnights'],
+    ] as const) {
+      const s: KatanHostedState = structuredClone(tbState);
+      s.game.pending = { kind, module, responders: ['p1', 'p2', 'p0'], data: {} };
+      expect(katanModule.pending(s)).toEqual([
+        { seat: 1, kind, timeoutClass: 'decision' },
+      ]);
+    }
+
+    // 同時作答 frame：wagonAssign / pillage 必須暴露全部 responders
+    for (const [kind, module] of [
+      [TB_FRAME_KINDS.wagonAssign, 'tradersBarbarians'],
+      [CK_PILLAGE_FRAME, 'citiesKnights'],
+    ] as const) {
+      const s: KatanHostedState = structuredClone(tbState);
+      s.game.pending = { kind, module, responders: ['p1', 'p2'], data: {} };
+      expect(katanModule.pending(s)).toEqual([
+        { seat: 1, kind, timeoutClass: 'decision' },
+        { seat: 2, kind, timeoutClass: 'decision' },
+      ]);
+    }
   });
 });
