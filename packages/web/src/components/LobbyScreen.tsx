@@ -20,6 +20,21 @@ import type { ScreenProps } from './props.ts';
 
 const COLORS = ['red', 'blue', 'orange', 'white', 'green', 'brown'] as const;
 
+/** 同時提供官方 5–6 人版圖與舊版延伸版圖時，明確區分兩種版圖的標籤。 */
+function setupModeLabelKey(mode: SetupMode, hasOfficial56: boolean): string {
+  if (hasOfficial56 && mode === 'fixed') return 'lobby.setupMode.pairedFixed';
+  if (hasOfficial56 && mode === 'variable') return 'lobby.setupMode.pairedVariable';
+  return `lobby.setupMode.${mode}`;
+}
+
+/** 同時提供官方 5–6 人版圖時，依目前選項顯示對應的版圖結構說明。 */
+function setupModeNoteKey(mode: SetupMode, hasOfficial56: boolean): string | null {
+  if (!hasOfficial56) return null;
+  if (mode === 'official') return 'lobby.setupModeNote.official';
+  if (mode === 'variable') return 'lobby.setupModeNote.pairedVariable';
+  return 'lobby.setupModeNote.pairedFixed';
+}
+
 
 /**
  * Lobby (docs/SPEC.md §4.2, §5.8).
@@ -65,10 +80,26 @@ export function LobbyScreen({ controller }: ScreenProps) {
     [profile, room?.capacity, room?.members.length, capacityLimit],
   );
   useEffect(() => {
-    if (capacityDraft !== null && !capacityOptions.includes(capacityDraft)) {
+    setCapacityDraft(null);
+    setSetupDraft(null);
+    setOrderDraft(null);
+    setPolicyDraft(null);
+  }, [room?.id]);
+  useEffect(() => {
+    if (capacityDraft !== null && (!capacityOptions.includes(capacityDraft) || capacityDraft === room?.capacity)) {
       setCapacityDraft(null);
     }
-  }, [capacityDraft, capacityOptions]);
+  }, [capacityDraft, capacityOptions, room?.capacity]);
+  useEffect(() => {
+    if (setupDraft !== null && setupDraft === room?.setupMode) {
+      setSetupDraft(null);
+    }
+  }, [setupDraft, room?.setupMode]);
+  useEffect(() => {
+    if (orderDraft !== null && orderDraft === room?.orderMode) {
+      setOrderDraft(null);
+    }
+  }, [orderDraft, room?.orderMode]);
   // 房間在對話框開著時坐滿或開局，就收起對話框，避免它之後又自己冒出來。
   useEffect(() => {
     if (botDialogOpen && !offerBots) {
@@ -89,8 +120,6 @@ export function LobbyScreen({ controller }: ScreenProps) {
   const selfMember = room.members.find((member) => member.playerId === selfId) ?? null;
   const takenColors = new Set(room.members.map((member) => member.color));
   const policy = policyDraft ?? room.policy;
-  const startBlockers = room.startBlockers;
-  const canStart = isHost && startBlockers.length === 0;
   const host = room.members.find((member) => member.playerId === room.hostId) ?? null;
   const occupiedSeats = new Set(room.members.map((member) => member.seat));
   const emptySeats = Array.from({ length: room.capacity }, (_, seat) => seat)
@@ -102,12 +131,19 @@ export function LobbyScreen({ controller }: ScreenProps) {
     : (capacityOptions[0] ?? room.capacity);
   // 只列出規則集允許的佈局模式，並保留房間目前的值。
   const setupOptions = Array.from(new Set<SetupMode>([...(profile?.setupModes ?? ['fixed', 'variable']), room.setupMode]));
+  const hasOfficial56 = setupOptions.includes('official');
   const selectedSetupMode = setupDraft !== null && setupOptions.includes(setupDraft) ? setupDraft : room.setupMode;
+  const setupNoteKey = setupModeNoteKey(selectedSetupMode, hasOfficial56);
   const selectedOrderMode = orderDraft ?? room.orderMode;
   const settingsDirty =
     selectedCapacity !== room.capacity ||
     selectedSetupMode !== room.setupMode ||
     selectedOrderMode !== room.orderMode;
+  // 避免房主切了佈局模式卻忘記保存就直接開局，導致開成舊的版圖。
+  const startBlockers = isHost && settingsDirty
+    ? [...room.startBlockers, { messageId: 'lobby.settings.unsavedBlocker' }]
+    : room.startBlockers;
+  const canStart = isHost && startBlockers.length === 0;
 
   const setPolicyField = <K extends keyof RoomPolicy>(key: K, value: RoomPolicy[K]) => {
     setPolicyDraft({ ...policy, [key]: value });
@@ -161,7 +197,7 @@ export function LobbyScreen({ controller }: ScreenProps) {
           <ul className="lobby__summary" aria-label={t('lobby.rulesSummary')}>
             <li><GameIcon name="book" size={15} />{t(`profile.${room.profileId}`)}</li>
             <li><GameIcon name="compass" size={15} />{t(`lobby.roomStatus.${room.status}`)}</li>
-            <li><GameIcon name="mountain" size={15} />{t('lobby.setupMode.' + room.setupMode)}</li>
+            <li><GameIcon name="mountain" size={15} />{t(setupModeLabelKey(room.setupMode, hasOfficial56))}</li>
             <li><GameIcon name="flag" size={15} />{t('lobby.orderModeSummary', { mode: t(`lobby.orderMode.${room.orderMode}`) })}</li>
             <li><GameIcon name={room.visibility === 'public' ? 'globe' : 'key'} size={15} />{t('lobby.visibility.' + room.visibility)}</li>
           </ul>
@@ -435,9 +471,10 @@ export function LobbyScreen({ controller }: ScreenProps) {
                   onChange={(event) => setSetupDraft(event.target.value as SetupMode)}
                 >
                   {setupOptions.map((mode) => (
-                    <option key={mode} value={mode}>{t(`lobby.setupMode.${mode}`)}</option>
+                    <option key={mode} value={mode}>{t(setupModeLabelKey(mode, hasOfficial56))}</option>
                   ))}
                 </select>
+                {setupNoteKey && <p className="muted" data-testid="lobby-setup-note">{t(setupNoteKey)}</p>}
               </div>
               <div className="field">
                 <label htmlFor="lobby-order">{t('lobby.orderMode')}</label>
@@ -454,9 +491,14 @@ export function LobbyScreen({ controller }: ScreenProps) {
                 </select>
                 <p className="muted">{t('lobby.orderModeNote')}</p>
               </div>
+              {isHost && settingsDirty && (
+                <p className="lobby-settings__unsaved" role="status" data-testid="lobby-settings-unsaved">
+                  {t('lobby.settings.unsavedHint')}
+                </p>
+              )}
               <button
                 type="button"
-                className="button"
+                className={`button${isHost && settingsDirty ? ' button--primary' : ''}`}
                 data-testid="save-settings"
                 disabled={!isHost || !settingsDirty}
                 onClick={() => {

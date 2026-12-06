@@ -6,10 +6,11 @@ import { roadInstances } from '../src/board/three/model-specs.ts';
 
 describe('public island model display', () => {
   it('builds deterministic complete 19/30 tile boards with public display pieces', () => {
-    for (const topologyId of ['hex-r2', 'hex-r56'] as const) {
+    for (const topologyId of ['hex-r2', 'hex-r56', 'hex-r56-official'] as const) {
       const board = createIslandPreviewBoard(topologyId);
       const topology = getTopology(topologyId);
       expect(board).toEqual(createIslandPreviewBoard(topologyId));
+      expect(board.topologyId).toBe(topologyId);
       expect(board.terrain).toHaveLength(topologyId === 'hex-r2' ? 19 : 30);
       expect(board.numbers).toHaveLength(topology.hexes.length);
       expect(board.buildings).toHaveLength(topology.vertices.length);
@@ -33,6 +34,8 @@ describe('public island model display', () => {
       expect(board.harbors).toHaveLength(topology.harborSlots.length);
       expect(board.terrain[board.robber]).toBe('desert');
     }
+    expect(createIslandPreviewBoard('hex-r56').buildings).toHaveLength(83);
+    expect(createIslandPreviewBoard('hex-r56-official').buildings).toHaveLength(80);
   });
 
   it('returns independent board arrays on each visit', () => {

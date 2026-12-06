@@ -341,6 +341,7 @@
 .lobby__config .lobby-settings__form .field label { margin: 0; }
 .lobby__config .lobby-settings__form .field select { width: 100%; min-width: 4.5rem; }
 .lobby__config .lobby-settings__form .field p { grid-column: 1 / -1; margin: -.15rem 0 .2rem; }
+.lobby-settings__unsaved { grid-column: 1 / -1; margin: .1rem 0 0; color: #f3d696; font-size: .76rem; font-weight: 600; }
 .lobby__config .lobby-settings__form .button { grid-column: 1 / -1; justify-self: end; margin: 0; }
 /* 設定欄太窄、標籤與選單排不進同一列時（矮橫屏手機、1024 寬的三欄），標籤改放在選單上方，選單佔滿整列。 */
 .lobby__config .lobby-settings { container: lobby-settings / inline-size; }

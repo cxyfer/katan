@@ -159,7 +159,7 @@ describe('R-ROOM lobby', () => {
       expect(room.profileId).toBe(profileId);
     }
   });
-  it('offers the official 5–6 board for the paired base profile only', async () => {
+  it('offers the official 5–6 board for paired base and Cities & Knights and starts distinct boards with bots', async () => {
     const host = await harness.client('OfficialHost');
     const room = host.expectOk<RoomShape & { profileId: string; setupMode: string }>(await host.post('/api/rooms', {
       visibility: 'private', capacity: 5, setupMode: 'official',
@@ -182,6 +182,31 @@ describe('R-ROOM lobby', () => {
       ruleset: { expansions: [], scenario: null },
     });
     host.expectError(refused, 'E_UNSUPPORTED_COMBINATION');
+
+    // 以相同 5 人基本版＋電腦席位分別開局，驗證 fixed／variable（hex-r56）與 official（hex-r56-official）版圖明確不同。
+    for (const [setupMode, expectedTopology, expectedVertices] of [
+      ['fixed', 'hex-r56', 83],
+      ['variable', 'hex-r56', 83],
+      ['official', 'hex-r56-official', 80],
+    ] as const) {
+      const player = await harness.client(`Paired56-${setupMode}`);
+      const created = player.expectOk<RoomShape>(await player.post('/api/rooms', {
+        visibility: 'private', capacity: 5, profileId: 'base-paired-2025', setupMode: 'fixed',
+      }));
+      if (setupMode !== 'fixed') {
+        player.expectOk(await player.post(`/api/rooms/${created.id}/settings`, { setupMode }));
+      }
+      for (let i = 0; i < 4; i++) {
+        player.expectOk(await player.post(`/api/rooms/${created.id}/bots`, { level: i === 0 ? 'hard' : 'standard' }));
+      }
+      player.expectOk(await player.post(`/api/rooms/${created.id}/ready`, { ready: true }));
+      const started = player.expectOk<{ gameId: string }>(await player.post(`/api/rooms/${created.id}/start`));
+      const snap = player.expectOk<{ view: { board: { topologyId: string; buildings: unknown[] } } }>(
+        await player.get(`/api/games/${started.gameId}`),
+      );
+      expect(snap.view.board.topologyId).toBe(expectedTopology);
+      expect(snap.view.board.buildings).toHaveLength(expectedVertices);
+    }
   });
 
   it('resolves a ruleset named by its parts to exactly one enabled profile', async () => {

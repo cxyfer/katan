@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { RoomPolicy } from '@katan/protocol';
 import { App } from '../src/App.tsx';
+import { createIslandPreviewBoard } from '../src/board/island-preview.ts';
 import { memoryStorage } from '../src/state/session.ts';
 import { createFakeApi, type FakeApi } from '../src/test/fake-api.ts';
 import {
@@ -113,7 +114,7 @@ describe('lobby', () => {
     });
   });
 
-  it('offers the official 5–6 board on the paired base profile and sends it as the setup mode', async () => {
+  it('offers the official 5–6 board on the paired base profile, distinguishes it clearly, and blocks start until saved', async () => {
     const api = createFakeApi({
       room: makeRoom({ profileId: 'base-paired-2025', capacity: 5, setupMode: 'fixed' }),
       profiles: [makeProfile({ id: 'base-paired-2025', playerCounts: [5, 6], paired: true, setupModes: ['fixed', 'variable', 'official'] })],
@@ -122,10 +123,49 @@ describe('lobby', () => {
 
     const setup = screen.getByTestId('lobby-setup') as HTMLSelectElement;
     expect([...setup.options].map((option) => option.value)).toEqual(['fixed', 'variable', 'official']);
+    expect([...setup.options].map((option) => option.textContent)).toEqual([
+      'Extended 5–6 board (fixed)',
+      'Extended 5–6 board (variable)',
+      'Official 5–6 board (symmetric)',
+    ]);
+    expect(screen.getByTestId('lobby-setup-note').textContent).toContain('Legacy extended 30-hex board');
+    expect((screen.getByTestId('start-game') as HTMLButtonElement).disabled).toBe(false);
+
     fireEvent.change(setup, { target: { value: 'official' } });
+    expect(screen.getByTestId('lobby-setup-note').textContent).toContain('Symmetric 30-hex official board');
+    expect(screen.getByTestId('lobby-settings-unsaved').textContent).toContain('Save settings');
+    expect((screen.getByTestId('start-game') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId('start-blockers').textContent).toContain('unsaved changes');
+
     fireEvent.click(screen.getByTestId('save-settings'));
     await waitFor(() => expect(api.callsOf('updateSettings')).toHaveLength(1));
     expect(api.callsOf('updateSettings')[0]!.args[1]).toEqual({ setupMode: 'official' });
+    await waitFor(() => {
+      expect(screen.queryByTestId('lobby-settings-unsaved')).toBeNull();
+      expect((screen.getByTestId('start-game') as HTMLButtonElement).disabled).toBe(false);
+    });
+  });
+
+  it('distinguishes legacy hex-r56 and official hex-r56-official in the in-game help panel', async () => {
+    for (const [topologyId, expected] of [
+      ['hex-r56', 'Extended 5–6 board'],
+      ['hex-r56-official', 'Official 5–6 board'],
+    ] as const) {
+      const api = createFakeApi({
+        room: makeRoom({ status: 'playing', gameId: 'g1', profileId: 'base-paired-2025', capacity: 5 }),
+        snapshot: makeSnapshot({
+          ...makeView({ board: createIslandPreviewBoard(topologyId) }),
+          profileId: 'base-paired-2025',
+        }),
+      });
+      const { unmount } = renderApp(api);
+      fireEvent.change(await screen.findByTestId('join-code'), { target: { value: 'ABC123' } });
+      fireEvent.click(screen.getByTestId('join-room'));
+      await screen.findByTestId('board-svg');
+      fireEvent.click(screen.getByTestId('tool-tab-help'));
+      expect(screen.getByTestId('help-board-variant').textContent).toContain(expected);
+      unmount();
+    }
   });
 
   it('leaves setup mode and game order out of the create form', async () => {
