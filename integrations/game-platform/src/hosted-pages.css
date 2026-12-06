@@ -90,6 +90,11 @@
   min-height: 0;
 }
 
+/* 避開右上角 PlatformMenuButton（position="top-right"），避免倒數計時與選單鈕重疊 */
+.katan-match-page .katan-table-root .hosted-turn-timer {
+  right: 5.5rem;
+}
+
 .katan-table-root.katan-results-page {
   width: 100%;
   height: 100%;

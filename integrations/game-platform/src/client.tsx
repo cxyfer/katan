@@ -978,7 +978,12 @@ function KatanRoomPageInner({ controller }: { controller: RoomController }) {
   const occupiedSeats = useMemo(() => room.seats.filter((s) => s.user !== null || s.bot !== null), [room.seats]);
   const emptySeats = useMemo(() => room.seats.filter((s) => s.user === null && s.bot === null), [room.seats]);
   const firstEmptySeat = emptySeats[0]?.seat ?? null;
-  const isWaiting = room.state === 'waiting' && !room.resume;
+  const isWaiting = room.state === 'waiting';
+  const canEditRoom = isWaiting && !room.resume;
+  const reservedForSeat = useCallback(
+    (seatIndex: number) => room.resume?.reserved.find((r) => r.seat === seatIndex) ?? null,
+    [room.resume],
+  );
 
   const applyResolvedRuleset = useCallback(
     (nextSelection: { expansionKey?: string; scenarioKey?: string; playerCount?: number }) => {
@@ -1100,13 +1105,18 @@ function KatanRoomPageInner({ controller }: { controller: RoomController }) {
                 {room.seats.map((seat) => {
                   const occupied = seat.user !== null || seat.bot !== null;
                   if (!occupied) {
+                    const reserved = reservedForSeat(seat.seat);
+                    const canSitHere =
+                      !selfSeat &&
+                      isWaiting &&
+                      (!room.resume || (reserved !== null && reserved.userId === me.id));
                     return (
                       <li key={seat.seat} className="lobby-seat lobby-seat--empty" data-testid={`empty-seat-${seat.seat}`}>
                         <span className="lobby-seat__avatar"><GameIcon name="users" size={28} /></span>
                         <p className="lobby-seat__number muted">{kt('island.lobby.seatNumber', { number: seat.seat + 1 })}</p>
-                        <h3 className="lobby-seat__name">{kt('lobby.emptySeat')}</h3>
+                        <h3 className="lobby-seat__name">{reserved ? reserved.name : kt('lobby.emptySeat')}</h3>
                         <div className="form-actions">
-                          {!selfSeat && isWaiting && (
+                          {canSitHere && (
                             <button
                               type="button"
                               className="button button--primary button--small"
@@ -1116,7 +1126,7 @@ function KatanRoomPageInner({ controller }: { controller: RoomController }) {
                               {t('room.sit')}
                             </button>
                           )}
-                          {isHost && isWaiting && effectiveBotLevel && (
+                          {isHost && canEditRoom && effectiveBotLevel && (
                             <button
                               type="button"
                               className="button button--ghost button--small"
@@ -1135,7 +1145,7 @@ function KatanRoomPageInner({ controller }: { controller: RoomController }) {
                   const isSeatHost = seat.user?.id === room.hostId;
                   const explicitColor = seatMetaColor(seat);
                   const displayColor = explicitColor ?? fallbackPreviewColor(room.seats, seat.seat);
-                  const canPickColor = isWaiting && (isSelf || (isHost && seat.bot !== null));
+                  const canPickColor = canEditRoom && (isSelf || (isHost && seat.bot !== null));
                   const takenByOthers = new Set<string>();
                   for (const other of room.seats) {
                     if (other.seat === seat.seat) continue;
@@ -1169,7 +1179,7 @@ function KatanRoomPageInner({ controller }: { controller: RoomController }) {
                       {seat.bot ? (
                         <div className="lobby-seat__status">
                           <BotBadge level={sdkBotToKatan(seat.bot)} testId={`bot-badge-${seat.seat}`} />
-                          {isHost && isWaiting && (
+                          {isHost && canEditRoom && (
                             <button
                               type="button"
                               className="button button--ghost button--small lobby-seat__remove"
@@ -1209,7 +1219,7 @@ function KatanRoomPageInner({ controller }: { controller: RoomController }) {
               </ul>
             </div>
 
-            {isHost && isWaiting && botLevelsForCurrentRuleset.length > 0 && (
+            {isHost && canEditRoom && botLevelsForCurrentRuleset.length > 0 && (
               <div className="lobby-bots" role="group" aria-labelledby="lobby-bots-heading" data-testid="lobby-bots">
                 <h3 id="lobby-bots-heading" className="lobby-bots__title">
                   <GameIcon name="bot" size={16} />{kt('lobby.bots.title')}
@@ -1313,16 +1323,27 @@ function KatanRoomPageInner({ controller }: { controller: RoomController }) {
               <p className="muted">{kt('island.lobby.readyToStart')}</p>
             )}
             {!isHost && <p className="muted">{kt('lobby.notHost')}</p>}
-            <button
-              type="button"
-              className="button button--primary button--hero"
-              data-testid="start-game"
-              disabled={!canStart}
-              aria-describedby={startBlockers.length > 0 ? 'start-blockers' : undefined}
-              onClick={() => controller.startMatch()}
-            >
-              <GameIcon name="ship" />{kt('lobby.start')}
-            </button>
+            {room.state === 'finished' && isHost ? (
+              <button
+                type="button"
+                className="button button--primary button--hero"
+                data-testid="room-rematch"
+                onClick={() => controller.rematch()}
+              >
+                <GameIcon name="ship" />{kt('play.resultRematch')}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="button button--primary button--hero"
+                data-testid="start-game"
+                disabled={!canStart}
+                aria-describedby={startBlockers.length > 0 ? 'start-blockers' : undefined}
+                onClick={() => controller.startMatch()}
+              >
+                <GameIcon name="ship" />{kt('lobby.start')}
+              </button>
+            )}
             <div className="form-actions lobby-start__leave">
               <button
                 type="button"
@@ -1354,7 +1375,7 @@ function KatanRoomPageInner({ controller }: { controller: RoomController }) {
                 playerCount={room.settings.seats}
                 resolved={resolved}
                 minPlayerCount={occupiedSeats.length}
-                disabled={!isHost || !isWaiting}
+                disabled={!isHost || !canEditRoom}
                 idPrefix="hosted-room"
                 onExpansionChange={(nextExp) =>
                   applyResolvedRuleset({
@@ -1387,7 +1408,7 @@ function KatanRoomPageInner({ controller }: { controller: RoomController }) {
                   id="hosted-lobby-setup"
                   data-testid="lobby-setup"
                   value={currentSetupMode}
-                  disabled={!isHost || !isWaiting || currentProfile.setupModes.length <= 1}
+                  disabled={!isHost || !canEditRoom || currentProfile.setupModes.length <= 1}
                   onChange={(event) =>
                     controller.setOptions({
                       ...currentOptions,
@@ -1407,7 +1428,7 @@ function KatanRoomPageInner({ controller }: { controller: RoomController }) {
                   id="hosted-lobby-order"
                   data-testid="lobby-order"
                   value={currentOrderMode}
-                  disabled={!isHost || !isWaiting}
+                  disabled={!isHost || !canEditRoom}
                   onChange={(event) =>
                     controller.setOptions({
                       ...currentOptions,
@@ -1427,7 +1448,7 @@ function KatanRoomPageInner({ controller }: { controller: RoomController }) {
                   id="hosted-lobby-timing"
                   data-testid="lobby-timing"
                   value={room.settings.timing}
-                  disabled={!isHost || !isWaiting}
+                  disabled={!isHost || !canEditRoom}
                   onChange={(event) => controller.setTiming(event.target.value as TimingPreset)}
                 >
                   {TIMING_PRESETS.map((preset) => (
@@ -1485,7 +1506,7 @@ export function KatanMatchPage({
   return (
     <div className="katan-match-page" data-testid="katan-match-page" data-mode={controller.mode}>
       <PlatformStatusBanner controller={controller} />
-      <PlatformMenuButton controller={controller} position="top-left" />
+      <PlatformMenuButton controller={controller} position="top-right" />
       <div className="katan-match-page__table">
         <KatanHostedTable
           view={controller.view}

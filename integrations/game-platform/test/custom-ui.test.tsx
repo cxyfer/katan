@@ -373,10 +373,41 @@ describe('KatanRoomPage', () => {
     expect(screen.getByTestId('room-rules-dialog')).toBeTruthy();
     expect(screen.getByTestId('help-panel')).toBeTruthy();
   });
+
+  it('allows seat sit/ready in a suspended resume room while locking room edits, and offers rematch when finished', () => {
+    const resumeController = makeRoomController({
+      me: { id: 'u2', name: 'Bob', kind: 'member' },
+      isHost: false,
+      selfSeat: null,
+      room: {
+        ...makeRoomController().room,
+        resume: {
+          matchId: 'm-prev',
+          reserved: [{ seat: 2, userId: 'u2', name: 'Bob' }],
+        },
+      },
+    });
+    const { rerender } = render(<KatanRoomPage controller={resumeController} />);
+    expect((screen.getByTestId('expansion-select') as HTMLSelectElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('sit-seat-2'));
+    expect(resumeController.sit).toHaveBeenCalledWith(2);
+
+    const finishedController = makeRoomController({
+      canStart: false,
+      room: {
+        ...makeRoomController().room,
+        state: 'finished',
+      },
+    });
+    rerender(<KatanRoomPage controller={finishedController} />);
+    expect(screen.queryByTestId('start-game')).toBeNull();
+    fireEvent.click(screen.getByTestId('room-rematch'));
+    expect(finishedController.rematch).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('KatanMatchPage', () => {
-  it('renders full-bleed KatanTable, PlatformMenuButton, and PlatformStatusBanner in live/spectator mode', () => {
+  it('renders full-bleed KatanTable, PlatformMenuButton (top-right), and PlatformStatusBanner in live/spectator mode', () => {
     const controller = makeMatchController('live', {
       viewer: { kind: 'spectator' },
       seated: false,
@@ -385,7 +416,7 @@ describe('KatanMatchPage', () => {
 
     expect(screen.getByTestId('katan-match-page')).toBeTruthy();
     expect(screen.getByTestId('katan-table-root')).toBeTruthy();
-    expect(screen.getByTestId('platform-menu')).toBeTruthy();
+    expect(screen.getByTestId('platform-menu').className).toContain('platform-menu--top-right');
     expect(screen.getByTestId('platform-status-banner')).toBeTruthy();
     expect(screen.queryByTestId('platform-replay-bar')).toBeNull();
   });
