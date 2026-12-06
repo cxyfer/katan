@@ -12,6 +12,8 @@ import { checkRedaction, replay } from '@platform/game-sdk/testing';
 import {
   CK_DEFENDER_FRAME,
   CK_PILLAGE_FRAME,
+  CK_PROGRESS_DECKS,
+  CK_PROGRESS_DISCARD_FRAME,
   CK_SCIENCE_FRAME,
   GOLD_FRAME,
   PROFILES,
@@ -438,5 +440,57 @@ describe('expansion RNG isolation, hiddenFacts, E&P movement guard, shared victo
         { seat: 2, kind, timeoutClass: 'decision' },
       ]);
     }
+  });
+
+  it('preserves Pirate Islands devDeck adjustments (3p: 20 cards / 0 VP, 4p: 25 cards / 19 knights / 0 VP) while isolating from boardRng', () => {
+    const seed = Uint8Array.from({ length: 32 }, (_, i) => (i * 19 + 3) & 0xff);
+
+    const pi3Join = katanModule.setup(rulesetIdForProfile('sf-pirate-islands-2025'), { setupMode: 'fixed', orderMode: 'join' }, 3, seed);
+    const pi3Rand = katanModule.setup(rulesetIdForProfile('sf-pirate-islands-2025'), { setupMode: 'fixed', orderMode: 'random' }, 3, seed);
+    expect(pi3Join.game.devDeck).toHaveLength(20);
+    expect(pi3Join.game.devDeck.filter((c) => c === 'victoryPoint')).toHaveLength(0);
+    expect(pi3Join.game.devDeck).toEqual(pi3Rand.game.devDeck);
+
+    const pi4Join = katanModule.setup(rulesetIdForProfile('sf-pirate-islands-2025'), { setupMode: 'fixed', orderMode: 'join' }, 4, seed);
+    const pi4Rand = katanModule.setup(rulesetIdForProfile('sf-pirate-islands-2025'), { setupMode: 'fixed', orderMode: 'random' }, 4, seed);
+    expect(pi4Join.game.devDeck).toHaveLength(25);
+    expect(pi4Join.game.devDeck.filter((c) => c === 'victoryPoint')).toHaveLength(0);
+    expect(pi4Join.game.devDeck.filter((c) => c === 'knight')).toHaveLength(19);
+    expect(pi4Join.game.devDeck).toEqual(pi4Rand.game.devDeck);
+  });
+
+  it('produces valid onTimeout and sampleCommand answers for non-first responders in simultaneous C&K frames', () => {
+    const seed = seedFromString('ck-simultaneous-timeout');
+    const ck = katanModule.setup(rulesetIdForProfile('ck-2025'), { setupMode: 'fixed', orderMode: 'join' }, 3, seed);
+    const s: KatanHostedState = structuredClone(ck);
+    s.game.turn.phase = 'action';
+    s.game.turn.dice = [3, 4];
+    const nonVpScience = CK_PROGRESS_DECKS.science.filter((c) => c !== 'printing').slice(0, 5);
+    s.game.players[1]!.progressCards = nonVpScience.slice();
+    s.game.players[2]!.progressCards = nonVpScience.slice();
+    s.game.pending = {
+      kind: CK_PROGRESS_DISCARD_FRAME,
+      module: 'citiesKnights',
+      responders: ['p1', 'p2'],
+      data: { required: { p1: 1, p2: 1 } },
+    };
+
+    // seat 2（第二位 responder）在 pending 中且 onTimeout / sampleCommand 皆須產出合法可執行的 progress.discard
+    const pend = katanModule.pending(s);
+    expect(pend).toEqual([
+      { seat: 1, kind: CK_PROGRESS_DISCARD_FRAME, timeoutClass: 'decision' },
+      { seat: 2, kind: CK_PROGRESS_DISCARD_FRAME, timeoutClass: 'decision' },
+    ]);
+
+    const timeoutCmd = katanModule.onTimeout(s, pend[1]!);
+    expect(timeoutCmd.type).toBe('progress.discard');
+    expect(commandSchema.safeParse(timeoutCmd).success).toBe(true);
+    const appliedTimeout = katanModule.apply(s, 2, timeoutCmd);
+    expect(appliedTimeout.ok).toBe(true);
+
+    const sampledCmd = katanModule.sampleCommand!(katanModule.view(s, seatViewer(2)), 2, rngFromInt(7));
+    expect(sampledCmd?.type).toBe('progress.discard');
+    const appliedSample = katanModule.apply(s, 2, sampledCmd!);
+    expect(appliedSample.ok).toBe(true);
   });
 });

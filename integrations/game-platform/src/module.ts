@@ -481,11 +481,17 @@ interface TribeGiftSlot {
 }
 
 function reshufflePrivateDecks(game: GameState, profile: ProfileDefinition, playRng: KatanRng): void {
-  game.devDeck = shuffle(profile.devDeck, playRng);
-
-  // 世外部落（sf-forgotten-tribe-2025）：initTribe 在 createGame 中自 devDeck 取出 4 張面朝下發展卡，
-  // 重洗 devDeck 後同步從私有 playRng 牌堆重抽，維持牌堆總數與公開/私有 RNG 完全隔離。
+  // 保留 createGame / initGame 調整後的牌堆組成（例如海盜巢穴 3 人移除 VP 卡、4 人將 VP 卡換成騎士卡，
+  // 以及世外部落開局取出的 4 張面朝下發展卡），先做字典序正規化再以私有 playRng 重洗，確保與 boardRng 完全隔離。
   const sf = game.moduleState?.seafarers as { tribe?: { gifts?: TribeGiftSlot[] } } | undefined;
+  const devPool: DevCardType[] = game.devDeck.slice();
+  if (sf?.tribe?.gifts) {
+    for (const gift of sf.tribe.gifts) {
+      if (gift.kind === 'devcard' && gift.card) devPool.push(gift.card);
+    }
+  }
+  devPool.sort();
+  game.devDeck = shuffle(devPool, playRng);
   if (sf?.tribe?.gifts) {
     for (const gift of sf.tribe.gifts) {
       if (gift.kind === 'devcard') {
@@ -622,6 +628,30 @@ const SEQUENTIAL_MODULE_FRAMES: ReadonlySet<string> = new Set([
   CK_SCIENCE_FRAME,
   TB_FRAME_KINDS.wagonBid,
 ]);
+
+/**
+ * 對真正同時作答的模組 frame，將指定 `playerId` 移至 `responders[0]` 的淺拷貝視角，
+ * 讓 `@katan/bots` 的保守 `responders[0]` 檢查（P3）能正確為非第一位回應者產出合法逾時／抽樣／Bot 指令。
+ */
+export function withSelfFirstForSimultaneousFrame<T extends GameView>(v: T, playerId: string): T {
+  const frame = v.pending;
+  if (
+    !frame ||
+    !('module' in frame) ||
+    SEQUENTIAL_MODULE_FRAMES.has(frame.kind) ||
+    frame.responders[0] === playerId ||
+    !frame.responders.includes(playerId)
+  ) {
+    return v;
+  }
+  return {
+    ...v,
+    pending: {
+      ...frame,
+      responders: [playerId, ...frame.responders.filter((id) => id !== playerId)],
+    },
+  };
+}
 
 function pending(s: KatanHostedState): Pending[] {
   if (s.game.result !== null || s.game.turn.phase === 'gameOver') return [];
@@ -917,8 +947,9 @@ function sampleCommand(v: KatanHostedView, seat: SeatId, rng: Rng): KatanCommand
     if (!v.pending && v.turn.phase === 'action' && v.turn.playerId !== playerId) {
       return sampleNonActiveTradeResponse(v, playerId, rng);
     }
+    const sampleView = withSelfFirstForSimultaneousFrame(v, playerId);
     try {
-      const decided = easySamplePolicy.decide(v, {
+      const decided = easySamplePolicy.decide(sampleView, {
         selfId: playerId,
         level: 'easy',
         seed: rng.u32(),
@@ -928,7 +959,7 @@ function sampleCommand(v: KatanHostedView, seat: SeatId, rng: Rng): KatanCommand
     } catch {
       // 策略例外時退回擴充保底決策
     }
-    return fallbackDecision(v, playerId, botModulesOf(profile)) as KatanCommand | null;
+    return fallbackDecision(sampleView, playerId, botModulesOf(profile)) as KatanCommand | null;
   }
 
   const p = v.pending;
@@ -1073,7 +1104,8 @@ function onTimeout(s: KatanHostedState, p: Pending): KatanCommand {
   const playerId = s.seatToPlayerId[p.seat];
   if (!playerId) throw new Error(`unknown seat ${p.seat}`);
   const profile = requireProfile(s.game.profileId);
-  const v = projectGame(s.game, playerId, { hints: actionHints(s.game, playerId) });
+  const rawView = projectGame(s.game, playerId, { hints: actionHints(s.game, playerId) });
+  const v = withSelfFirstForSimultaneousFrame(rawView, playerId);
   const cmd = fallbackDecision(v, playerId, botModulesOf(profile)) as KatanCommand | null;
   if (cmd) return cmd;
   if (!p.optional && profile.ruleModules.length > 0) {

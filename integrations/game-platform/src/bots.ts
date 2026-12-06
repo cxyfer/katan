@@ -15,7 +15,12 @@ import type {
   BotPolicy,
   BotProvider,
 } from '@platform/game-sdk';
-import { GAME_ID, type KatanCommand, type KatanHostedView } from './module.ts';
+import {
+  GAME_ID,
+  withSelfFirstForSimultaneousFrame,
+  type KatanCommand,
+  type KatanHostedView,
+} from './module.ts';
 
 export const OFFER_COLLECT_MS = 6_000;
 export const OFFER_PATIENCE_RECHECK_MS = 14_000;
@@ -73,7 +78,7 @@ export function createKatanBots(): BotProvider<KatanHostedView, KatanCommand, Ga
       decide(input: BotInput<KatanHostedView, KatanCommand, GameEvent>): BotDecision<KatanCommand> {
         const selfId = `p${input.seat}`;
         const events = reconstructEvents(input.view, input.events);
-        const botView: GameView = { ...input.view, events };
+        const botView: GameView = withSelfFirstForSimultaneousFrame({ ...input.view, events }, selfId);
         if (botView.result) return { cmd: null };
 
         const profile = requireProfile(botView.profileId);
