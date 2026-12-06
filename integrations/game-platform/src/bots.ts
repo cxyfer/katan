@@ -1,11 +1,13 @@
 import {
+  botModulesOf,
   botOwesAction,
   createBotPolicy,
   fallbackDecision,
+  hardSupports,
   type BotLevel as KatanBotLevel,
   type OfferPhase,
 } from '@katan/bots';
-import type { GameEvent, GameView } from '@katan/rules';
+import { requireProfile, type GameEvent, type GameView } from '@katan/rules';
 import type {
   BotDecision,
   BotInput,
@@ -58,11 +60,13 @@ function hasAllRecipientsResponded(
 }
 
 export function createKatanBots(): BotProvider<KatanHostedView, KatanCommand, GameEvent> {
+  const standardUnderlying = createBotPolicy('standard');
+
   const makePolicy = (
     sdkLevel: SdkBotLevel,
   ): BotPolicy<KatanHostedView, KatanCommand, GameEvent, BotDecision<KatanCommand>> => {
     const katanLevel = LEVEL_MAP[sdkLevel];
-    const underlying = createBotPolicy(katanLevel);
+    const underlying = katanLevel === 'standard' ? standardUnderlying : createBotPolicy(katanLevel);
 
     return {
       level: sdkLevel,
@@ -71,6 +75,12 @@ export function createKatanBots(): BotProvider<KatanHostedView, KatanCommand, Ga
         const events = reconstructEvents(input.view, input.events);
         const botView: GameView = { ...input.view, events };
         if (botView.result) return { cmd: null };
+
+        const profile = requireProfile(botView.profileId);
+        const modules = botModulesOf(profile);
+        const useStandard = katanLevel === 'hard' && !hardSupports(profile);
+        const effectiveLevel: KatanBotLevel = useStandard ? 'standard' : katanLevel;
+        const effectivePolicy = useStandard ? standardUnderlying : underlying;
 
         // 完全無狀態：同時參考平台 recheckAttempt 與公開 seq 步數上限（elapsedSteps），
         // 避免不計時對局靠反覆選答／反提案無限重置 recheckAttempt 卡死。
@@ -95,14 +105,14 @@ export function createKatanBots(): BotProvider<KatanHostedView, KatanCommand, Ga
         const seed = input.rng.u32();
         let cmd: KatanCommand | null = null;
         try {
-          cmd = underlying.decide(botView, {
+          cmd = effectivePolicy.decide(botView, {
             selfId,
-            level: katanLevel,
+            level: effectiveLevel,
             seed,
             offerPhases,
           }) as KatanCommand | null;
         } catch {
-          const fb = fallbackDecision(botView, selfId, []) as KatanCommand | null;
+          const fb = fallbackDecision(botView, selfId, modules) as KatanCommand | null;
           return fb ?? { cmd: null };
         }
 
@@ -126,7 +136,7 @@ export function createKatanBots(): BotProvider<KatanHostedView, KatanCommand, Ga
         }
 
         if (botOwesAction(botView, selfId) !== null) {
-          const fb = fallbackDecision(botView, selfId, []) as KatanCommand | null;
+          const fb = fallbackDecision(botView, selfId, modules) as KatanCommand | null;
           return fb ?? { cmd: null };
         }
 

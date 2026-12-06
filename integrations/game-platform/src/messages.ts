@@ -1,6 +1,19 @@
-import { COMMAND_ERROR_CODES } from '@katan/rules';
-import { en as katanEn, zhHant as katanZhHant } from '@katan/web/hosted';
+import { COMMAND_ERROR_CODES, PROFILES } from '@katan/rules';
+import { catalogs } from '@katan/web/hosted';
 import type { Locale, Messages } from '@platform/ui-kit';
+
+const katanZhHant = catalogs['zh-Hant'];
+const katanEn = catalogs.en;
+
+function buildRulesetMessages(source: Readonly<Record<string, string>>): Messages {
+  const out: Messages = {};
+  for (const profile of PROFILES) {
+    if (!profile.enabled) continue;
+    const label = source[`profile.${profile.id}`];
+    if (label) out[`katan.ruleset.${profile.id}`] = label;
+  }
+  return out;
+}
 
 function buildErrorMessages(source: Readonly<Record<string, string>>, fallbackBadCmd: string, fallbackIllegal: string): Messages {
   const out: Messages = {
@@ -17,6 +30,11 @@ const zhTwBase: Messages = {
   'katan.name': '卡坦島',
   'katan.tagline': '開拓島嶼、交易資源，打造最繁榮的海岸領地',
   'katan.group.base': '基本版',
+  'katan.group.seafarers': '航海家',
+  'katan.group.citiesKnights': '城市與騎士',
+  'katan.group.seafarersCitiesKnights': '航海家＋城市與騎士',
+  'katan.group.tradersBarbarians': '商人與野蠻人',
+  'katan.group.explorersPirates': '探險家與海盜',
   'katan.ruleset.base-2025': '基本版（3–4 人）',
   'katan.ruleset.base-paired-2025': '基本版 5–6 人搭檔回合',
   'katan.field.preferredColor': '偏好棋子顏色',
@@ -46,10 +64,16 @@ const zhTwBase: Messages = {
   'katan.phrase.anybodyOre': '有人有多餘礦石嗎？',
   'katan.phrase.goodGame': '精彩的一局！',
   'katan.outcome.victory': '對局結束，已產生勝利者',
+  'katan.outcome.clothExhausted': '部落布匹耗盡，布匹最多的玩家獲勝',
+  'katan.outcome.clothShared': '部落布匹耗盡，同分玩家共同獲勝',
+  'katan.outcome.wonderComplete': '奇觀建造完成，率先完工者獲勝',
+  'katan.outcome.wonderLead': '達到目標分數且奇觀進度領先，取得勝利',
+  'katan.outcome.fortressRecaptured': '成功收復海盜堡壘並達目標分數，取得勝利',
   'katan.summary.detail': '目標 {target} 分 · {phase}',
   'katan.summary.phase.setup': '起始設置',
   'katan.summary.phase.preroll': '擲骰前',
   'katan.summary.phase.action': '行動階段',
+  'katan.summary.phase.movement': '航行階段',
   'katan.summary.phase.gameOver': '對局結束',
   'katan.summary.winner': '{name} 獲勝（{score} 分）',
   'katan.rules.title': '卡坦島規則重點',
@@ -68,6 +92,11 @@ const enBase: Messages = {
   'katan.name': 'Katan',
   'katan.tagline': 'Settle the island, trade resources, and build the richest realm',
   'katan.group.base': 'Base Game',
+  'katan.group.seafarers': 'Seafarers',
+  'katan.group.citiesKnights': 'Cities & Knights',
+  'katan.group.seafarersCitiesKnights': 'Seafarers + Cities & Knights',
+  'katan.group.tradersBarbarians': 'Traders & Barbarians',
+  'katan.group.explorersPirates': 'Explorers & Pirates',
   'katan.ruleset.base-2025': 'Base Game (3–4 Players)',
   'katan.ruleset.base-paired-2025': 'Base Game (5–6 Players Paired)',
   'katan.field.preferredColor': 'Preferred Piece Color',
@@ -97,10 +126,16 @@ const enBase: Messages = {
   'katan.phrase.anybodyOre': 'Anyone have Ore?',
   'katan.phrase.goodGame': 'Good game!',
   'katan.outcome.victory': 'Match complete — victory achieved',
+  'katan.outcome.clothExhausted': 'Tribal cloth supply exhausted — victory by most cloth',
+  'katan.outcome.clothShared': 'Tribal cloth supply exhausted — shared victory',
+  'katan.outcome.wonderComplete': 'Wonder completed — victory achieved',
+  'katan.outcome.wonderLead': 'Victory achieved by target score and wonder lead',
+  'katan.outcome.fortressRecaptured': 'Pirate fortress recaptured and target score reached — victory achieved',
   'katan.summary.detail': 'Target {target} VP · {phase}',
   'katan.summary.phase.setup': 'Setup',
   'katan.summary.phase.preroll': 'Before Roll',
   'katan.summary.phase.action': 'Action Phase',
+  'katan.summary.phase.movement': 'Movement Phase',
   'katan.summary.phase.gameOver': 'Game Over',
   'katan.summary.winner': '{name} wins ({score} VP)',
   'katan.rules.title': 'Katan Rules Overview',
@@ -117,10 +152,12 @@ const enBase: Messages = {
 
 export const KATAN_MESSAGES: Record<Locale, Messages> = {
   'zh-TW': {
+    ...buildRulesetMessages(katanZhHant),
     ...zhTwBase,
     ...buildErrorMessages(katanZhHant, katanZhHant['error.E_INVALID_COMMAND'] ?? '指令格式不正確', '不合法的操作'),
   },
   en: {
+    ...buildRulesetMessages(katanEn),
     ...enBase,
     ...buildErrorMessages(katanEn, katanEn['error.E_INVALID_COMMAND'] ?? 'Invalid command', 'Illegal move'),
   },

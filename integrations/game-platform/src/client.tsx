@@ -35,10 +35,11 @@ import {
 import type { Outcome } from '@platform/game-sdk';
 import { KATAN_MESSAGES } from './messages.ts';
 import {
+  ENABLED_PROFILES,
   GAME_ID,
   KATAN_QUICK_PHRASES,
-  RULESET_PAIRED,
   katanModule,
+  rulesetIdForProfile,
   type KatanCommand,
   type KatanHostedView,
 } from './module.ts';
@@ -779,7 +780,8 @@ export function KatanResultsSummary({
   t: TableProps['t'];
 }) {
   const katanLocale = toKatanLocale(locale);
-  const winnerSeat = outcome.seats.find((s) => s.result === 'win');
+  const winnerSeats = outcome.seats.filter((s) => s.result === 'win');
+  const winnerSeat = winnerSeats.length === 1 ? winnerSeats[0] : undefined;
   const winnerName = winnerSeat ? (seats.find((s) => s.seat === winnerSeat.seat)?.name ?? `#${winnerSeat.seat + 1}`) : null;
   const winnerScore = winnerSeat ? (outcome.stats?.[winnerSeat.seat]?.victoryPoints ?? 10) : null;
 
@@ -852,9 +854,21 @@ export const katanClient: GameClientModule<KatanHostedView, KatanCommand, GameEv
       type: 'select',
       default: 'variable',
       options: [
-        { value: 'variable', labelKey: 'katan.option.setupMode.variable' },
-        { value: 'fixed', labelKey: 'katan.option.setupMode.fixed' },
-        { value: 'official', labelKey: 'katan.option.setupMode.official', rulesets: [RULESET_PAIRED] },
+        {
+          value: 'variable',
+          labelKey: 'katan.option.setupMode.variable',
+          rulesets: ENABLED_PROFILES.filter((p) => p.setupModes.includes('variable')).map((p) => rulesetIdForProfile(p.id)),
+        },
+        {
+          value: 'fixed',
+          labelKey: 'katan.option.setupMode.fixed',
+          rulesets: ENABLED_PROFILES.filter((p) => p.setupModes.includes('fixed')).map((p) => rulesetIdForProfile(p.id)),
+        },
+        {
+          value: 'official',
+          labelKey: 'katan.option.setupMode.official',
+          rulesets: ENABLED_PROFILES.filter((p) => p.setupModes.includes('official')).map((p) => rulesetIdForProfile(p.id)),
+        },
       ],
     },
     {
@@ -882,11 +896,12 @@ export const katanClient: GameClientModule<KatanHostedView, KatanCommand, GameEv
     return String(value);
   },
   summary(view, t) {
-    const title = t(view.rulesetId === RULESET_PAIRED ? 'katan.ruleset.base-paired-2025' : 'katan.ruleset.base-2025');
+    const titleKey = `katan.ruleset.${view.profileId}`;
+    const title = t(titleKey);
     const phaseKey = `katan.summary.phase.${view.turn.phase}`;
     const phase = t(phaseKey);
     return {
-      title,
+      title: title === titleKey ? view.profileId : title,
       detail: t('katan.summary.detail', {
         target: view.victoryTarget,
         phase: phase === phaseKey ? view.turn.phase : phase,

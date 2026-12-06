@@ -1,11 +1,17 @@
 import {
+  BA_DECK,
+  CK_PROGRESS_DECKS,
+  CK_TRACKS,
+  COMMODITIES,
   COSTS,
   PLAYER_COLORS,
+  PROFILES,
   RESOURCES,
   actionHints,
   applyCommand,
   createGame,
   effectivePending,
+  moduleCommandTypes,
   pendingResponders,
   projectEvent,
   projectGame,
@@ -14,18 +20,29 @@ import {
   shuffle,
   type CardKind,
   type Command,
+  type DevCardType,
   type GameEvent,
+  type GameResult,
   type GameState,
   type GameView,
+  type ModuleCommand,
   type PlayerColor,
+  type ProfileDefinition,
   type Resource,
   type Rng as KatanRng,
   type SetupMode,
 } from '@katan/rules';
-import { fallbackDecision } from '@katan/bots';
+import {
+  botLevelsFor,
+  botModulesOf,
+  createBotPolicy,
+  fallbackDecision,
+  type BotLevel as KatanBotLevel,
+} from '@katan/bots';
 import type { GameOrderMode } from '@katan/protocol';
 import {
   type ApplyResult,
+  type BotLevel as SdkBotLevel,
   type GameModule,
   type HiddenFact,
   type Outcome,
@@ -41,8 +58,14 @@ import { z } from 'zod';
 export const RULES_VERSION = '1';
 export const GAME_ID = 'katan';
 
-export const RULESET_BASE = 'katan/base-2025@1';
-export const RULESET_PAIRED = 'katan/base-paired-2025@1';
+export function rulesetIdForProfile(profileId: string): string {
+  return `${GAME_ID}/${profileId}@${RULES_VERSION}`;
+}
+
+export const RULESET_BASE = rulesetIdForProfile('base-2025');
+export const RULESET_PAIRED = rulesetIdForProfile('base-paired-2025');
+
+export const ENABLED_PROFILES: readonly ProfileDefinition[] = PROFILES.filter((p) => p.enabled);
 
 export const KATAN_QUICK_PHRASES = [
   'goodLuck',
@@ -55,7 +78,12 @@ export const KATAN_QUICK_PHRASES = [
   'goodGame',
 ] as const;
 
-export type KatanCommand = Command & { opId?: string; offerRevision?: number };
+export type KatanCommand = (Command | ModuleCommand) & {
+  opId?: string;
+  offerRevision?: number;
+  giveGoods?: Record<string, number>;
+  wantGoods?: Record<string, number>;
+};
 
 export interface KatanPrivateEventFact {
   seq: number;
@@ -122,8 +150,9 @@ const cardMapSchema = z
 
 const opIdSchema = z.string().min(1).max(64).optional();
 const offerRevisionSchema = z.number().int().positive().optional();
+const goodsMapSchema = z.record(z.string().min(1), countSchema);
 
-export const commandSchema: z.ZodType<KatanCommand> = z.discriminatedUnion('type', [
+const baseCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('setup.placeBuilding'), vertex: z.number().int().min(0), opId: opIdSchema }).strict(),
   z.object({ type: z.literal('setup.placeRoad'), edge: z.number().int().min(0), opId: opIdSchema }).strict(),
   z.object({ type: z.literal('turn.roll'), opId: opIdSchema }).strict(),
@@ -147,6 +176,8 @@ export const commandSchema: z.ZodType<KatanCommand> = z.discriminatedUnion('type
       to: z.string().min(1),
       give: cardMapSchema,
       want: cardMapSchema,
+      giveGoods: goodsMapSchema.optional(),
+      wantGoods: goodsMapSchema.optional(),
       opId: opIdSchema,
     })
     .strict(),
@@ -165,6 +196,8 @@ export const commandSchema: z.ZodType<KatanCommand> = z.discriminatedUnion('type
       offerId: z.string().min(1),
       give: cardMapSchema,
       want: cardMapSchema,
+      giveGoods: goodsMapSchema.optional(),
+      wantGoods: goodsMapSchema.optional(),
       opId: opIdSchema,
     })
     .strict(),
@@ -180,46 +213,110 @@ export const commandSchema: z.ZodType<KatanCommand> = z.discriminatedUnion('type
     .strict(),
 ]);
 
-const baseOptionsSchema = z.object({
-  setupMode: z.enum(['fixed', 'variable']).default('variable'),
-  orderMode: z.enum(['join', 'random']).default('random'),
+const ALL_MODULE_COMMAND_TYPES = [...new Set(ENABLED_PROFILES.flatMap((p) => moduleCommandTypes(p)))];
+
+const moduleCommandSchema = z
+  .object({
+    type: z.enum(ALL_MODULE_COMMAND_TYPES as [string, ...string[]]),
+    opId: opIdSchema,
+  })
+  .passthrough();
+
+export const commandSchema: z.ZodType<KatanCommand> = z.union([
+  baseCommandSchema,
+  moduleCommandSchema,
+]) as z.ZodType<KatanCommand>;
+
+const KATAN_TO_SDK_BOT_LEVEL: Record<KatanBotLevel, SdkBotLevel> = {
+  easy: 'easy',
+  standard: 'normal',
+  hard: 'hard',
+};
+
+function groupKeyForProfile(profile: ProfileDefinition): string {
+  const hasSf = profile.expansions.includes('seafarers');
+  const hasCk = profile.expansions.includes('citiesKnights');
+  if (hasSf && hasCk) return 'katan.group.seafarersCitiesKnights';
+  if (hasSf) return 'katan.group.seafarers';
+  if (hasCk) return 'katan.group.citiesKnights';
+  if (profile.expansions.includes('tradersBarbarians')) return 'katan.group.tradersBarbarians';
+  if (profile.expansions.includes('explorersPirates')) return 'katan.group.explorersPirates';
+  return 'katan.group.base';
+}
+
+function timingForProfile(profile: ProfileDefinition): { timeBankMs: number; graceMs: number } {
+  const hasSf = profile.expansions.includes('seafarers');
+  const hasCk = profile.expansions.includes('citiesKnights');
+  if (hasSf && hasCk) return { timeBankMs: 480_000, graceMs: 150_000 };
+  if (hasCk) return { timeBankMs: 420_000, graceMs: 150_000 };
+  if (hasSf) return { timeBankMs: 360_000, graceMs: 120_000 };
+  if (profile.expansions.includes('explorersPirates')) {
+    if (profile.id === 'ep-land-ho-2025' || profile.id === 'ep-pirate-lairs-2025') {
+      return { timeBankMs: 420_000, graceMs: 150_000 };
+    }
+    return { timeBankMs: 480_000, graceMs: 150_000 };
+  }
+  if (profile.expansions.includes('tradersBarbarians')) {
+    if (profile.id === 'tb-barbarian-attack-2025' || profile.id === 'tb-traders-barbarians-2025') {
+      return { timeBankMs: 420_000, graceMs: 150_000 };
+    }
+    if (
+      profile.id === 'tb-fishing-2025' ||
+      profile.id === 'tb-rivers-2025' ||
+      profile.id === 'tb-merchant-trains-2025'
+    ) {
+      return { timeBankMs: 360_000, graceMs: 120_000 };
+    }
+    return { timeBankMs: 300_000, graceMs: 120_000 };
+  }
+  return { timeBankMs: 300_000, graceMs: 120_000 };
+}
+
+function optionsSchemaForProfile(profile: ProfileDefinition) {
+  const modes = profile.setupModes as [SetupMode, ...SetupMode[]];
+  const defaultSetupMode: SetupMode = profile.setupModes.includes('variable') ? 'variable' : modes[0];
+  return z.object({
+    setupMode: z.enum(modes).default(defaultSetupMode),
+    orderMode: z.enum(['join', 'random']).default('random'),
+  });
+}
+
+const OPTIONS_SCHEMA_BY_RULESET_ID = new Map<
+  string,
+  z.ZodType<{ setupMode: SetupMode; orderMode: GameOrderMode }>
+>();
+
+const PROFILE_BY_RULESET_ID = new Map<string, ProfileDefinition>();
+
+export const RULESETS: RulesetDef[] = ENABLED_PROFILES.map((profile) => {
+  const id = rulesetIdForProfile(profile.id);
+  const options = optionsSchemaForProfile(profile);
+  const timing = timingForProfile(profile);
+  const levels = botLevelsFor(profile).map((lvl) => KATAN_TO_SDK_BOT_LEVEL[lvl]);
+  PROFILE_BY_RULESET_ID.set(id, profile);
+  OPTIONS_SCHEMA_BY_RULESET_ID.set(id, options);
+  return {
+    id,
+    family: `${GAME_ID}/${profile.id}`,
+    nameKey: `katan.ruleset.${profile.id}`,
+    groupKey: groupKeyForProfile(profile),
+    seats: {
+      min: Math.min(...profile.playerCounts),
+      max: Math.max(...profile.playerCounts),
+    },
+    options,
+    rankedEligible: false,
+    quickMatchEligible: profile.expansions.length === 0,
+    botLevels: levels,
+    defaultTiming: 'untimed',
+    timeBankMs: timing.timeBankMs,
+    graceMs: timing.graceMs,
+  };
 });
 
-const pairedOptionsSchema = z.object({
-  setupMode: z.enum(['fixed', 'variable', 'official']).default('variable'),
-  orderMode: z.enum(['join', 'random']).default('random'),
-});
-
-export const RULESETS: RulesetDef[] = [
-  {
-    id: RULESET_BASE,
-    family: 'katan/base-2025',
-    nameKey: 'katan.ruleset.base-2025',
-    groupKey: 'katan.group.base',
-    seats: { min: 3, max: 4 },
-    options: baseOptionsSchema,
-    rankedEligible: false,
-    quickMatchEligible: true,
-    botLevels: ['easy', 'normal', 'hard'],
-    defaultTiming: 'untimed',
-    timeBankMs: 300_000,
-    graceMs: 120_000,
-  },
-  {
-    id: RULESET_PAIRED,
-    family: 'katan/base-paired-2025',
-    nameKey: 'katan.ruleset.base-paired-2025',
-    groupKey: 'katan.group.base',
-    seats: { min: 5, max: 6 },
-    options: pairedOptionsSchema,
-    rankedEligible: false,
-    quickMatchEligible: true,
-    botLevels: ['easy', 'normal', 'hard'],
-    defaultTiming: 'untimed',
-    timeBankMs: 300_000,
-    graceMs: 120_000,
-  },
-];
+export function profileForRulesetId(rulesetId: string): ProfileDefinition | undefined {
+  return PROFILE_BY_RULESET_ID.get(rulesetId);
+}
 
 function err(code: string): ApplyResult<KatanHostedState, GameEvent> {
   return { ok: false, code, messageKey: `katan.err.${code}` };
@@ -337,15 +434,23 @@ function nextRng(seed: RngTuple): { rng: KatanRng; nextState: () => RngTuple } {
   return { rng, nextState: () => [st[0], st[1], st[2], st[3]] };
 }
 
-/** 兩階段無衝突配對玩家偏好顏色：第一輪依座位序先搶先得，第二輪為衝突或未設定者補上剩餘顏色。 */
+/** 兩階段無衝突配對玩家偏好顏色：第一輪依座位序先搶先得（優先取 SDK 6.1 `seat.meta.color`，再退回 `seat.attributes.preferredColor`），第二輪為衝突或未設定者補上剩餘顏色。 */
 export function resolveSeatColors(seatCount: number, seats?: SeatInit[]): PlayerColor[] {
   const assigned: (PlayerColor | null)[] = Array.from({ length: seatCount }, () => null);
   const used = new Set<PlayerColor>();
   for (let i = 0; i < seatCount; i++) {
-    const pref = seats?.[i]?.attributes?.preferredColor as PlayerColor | undefined;
-    if (pref && (PLAYER_COLORS as readonly string[]).includes(pref) && !used.has(pref)) {
-      assigned[i] = pref;
-      used.add(pref);
+    const seat = seats?.[i] as (SeatInit & { meta?: { color?: unknown } }) | undefined;
+    const metaColor = seat?.meta?.color;
+    const attrColor = seat?.attributes?.preferredColor;
+    const candidate =
+      typeof metaColor === 'string' && (PLAYER_COLORS as readonly string[]).includes(metaColor)
+        ? (metaColor as PlayerColor)
+        : typeof attrColor === 'string' && (PLAYER_COLORS as readonly string[]).includes(attrColor)
+          ? (attrColor as PlayerColor)
+          : undefined;
+    if (candidate && !used.has(candidate)) {
+      assigned[i] = candidate;
+      used.add(candidate);
     }
   }
   const available = PLAYER_COLORS.filter((color) => !used.has(color));
@@ -353,15 +458,87 @@ export function resolveSeatColors(seatCount: number, seats?: SeatInit[]): Player
   return assigned.map((color) => color ?? available[cursor++]!);
 }
 
+interface TribeGiftSlot {
+  edge: number;
+  kind: string;
+  card?: DevCardType;
+}
+
+function reshufflePrivateDecks(game: GameState, profile: ProfileDefinition, playRng: KatanRng): void {
+  game.devDeck = shuffle(profile.devDeck, playRng);
+
+  // 世外部落（sf-forgotten-tribe-2025）：initTribe 在 createGame 中自 devDeck 取出 4 張面朝下發展卡，
+  // 重洗 devDeck 後同步從私有 playRng 牌堆重抽，維持牌堆總數與公開/私有 RNG 完全隔離。
+  const sf = game.moduleState?.seafarers as { tribe?: { gifts?: TribeGiftSlot[] } } | undefined;
+  if (sf?.tribe?.gifts) {
+    for (const gift of sf.tribe.gifts) {
+      if (gift.kind === 'devcard') {
+        const card = game.devDeck.shift();
+        if (card) gift.card = card;
+      }
+    }
+  }
+
+  // 城市與騎士：3 疊進步卡牌堆改以私有 playRng 重洗。
+  if (profile.expansions.includes('citiesKnights')) {
+    for (const track of CK_TRACKS) {
+      game.progressDecks[track] = shuffle(CK_PROGRESS_DECKS[track], playRng);
+    }
+  }
+
+  // 商人與野蠻人 — 野蠻人來襲：專屬發展卡牌堆改以私有 playRng 重洗。
+  const tb = game.moduleState?.tradersBarbarians as { 'tb-barbarian-attack'?: { deck?: unknown[] } } | undefined;
+  if (tb?.['tb-barbarian-attack']?.deck) {
+    tb['tb-barbarian-attack'].deck = shuffle(BA_DECK, playRng);
+  }
+}
+
 function handSecretToken(s: KatanHostedState, seat: SeatId): string {
   const playerId = s.seatToPlayerId[seat]!;
   const p = s.game.players.find((candidate) => candidate.id === playerId)!;
   const res = RESOURCES.map((r) => p.resources[r]).join(',');
-  return `secret:katan:hand:${s.matchTag}:${seat}:${s.game.seq}:${res}:${p.devCards.join('.')}:${p.newDevCards.join('.')}`;
+  const com = COMMODITIES.map((c) => p.commodities[c]).join(',');
+  const tb = s.game.moduleState?.tradersBarbarians as
+    | { 'tb-fishing'?: { hands?: Record<string, number[]> } }
+    | undefined;
+  const fish = tb?.['tb-fishing']?.hands?.[playerId]?.join('.') ?? '';
+  return `secret:katan:hand:${s.matchTag}:${seat}:${s.game.seq}:${res}|${com}|${p.devCards.join('.')}|${p.newDevCards.join('.')}|${p.progressCards.join('.')}|${p.newProgressCards.join('.')}|${fish}`;
 }
 
 function deckSecretToken(s: KatanHostedState): string {
-  return `secret:katan:deck:${s.matchTag}:${s.game.seq}:${s.game.devDeck.join('.')}`;
+  const parts: string[] = [s.game.devDeck.join('.')];
+  const progress = CK_TRACKS.map((track) => s.game.progressDecks[track].join('.')).join(',');
+  if (progress !== ',,') parts.push(`ck:${progress}`);
+
+  const sf = s.game.moduleState?.seafarers as
+    | {
+        tribe?: { gifts?: TribeGiftSlot[] };
+        world?: { pool?: string[] };
+        fog?: { discs?: number[]; tiles?: Record<string, number> };
+      }
+    | undefined;
+  if (sf?.tribe?.gifts) {
+    const hiddenGifts = sf.tribe.gifts
+      .filter((g) => g.kind === 'devcard')
+      .map((g) => `${g.edge}:${g.card ?? ''}`)
+      .join(',');
+    if (hiddenGifts) parts.push(`tribe:${hiddenGifts}`);
+  }
+  if (sf?.world?.pool?.length) parts.push(`world:${sf.world.pool.join('.')}`);
+  if (sf?.fog) parts.push(`fog:${(sf.fog.discs ?? []).join(',')}:${JSON.stringify(sf.fog.tiles ?? {})}`);
+
+  const tb = s.game.moduleState?.tradersBarbarians as
+    | { 'tb-barbarian-attack'?: { deck?: string[] }; 'tb-fishing'?: { supply?: { fish?: number[]; boot?: number } } }
+    | undefined;
+  if (tb?.['tb-barbarian-attack']?.deck) parts.push(`ba:${tb['tb-barbarian-attack'].deck.join('.')}`);
+  if (tb?.['tb-fishing']?.supply) parts.push(`fish:${JSON.stringify(tb['tb-fishing'].supply)}`);
+
+  const ep = s.game.moduleState?.explorersPirates as
+    | { pools?: unknown; lairTokens?: unknown[] }
+    | undefined;
+  if (ep?.pools) parts.push(`ep:${JSON.stringify(ep.pools)}:${JSON.stringify(ep.lairTokens ?? [])}`);
+
+  return `secret:katan:deck:${s.matchTag}:${s.game.seq}:${parts.join('|')}`;
 }
 
 function setup(
@@ -372,14 +549,16 @@ function setup(
   seats?: SeatInit[],
 ): KatanHostedState {
   const def = RULESETS.find((r) => r.id === rulesetId);
-  if (!def) throw new Error(`unknown ruleset ${rulesetId}`);
-  if (seatCount < def.seats.min || seatCount > def.seats.max) {
+  const profile = PROFILE_BY_RULESET_ID.get(rulesetId);
+  const optionsSchema = OPTIONS_SCHEMA_BY_RULESET_ID.get(rulesetId);
+  if (!def || !profile || !optionsSchema) throw new Error(`unknown ruleset ${rulesetId}`);
+  if (seatCount < def.seats.min || seatCount > def.seats.max || !profile.playerCounts.includes(seatCount)) {
     throw new Error(`bad seat count ${seatCount} for ${rulesetId}`);
   }
-  const parsed = (rulesetId === RULESET_PAIRED ? pairedOptionsSchema : baseOptionsSchema).parse(options ?? {});
-  const profileId = rulesetId === RULESET_PAIRED ? 'base-paired-2025' : 'base-2025';
+  const parsed = optionsSchema.parse(options ?? {});
+  const profileId = profile.id;
 
-  // 公開版圖與對局 tag 使用獨立 domain RNG；發展卡牌堆與後續對局轉移改用私有 domain RNG。
+  // 公開版圖與對局 tag 使用獨立 domain RNG；發展卡／進步卡／擴充私有牌堆與後續對局轉移改用私有 domain RNG。
   const boardRng = nextRng(seedRngState(seed, 'katan:board')).rng;
   const tagState = seedRngState(seed, 'katan:tag');
   const matchTag = (xoshiroStep(tagState) ^ xoshiroStep(tagState)).toString(16).padStart(8, '0');
@@ -400,7 +579,7 @@ function setup(
     setupMode: parsed.setupMode,
     rng: boardRng,
   });
-  game.devDeck = shuffle(requireProfile(profileId).devDeck, playRng);
+  reshufflePrivateDecks(game, profile, playRng);
   const initialEvents = game.log.slice();
   game.log = [];
 
@@ -432,7 +611,11 @@ function pending(s: KatanHostedState): Pending[] {
   }
   const setupState = s.game.turn.setup;
   if (s.game.turn.phase === 'setup' && setupState) {
-    const actorIdx = setupState.order[setupState.index] ?? s.game.turn.seat;
+    // 新世界（sf-new-world-2025）的 harbor 設置與布匹產地的 robber 選擇皆依 turn.seat 輪流，setup.index 不遞增
+    const actorIdx =
+      setupState.stage === 'harbor' || setupState.stage === 'robber'
+        ? s.game.turn.seat
+        : (setupState.order[setupState.index] ?? s.game.turn.seat);
     const actorId = s.game.players[actorIdx]!.id;
     return [{ seat: platformSeatFromPlayerId(actorId), kind: 'setup', timeoutClass: 'turn' }];
   }
@@ -445,7 +628,12 @@ function pending(s: KatanHostedState): Pending[] {
   if (s.game.turn.phase === 'action') {
     const profile = requireProfile(s.game.profileId);
     const pairedBlocked = profile.paired && s.game.turn.pairedActor === 2;
-    if (!pairedBlocked) {
+    const epState = s.game.moduleState?.explorersPirates as
+      | { turn?: { windowId?: number; phase?: string } }
+      | undefined;
+    const epMovementBlocked =
+      epState?.turn?.windowId === s.game.windowId && epState.turn.phase === 'movement';
+    if (!pairedBlocked && !epMovementBlocked) {
       const respondSeats = new Set<SeatId>();
       for (const offer of s.game.offers) {
         if (offer.status !== 'open' || offer.windowId !== s.game.windowId) continue;
@@ -483,7 +671,7 @@ function apply(prev: KatanHostedState, seat: SeatId, cmd: KatanCommand): ApplyRe
   if (!pending(prev).some((item) => item.seat === seat)) return err('E_NOT_YOUR_TURN');
 
   const { opId, offerRevision, ...rest } = parsed.data;
-  const rulesCmd = rest as Command;
+  const rulesCmd = rest as Command | ModuleCommand;
 
   if (rulesCmd.type === 'trade.respond') {
     const offer = prev.game.offers.find(
@@ -517,7 +705,7 @@ function apply(prev: KatanHostedState, seat: SeatId, cmd: KatanCommand): ApplyRe
   const lastPrivateFacts: KatanPrivateEventFact[] = [];
   const events = outcome.events.map((ev): GameEvent => {
     if (!ev.private) return ev;
-    const token = `secret:katan:event:${prev.matchTag}:${ev.seq}:${String(ev.private.params.resource ?? '')}`;
+    const token = `secret:katan:event:${prev.matchTag}:${ev.seq}:${JSON.stringify(ev.private.params)}`;
     const visibleTo = ev.private.to.map(platformSeatFromPlayerId);
     lastPrivateFacts.push({ seq: ev.seq, token, visibleTo });
     return {
@@ -662,11 +850,57 @@ function legalRobberHexesFromView(v: KatanHostedView): number[] {
   return out;
 }
 
+const easySamplePolicy = createBotPolicy('easy');
+
+function sampleNonActiveTradeResponse(
+  v: KatanHostedView,
+  playerId: string,
+  rng: Rng,
+): KatanCommand | null {
+  const candidates = v.offers
+    .filter(
+      (offer) =>
+        offer.status === 'open' &&
+        offer.windowId === v.windowId &&
+        offer.from !== playerId &&
+        (offer.to === 'all' || offer.to === playerId),
+    )
+    .map((offer) => ({
+      offer,
+      choices: (['declined', 'interested'] as const).filter(
+        (r) => r !== offer.responses[playerId],
+      ),
+    }))
+    .filter((entry) => entry.choices.length > 0);
+  if (candidates.length === 0) return null;
+  const picked = rng.pick(candidates);
+  return { type: 'trade.respond', offerId: picked.offer.id, response: rng.pick(picked.choices) };
+}
+
 function sampleCommand(v: KatanHostedView, seat: SeatId, rng: Rng): KatanCommand | null {
   const playerId = `p${seat}`;
   if (v.result) return null;
   const me = v.players.find((p) => p.id === playerId);
   if (!me || !me.resources) return null;
+
+  const profile = requireProfile(v.profileId);
+  if (profile.ruleModules.length > 0) {
+    if (!v.pending && v.turn.phase === 'action' && v.turn.playerId !== playerId) {
+      return sampleNonActiveTradeResponse(v, playerId, rng);
+    }
+    try {
+      const decided = easySamplePolicy.decide(v, {
+        selfId: playerId,
+        level: 'easy',
+        seed: rng.u32(),
+        offerPhases: {},
+      }) as KatanCommand | null;
+      if (decided !== null) return decided;
+    } catch {
+      // 策略例外時退回擴充保底決策
+    }
+    return fallbackDecision(v, playerId, botModulesOf(profile)) as KatanCommand | null;
+  }
 
   const p = v.pending;
   if (p) {
@@ -730,29 +964,11 @@ function sampleCommand(v: KatanHostedView, seat: SeatId, rng: Rng): KatanCommand
 
   if (v.turn.phase === 'action') {
     if (v.turn.playerId !== playerId) {
-      const candidates = v.offers
-        .filter(
-          (offer) =>
-            offer.status === 'open' &&
-            offer.windowId === v.windowId &&
-            offer.from !== playerId &&
-            (offer.to === 'all' || offer.to === playerId),
-        )
-        .map((offer) => ({
-          offer,
-          choices: (['declined', 'interested'] as const).filter(
-            (r) => r !== offer.responses[playerId],
-          ),
-        }))
-        .filter((entry) => entry.choices.length > 0);
-      if (candidates.length === 0) return null;
-      const picked = rng.pick(candidates);
-      return { type: 'trade.respond', offerId: picked.offer.id, response: rng.pick(picked.choices) };
+      return sampleNonActiveTradeResponse(v, playerId, rng);
     }
 
     const hints = v.hints;
     if (!hints) return null;
-    const profile = requireProfile(v.profileId);
     const counts = ownedCounts(v, playerId);
 
     // 按動作類別抽樣，確保建造與結束回合保有合理權重，隨機局不會拖太長
@@ -827,9 +1043,23 @@ function sampleCommand(v: KatanHostedView, seat: SeatId, rng: Rng): KatanCommand
 function onTimeout(s: KatanHostedState, p: Pending): KatanCommand {
   const playerId = s.seatToPlayerId[p.seat];
   if (!playerId) throw new Error(`unknown seat ${p.seat}`);
+  const profile = requireProfile(s.game.profileId);
   const v = projectGame(s.game, playerId, { hints: actionHints(s.game, playerId) });
-  const cmd = fallbackDecision(v, playerId, []) as KatanCommand | null;
+  const cmd = fallbackDecision(v, playerId, botModulesOf(profile)) as KatanCommand | null;
   if (cmd) return cmd;
+  if (!p.optional && profile.ruleModules.length > 0) {
+    try {
+      const decided = easySamplePolicy.decide(v, {
+        selfId: playerId,
+        level: 'easy',
+        seed: (s.game.seq + p.seat + 1) >>> 0,
+        offerPhases: {},
+      }) as KatanCommand | null;
+      if (decided) return decided;
+    } catch {
+      // 退回 turn.end
+    }
+  }
   if (p.optional) {
     const offer = s.game.offers.find(
       (o) => o.status === 'open' && o.windowId === s.game.windowId && o.from !== playerId && (o.to === 'all' || o.to === playerId),
@@ -845,10 +1075,30 @@ function onTimeout(s: KatanHostedState, p: Pending): KatanCommand {
   return { type: 'turn.end' };
 }
 
+function outcomeSummaryKey(result: GameResult, winners: readonly string[]): string {
+  switch (result.cause) {
+    case 'clothExhausted':
+      return winners.length > 1 ? 'katan.outcome.clothShared' : 'katan.outcome.clothExhausted';
+    case 'wonderComplete':
+      return 'katan.outcome.wonderComplete';
+    case 'wonderLead':
+      return 'katan.outcome.wonderLead';
+    case 'fortressRecaptured':
+      return 'katan.outcome.fortressRecaptured';
+    default:
+      return 'katan.outcome.victory';
+  }
+}
+
 function outcome(s: KatanHostedState): Outcome | null {
   const result = s.game.result;
   if (!result) return null;
-  const winners = result.playerIds ?? (result.playerId ? [result.playerId] : []);
+  const winners =
+    result.playerIds && result.playerIds.length > 0
+      ? result.playerIds
+      : result.playerId
+        ? [result.playerId]
+        : [];
   const seats = s.seatToPlayerId.map((playerId, seat) => ({
     seat,
     team: playerId,
@@ -870,7 +1120,7 @@ function outcome(s: KatanHostedState): Outcome | null {
   return {
     seats,
     stats,
-    summaryKey: 'katan.outcome.victory',
+    summaryKey: outcomeSummaryKey(result, winners),
   };
 }
 
