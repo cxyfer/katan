@@ -86,6 +86,7 @@ const zhTwBase: Messages = {
   'katan.rules.paired': '5–6 人搭檔回合：第一位玩家擲骰並行動後，左側第 3 位搭檔可進行一次「不能發起或結算玩家交易」的行動階段（可回應銀行與建造）。',
   'katan.err.E_ALREADY_RESPONDED': '你已針對此提案回覆過相同結果。',
   'katan.err.E_OFFER_CHANGED': '該交易提案已變更或已失效。',
+  'katan.err.colorTaken': '該棋子顏色已被其他座位選用。',
 };
 
 const enBase: Messages = {
@@ -148,6 +149,7 @@ const enBase: Messages = {
   'katan.rules.paired': '5–6 Player Paired Turns: after the active player finishes, their partner (3rd seat to the left) takes a paired action window without initiating or settling domestic trades.',
   'katan.err.E_ALREADY_RESPONDED': 'You have already submitted that response to this offer.',
   'katan.err.E_OFFER_CHANGED': 'That offer was revised or is no longer open.',
+  'katan.err.colorTaken': 'That piece color is already taken by another seat.',
 };
 
 export const KATAN_MESSAGES: Record<Locale, Messages> = {

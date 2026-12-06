@@ -1,44 +1,80 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
-import type { GameEvent, Locale as KatanLocale, RoomMemberView, RoomView } from '@katan/protocol';
-import type { GameView } from '@katan/rules';
+import {
+  GAME_ORDER_MODES,
+  profileView,
+  type GameEvent,
+  type GameOrderMode,
+  type Locale as KatanLocale,
+  type ProfileView,
+  type RoomMemberView,
+  type RoomView,
+} from '@katan/protocol';
+import { PLAYER_COLORS, type GameView, type PlayerColor, type SetupMode } from '@katan/rules';
+import { botLevelsFor } from '@katan/bots';
 import {
   AudioProvider,
   BOARD_ATLAS_URL,
+  BotBadge,
+  Dialog,
   EMPTY_SELECTION,
-  KatanTable,
+  GameBrand,
+  GameIcon,
   GameStatsPanel,
+  HelpPanel,
+  KatanTable,
   LocaleProvider,
   PortalTargetContext,
+  PregameScene,
+  ResultScreen,
+  RulesetSelector,
+  SEAT_COLORS,
   SILENT_AUDIO_ENGINE,
+  SeatColorPicker,
+  SoundSettings,
   blocksNewCommands,
   browserStorage,
   catalogs,
   createAudioEngine,
   initialTableState,
+  resolveRuleset,
+  selectionFromProfile,
   tableReducer,
   useAudio,
   useGameSounds,
+  useT as useKatanT,
   type AudioEngine,
   type CommandPayload,
+  type SeatColor,
   type TableActions,
   type TableController,
 } from '@katan/web/hosted';
 import {
+  PlatformChatDrawer,
+  PlatformMenuButton,
+  PlatformReplayBar,
+  PlatformStatusBanner,
   TimerRing,
+  usePlatformHost,
   type GameClientEntry,
   type GameClientModule,
   type Locale,
+  type MatchController,
+  type ResultsPageProps,
   type ResultsSummarySeat,
+  type RoomController,
+  type RoomSeatView,
   type TableProps,
   type TableSeat,
 } from '@platform/ui-kit';
-import type { Outcome } from '@platform/game-sdk';
+import type { BotLevel as SdkBotLevel, Outcome, TimingPreset } from '@platform/game-sdk';
+import './hosted-pages.css';
 import { KATAN_MESSAGES } from './messages.ts';
 import {
   ENABLED_PROFILES,
   GAME_ID,
   KATAN_QUICK_PHRASES,
   katanModule,
+  profileForRulesetId,
   rulesetIdForProfile,
   type KatanCommand,
   type KatanHostedView,
@@ -821,19 +857,815 @@ export function KatanResultsSummary({
   );
 }
 
-export function KatanRulesHelp({ t }: { locale: Locale; t: TableProps['t'] }) {
+export function KatanRulesHelp({
+  locale,
+  profileId: explicitProfileId,
+}: {
+  locale: Locale;
+  t?: TableProps['t'];
+  profileId?: string;
+}) {
+  const host = usePlatformHost();
+  const activeRulesetId = host?.match?.rulesetId ?? host?.room?.room.settings.rulesetId;
+  const resolvedProfileId =
+    explicitProfileId ?? (activeRulesetId ? profileForRulesetId(activeRulesetId)?.id : undefined) ?? 'base-2025';
+  const katanLocale = toKatanLocale(locale);
+
   return (
     <div className="katan-table-root katan-table-root--summary katan-rules-help" data-testid="katan-rules-help">
-      <h3>{t('katan.rules.title')}</h3>
-      <ul>
-        <li>{t('katan.rules.goal')}</li>
-        <li>{t('katan.rules.setup')}</li>
-        <li>{t('katan.rules.turn')}</li>
-        <li>{t('katan.rules.seven')}</li>
-        <li>{t('katan.rules.costs')}</li>
-        <li>{t('katan.rules.awards')}</li>
-        <li>{t('katan.rules.paired')}</li>
-      </ul>
+      <LocaleProvider locale={katanLocale}>
+        <HelpPanel profileId={resolvedProfileId} />
+      </LocaleProvider>
+    </div>
+  );
+}
+
+const TIMING_PRESETS: readonly TimingPreset[] = ['untimed', 'relaxed', 'standard', 'fast'];
+
+function isSeatColor(value: unknown): value is SeatColor {
+  return typeof value === 'string' && (SEAT_COLORS as readonly string[]).includes(value);
+}
+
+function sdkBotToKatan(level: SdkBotLevel): 'easy' | 'standard' | 'hard' {
+  return level === 'normal' ? 'standard' : level;
+}
+
+function seatMetaColor(seat: RoomSeatView): SeatColor | null {
+  const raw = seat.meta?.color;
+  return isSeatColor(raw) ? raw : null;
+}
+
+function fallbackPreviewColor(seats: readonly RoomSeatView[], seatIndex: number): PlayerColor {
+  const used = new Set<string>();
+  for (const s of seats) {
+    const c = seatMetaColor(s);
+    if (c) used.add(c);
+  }
+  const available = PLAYER_COLORS.filter((c) => !used.has(c));
+  const seat = seats.find((s) => s.seat === seatIndex);
+  const explicit = seat ? seatMetaColor(seat) : null;
+  if (explicit) return explicit;
+  let unassignedRank = 0;
+  for (const s of seats) {
+    if (s.seat === seatIndex) break;
+    if ((s.user || s.bot) && !seatMetaColor(s)) unassignedRank += 1;
+  }
+  return available[unassignedRank] ?? PLAYER_COLORS[seatIndex % PLAYER_COLORS.length]!;
+}
+
+const ALL_PROFILE_VIEWS: readonly ProfileView[] = ENABLED_PROFILES.map((profile) =>
+  profileView(profile, { botLevels: botLevelsFor(profile) }),
+);
+
+function KatanRoomPageInner({ controller }: { controller: RoomController }) {
+  const kt = useKatanT();
+  const { room, me, selfSeat, isHost, canStart, startBlockers, botLevelsForCurrentRuleset, t } = controller;
+  const [chatOpen, setChatOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [copiedMode, setCopiedMode] = useState<'code' | 'link' | null>(null);
+  const [selectedBotLevel, setSelectedBotLevel] = useState<SdkBotLevel>(() => botLevelsForCurrentRuleset[0] ?? 'easy');
+
+  const availableProfileViews = useMemo(() => {
+    if (!controller.availableRulesets.length) return ALL_PROFILE_VIEWS;
+    const allowedIds = new Set(controller.availableRulesets.map((r) => r.id));
+    const filtered = ALL_PROFILE_VIEWS.filter((p) => allowedIds.has(rulesetIdForProfile(p.id)));
+    return filtered.length > 0 ? filtered : ALL_PROFILE_VIEWS;
+  }, [controller.availableRulesets]);
+
+  const currentProfile = useMemo(
+    () =>
+      profileForRulesetId(room.settings.rulesetId) ??
+      ENABLED_PROFILES.find((p) => p.id === 'base-2025') ??
+      ENABLED_PROFILES[0]!,
+    [room.settings.rulesetId],
+  );
+
+  const selection = useMemo(
+    () =>
+      selectionFromProfile({
+        expansions: [...currentProfile.expansions],
+        scenario: currentProfile.scenario,
+        variants: [...currentProfile.variants],
+      }),
+    [currentProfile],
+  );
+  const resolved = useMemo(
+    () =>
+      resolveRuleset(availableProfileViews, {
+        expansionKey: selection.expansionKey,
+        scenarioKey: selection.scenarioKey,
+        playerCount: room.settings.seats,
+      }),
+    [availableProfileViews, selection.expansionKey, selection.scenarioKey, room.settings.seats],
+  );
+
+  const currentOptions = room.settings.gameOptions ?? {};
+  const rawSetupMode = currentOptions.setupMode;
+  const currentSetupMode: SetupMode =
+    typeof rawSetupMode === 'string' && (currentProfile.setupModes as readonly string[]).includes(rawSetupMode)
+      ? (rawSetupMode as SetupMode)
+      : currentProfile.setupModes.includes('variable')
+        ? 'variable'
+        : currentProfile.setupModes[0]!;
+  const rawOrderMode = currentOptions.orderMode;
+  const currentOrderMode: GameOrderMode =
+    rawOrderMode === 'join' || rawOrderMode === 'random' ? rawOrderMode : 'random';
+
+  const effectiveBotLevel: SdkBotLevel | null = botLevelsForCurrentRuleset.includes(selectedBotLevel)
+    ? selectedBotLevel
+    : (botLevelsForCurrentRuleset[0] ?? null);
+
+  const occupiedSeats = useMemo(() => room.seats.filter((s) => s.user !== null || s.bot !== null), [room.seats]);
+  const emptySeats = useMemo(() => room.seats.filter((s) => s.user === null && s.bot === null), [room.seats]);
+  const firstEmptySeat = emptySeats[0]?.seat ?? null;
+  const isWaiting = room.state === 'waiting';
+  const canEditRoom = isWaiting && !room.resume;
+  const reservedForSeat = useCallback(
+    (seatIndex: number) => room.resume?.reserved.find((r) => r.seat === seatIndex) ?? null,
+    [room.resume],
+  );
+
+  const applyResolvedRuleset = useCallback(
+    (nextSelection: { expansionKey?: string; scenarioKey?: string; playerCount?: number }) => {
+      const next = resolveRuleset(availableProfileViews, nextSelection);
+      if (!next.profile) return;
+      const nextRulesetId = rulesetIdForProfile(next.profile.id);
+      const rulesetChanged = nextRulesetId !== room.settings.rulesetId;
+      const seatsChanged = next.playerCount !== null && next.playerCount !== room.settings.seats;
+      const needsSetupReset = !next.profile.setupModes.includes(currentSetupMode);
+      const nextOptions = needsSetupReset
+        ? {
+            ...currentOptions,
+            setupMode: (next.profile.setupModes.includes('variable')
+              ? 'variable'
+              : next.profile.setupModes[0]!) as SetupMode,
+            orderMode: currentOrderMode,
+          }
+        : undefined;
+
+      if (rulesetChanged && !seatsChanged && !nextOptions) {
+        controller.setRuleset(nextRulesetId);
+      } else if (!rulesetChanged && seatsChanged && !nextOptions && next.playerCount !== null) {
+        controller.setSeats(next.playerCount);
+      } else if (rulesetChanged || seatsChanged || nextOptions) {
+        controller.setSettings({
+          ...(rulesetChanged ? { rulesetId: nextRulesetId } : {}),
+          ...(seatsChanged && next.playerCount !== null ? { seats: next.playerCount } : {}),
+          ...(nextOptions ? { gameOptions: nextOptions } : {}),
+        });
+      }
+    },
+    [
+      availableProfileViews,
+      controller,
+      currentOptions,
+      currentOrderMode,
+      currentSetupMode,
+      room.settings.rulesetId,
+      room.settings.seats,
+    ],
+  );
+
+  const copyInvite = useCallback(
+    async (mode: 'code' | 'link') => {
+      try {
+        if (mode === 'code') await controller.copyInviteCode();
+        else await controller.copyInviteLink();
+        setCopiedMode(mode);
+        window.setTimeout(() => setCopiedMode((prev) => (prev === mode ? null : prev)), 2000);
+      } catch {
+        setCopiedMode(null);
+      }
+    },
+    [controller],
+  );
+
+  const closeRules = useCallback(() => setRulesOpen(false), []);
+  const unreadChat = controller.chat.unreadCount;
+
+  return (
+    <main className="screen screen--lobby pregame" id="main" data-hosted="true">
+      <PregameScene />
+      <header className="pregame__topbar">
+        <GameBrand compact />
+        <div className="pregame__topbar-end katan-room-page__topbar-actions">
+          <SoundSettings />
+          <button
+            type="button"
+            className="button button--ghost button--small"
+            data-testid="room-open-rules"
+            onClick={() => setRulesOpen(true)}
+          >
+            <GameIcon name="book" size={16} />
+            {kt('play.help')}
+          </button>
+          <button
+            type="button"
+            className="button button--ghost button--small"
+            data-testid="room-open-chat"
+            onClick={() => {
+              setChatOpen(true);
+              controller.chat.markRead();
+            }}
+          >
+            {t('match.chat')}
+            {unreadChat > 0 && <span className="katan-room-page__badge">{unreadChat}</span>}
+          </button>
+        </div>
+      </header>
+
+      <div className="lobby__layout">
+        {controller.connectionState !== 'open' && (
+          <div className="notice notice--warning katan-room-conn" role="status" data-testid="room-connection-banner">
+            {t(`conn.${controller.connectionState}`)}
+          </div>
+        )}
+
+        <div className="lobby__heading">
+          <h1 className="lobby__title">{kt('island.lobby.title')}</h1>
+          <p className="lobby__description">{kt('island.lobby.description')}</p>
+          <ul className="lobby__summary" aria-label={kt('lobby.rulesSummary')}>
+            <li><GameIcon name="book" size={15} />{kt(`profile.${currentProfile.id}`)}</li>
+            <li><GameIcon name="mountain" size={15} />{kt(`lobby.setupMode.${currentSetupMode}`)}</li>
+            <li><GameIcon name="flag" size={15} />{kt('lobby.orderModeSummary', { mode: kt(`lobby.orderMode.${currentOrderMode}`) })}</li>
+            <li><GameIcon name={room.settings.visibility === 'public' ? 'globe' : 'key'} size={15} />{kt(`lobby.visibility.${room.settings.visibility}`)}</li>
+          </ul>
+        </div>
+
+        <div className="lobby__main">
+          <section className="plaque lobby-players" aria-labelledby="seats-heading">
+            <div className="section-heading">
+              <span className="section-heading__icon"><GameIcon name="users" size={25} /></span>
+              <div className="section-heading__copy"><h2 id="seats-heading">{kt('lobby.members')}</h2></div>
+              <span className="lobby__seat-count">{occupiedSeats.length}/{room.settings.seats}</span>
+            </div>
+
+            <div className="lobby__seats">
+              <ul className="seat-list lobby__occupied" data-testid="lobby-seats">
+                {room.seats.map((seat) => {
+                  const occupied = seat.user !== null || seat.bot !== null;
+                  if (!occupied) {
+                    const reserved = reservedForSeat(seat.seat);
+                    const canSitHere =
+                      !selfSeat &&
+                      isWaiting &&
+                      (!room.resume || (reserved !== null && reserved.userId === me.id));
+                    return (
+                      <li key={seat.seat} className="lobby-seat lobby-seat--empty" data-testid={`empty-seat-${seat.seat}`}>
+                        <span className="lobby-seat__avatar"><GameIcon name="users" size={28} /></span>
+                        <p className="lobby-seat__number muted">{kt('island.lobby.seatNumber', { number: seat.seat + 1 })}</p>
+                        <h3 className="lobby-seat__name">{reserved ? reserved.name : kt('lobby.emptySeat')}</h3>
+                        <div className="form-actions">
+                          {canSitHere && (
+                            <button
+                              type="button"
+                              className="button button--primary button--small"
+                              data-testid={`sit-seat-${seat.seat}`}
+                              onClick={() => controller.sit(seat.seat)}
+                            >
+                              {t('room.sit')}
+                            </button>
+                          )}
+                          {isHost && canEditRoom && effectiveBotLevel && (
+                            <button
+                              type="button"
+                              className="button button--ghost button--small"
+                              data-testid={`add-bot-seat-${seat.seat}`}
+                              onClick={() => controller.addBot(seat.seat, effectiveBotLevel)}
+                            >
+                              <GameIcon name="bot" size={14} />{kt('lobby.bots.add')}
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  }
+
+                  const isSelf = seat.user?.id === me.id;
+                  const isSeatHost = seat.user?.id === room.hostId;
+                  const explicitColor = seatMetaColor(seat);
+                  const displayColor = explicitColor ?? fallbackPreviewColor(room.seats, seat.seat);
+                  const canPickColor = canEditRoom && (isSelf || (isHost && seat.bot !== null));
+                  const takenByOthers = new Set<string>();
+                  for (const other of room.seats) {
+                    if (other.seat === seat.seat) continue;
+                    if (!other.user && !other.bot) continue;
+                    const c = seatMetaColor(other);
+                    if (c) takenByOthers.add(c);
+                  }
+                  const name = seat.user?.name ?? `${kt('lobby.bots.title')} #${seat.seat + 1}`;
+
+                  return (
+                    <li
+                      key={seat.seat}
+                      className={`seat lobby-seat lobby-seat--${displayColor}${seat.bot ? ' lobby-seat--bot' : seat.ready ? ' lobby-seat--ready' : ''}${isSelf ? ' lobby-seat--self' : ''}`}
+                      data-testid={`member-${seat.seat}`}
+                      data-bot={seat.bot ? 'true' : undefined}
+                      data-color={explicitColor ?? ''}
+                    >
+                      <span className="lobby-seat__avatar" aria-hidden="true">
+                        {seat.bot
+                          ? <GameIcon name="bot" size={26} />
+                          : Array.from(name.trim()).slice(0, 2).join('').toUpperCase()}
+                      </span>
+                      <p className="lobby-seat__number muted">{kt('island.lobby.seatNumber', { number: seat.seat + 1 })}</p>
+                      <h3 className="seat__name lobby-seat__name">
+                        {name}{isSelf ? ` (${kt('app.you')})` : ''}
+                      </h3>
+                      <p className="lobby-seat__meta muted">
+                        {kt(`lobby.color.${displayColor}`)}
+                        {isSeatHost && <span className="lobby-seat__host"><GameIcon name="crown" size={16} />{kt('app.host')}</span>}
+                      </p>
+                      {seat.bot ? (
+                        <div className="lobby-seat__status">
+                          <BotBadge level={sdkBotToKatan(seat.bot)} testId={`bot-badge-${seat.seat}`} />
+                          {isHost && canEditRoom && (
+                            <button
+                              type="button"
+                              className="button button--ghost button--small lobby-seat__remove"
+                              data-testid={`remove-bot-${seat.seat}`}
+                              aria-label={kt('lobby.bots.removeLabel', { name })}
+                              onClick={() => controller.removeBot(seat.seat)}
+                            >
+                              <GameIcon name="close" size={14} />{kt('lobby.bots.remove')}
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="lobby-seat__status">
+                          <span className={`status-tag${seat.ready ? ' status-tag--ready' : ''}`}>
+                            <GameIcon name={seat.ready ? 'check' : 'compass'} size={15} />
+                            {seat.ready ? kt('lobby.ready') : kt('lobby.notReady')}
+                          </span>
+                          <span className="lobby-seat__connection muted">
+                            {seat.connected ? kt('lobby.connected') : kt('lobby.disconnected')}
+                          </span>
+                        </div>
+                      )}
+                      {canPickColor && (
+                        <div className="katan-room-seat-picker">
+                          <SeatColorPicker
+                            taken={takenByOthers}
+                            selected={explicitColor}
+                            legend={t('katan.field.preferredColor')}
+                            testIdPrefix={`seat-${seat.seat}-color`}
+                            onSelect={(color) => controller.setSeatMeta(seat.seat, { color })}
+                          />
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+
+            {isHost && canEditRoom && botLevelsForCurrentRuleset.length > 0 && (
+              <div className="lobby-bots" role="group" aria-labelledby="lobby-bots-heading" data-testid="lobby-bots">
+                <h3 id="lobby-bots-heading" className="lobby-bots__title">
+                  <GameIcon name="bot" size={16} />{kt('lobby.bots.title')}
+                </h3>
+                <div className="field field--inline">
+                  <label htmlFor="lobby-bot-level">{kt('lobby.bots.level')}</label>
+                  <select
+                    id="lobby-bot-level"
+                    data-testid="lobby-bot-level"
+                    value={effectiveBotLevel ?? ''}
+                    onChange={(event) => setSelectedBotLevel(event.target.value as SdkBotLevel)}
+                  >
+                    {botLevelsForCurrentRuleset.map((level) => (
+                      <option key={level} value={level}>
+                        {kt(`bot.level.${sdkBotToKatan(level)}`)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="lobby-bots__actions">
+                  <button
+                    type="button"
+                    className="button"
+                    data-testid="add-bot"
+                    disabled={firstEmptySeat === null || !effectiveBotLevel}
+                    onClick={() => {
+                      if (firstEmptySeat !== null && effectiveBotLevel) {
+                        controller.addBot(firstEmptySeat, effectiveBotLevel);
+                      }
+                    }}
+                  >
+                    <GameIcon name="plus" />{kt('lobby.bots.add')}
+                  </button>
+                </div>
+                {firstEmptySeat === null && <p className="muted lobby-bots__full">{kt('lobby.bots.full')}</p>}
+              </div>
+            )}
+
+            {selfSeat && isWaiting && (
+              <div className="form-actions">
+                <button
+                  type="button"
+                  className={`button${selfSeat.ready ? '' : ' button--primary'}`}
+                  data-testid="toggle-ready"
+                  aria-pressed={selfSeat.ready}
+                  onClick={() => controller.toggleReady()}
+                >
+                  <GameIcon name="check" />
+                  {selfSeat.ready ? kt('lobby.markNotReady') : kt('lobby.markReady')}
+                </button>
+                <button
+                  type="button"
+                  className="button button--ghost"
+                  data-testid="stand-seat"
+                  onClick={() => controller.stand()}
+                >
+                  {t('room.stand')}
+                </button>
+              </div>
+            )}
+          </section>
+          {currentProfile.paired && <p className="lobby__paired-note">{kt('lobby.pairedNote')}</p>}
+        </div>
+
+        <div className="lobby__aside">
+          <section className="lobby-invite" aria-labelledby="invite-heading">
+            <h2 id="invite-heading" className="lobby-invite__label">{kt('lobby.inviteCode')}</h2>
+            <p className="lobby-invite__code"><code data-testid="room-code">{room.code}</code></p>
+            <div className="lobby-invite__actions">
+              <button
+                type="button"
+                className="button button--ghost button--small"
+                data-testid="copy-invite-code"
+                onClick={() => void copyInvite('code')}
+              >
+                <GameIcon name={copiedMode === 'code' ? 'check' : 'copy'} size={16} />{kt('lobby.copyInvite')}
+              </button>
+              <button
+                type="button"
+                className="button button--ghost button--small"
+                data-testid="copy-invite-link"
+                onClick={() => void copyInvite('link')}
+              >
+                <GameIcon name={copiedMode === 'link' ? 'check' : 'copy'} size={16} />{t('room.copyLink')}
+              </button>
+            </div>
+          </section>
+
+          <section className="plaque lobby-start" aria-labelledby="start-heading">
+            <h2 id="start-heading">{kt('lobby.start')}</h2>
+            {startBlockers.length > 0 ? (
+              <div className="lobby-start__blockers" id="start-blockers" data-testid="start-blockers" role="status">
+                <p><strong>{kt('lobby.startBlocked')}</strong></p>
+                <ul>
+                  {startBlockers.map((blockerKey, index) => (
+                    <li key={`${blockerKey}-${index}`}>{t(blockerKey)}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className="muted">{kt('island.lobby.readyToStart')}</p>
+            )}
+            {!isHost && <p className="muted">{kt('lobby.notHost')}</p>}
+            {room.state === 'finished' && isHost ? (
+              <button
+                type="button"
+                className="button button--primary button--hero"
+                data-testid="room-rematch"
+                onClick={() => controller.rematch()}
+              >
+                <GameIcon name="ship" />{kt('play.resultRematch')}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="button button--primary button--hero"
+                data-testid="start-game"
+                disabled={!canStart}
+                aria-describedby={startBlockers.length > 0 ? 'start-blockers' : undefined}
+                onClick={() => controller.startMatch()}
+              >
+                <GameIcon name="ship" />{kt('lobby.start')}
+              </button>
+            )}
+            <div className="form-actions lobby-start__leave">
+              <button
+                type="button"
+                className="button button--ghost"
+                data-testid="leave-room"
+                onClick={() => controller.leaveRoom()}
+              >
+                {kt('lobby.leave')}
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <div className="lobby__config">
+          <section className="plaque lobby-settings" aria-labelledby="room-settings-heading">
+            <div className="section-heading">
+              <span className="section-heading__icon"><GameIcon name="settings" size={23} /></span>
+              <div className="section-heading__copy">
+                <h2 id="room-settings-heading">{kt('lobby.settingsTitle')}</h2>
+                <p className="muted">{kt('lobby.settings.help')}</p>
+              </div>
+            </div>
+
+            <div className="katan-room-ruleset">
+              <RulesetSelector
+                profiles={availableProfileViews}
+                expansionKey={selection.expansionKey ?? 'base'}
+                scenarioKey={selection.scenarioKey ?? 'standard'}
+                playerCount={room.settings.seats}
+                resolved={resolved}
+                minPlayerCount={occupiedSeats.length}
+                disabled={!isHost || !canEditRoom}
+                idPrefix="hosted-room"
+                onExpansionChange={(nextExp) =>
+                  applyResolvedRuleset({
+                    expansionKey: nextExp,
+                    scenarioKey: undefined,
+                    playerCount: room.settings.seats,
+                  })
+                }
+                onScenarioChange={(nextScenario) =>
+                  applyResolvedRuleset({
+                    expansionKey: selection.expansionKey,
+                    scenarioKey: nextScenario,
+                    playerCount: room.settings.seats,
+                  })
+                }
+                onPlayerCountChange={(nextCount) =>
+                  applyResolvedRuleset({
+                    expansionKey: selection.expansionKey,
+                    scenarioKey: selection.scenarioKey,
+                    playerCount: nextCount,
+                  })
+                }
+              />
+            </div>
+
+            <div className="lobby-settings__form">
+              <div className="field">
+                <label htmlFor="hosted-lobby-setup">{kt('lobby.setupMode')}</label>
+                <select
+                  id="hosted-lobby-setup"
+                  data-testid="lobby-setup"
+                  value={currentSetupMode}
+                  disabled={!isHost || !canEditRoom || currentProfile.setupModes.length <= 1}
+                  onChange={(event) =>
+                    controller.setOptions({
+                      ...currentOptions,
+                      setupMode: event.target.value as SetupMode,
+                      orderMode: currentOrderMode,
+                    })
+                  }
+                >
+                  {currentProfile.setupModes.map((mode) => (
+                    <option key={mode} value={mode}>{kt(`lobby.setupMode.${mode}`)}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="hosted-lobby-order">{kt('lobby.orderMode')}</label>
+                <select
+                  id="hosted-lobby-order"
+                  data-testid="lobby-order"
+                  value={currentOrderMode}
+                  disabled={!isHost || !canEditRoom}
+                  onChange={(event) =>
+                    controller.setOptions({
+                      ...currentOptions,
+                      setupMode: currentSetupMode,
+                      orderMode: event.target.value as GameOrderMode,
+                    })
+                  }
+                >
+                  {GAME_ORDER_MODES.map((mode) => (
+                    <option key={mode} value={mode}>{kt(`lobby.orderMode.${mode}`)}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="hosted-lobby-timing">{t('room.timing')}</label>
+                <select
+                  id="hosted-lobby-timing"
+                  data-testid="lobby-timing"
+                  value={room.settings.timing}
+                  disabled={!isHost || !canEditRoom}
+                  onChange={(event) => controller.setTiming(event.target.value as TimingPreset)}
+                >
+                  {TIMING_PRESETS.map((preset) => (
+                    <option key={preset} value={preset}>{t(`timing.${preset}`)}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      {rulesOpen && (
+        <Dialog title={kt('play.help')} onClose={closeRules} testId="room-rules-dialog">
+          <HelpPanel profileId={currentProfile.id} />
+        </Dialog>
+      )}
+
+      <PlatformChatDrawer
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        controller={controller.chat}
+        meId={me.id}
+      />
+    </main>
+  );
+}
+
+export function KatanRoomPage({ controller }: { controller: RoomController }) {
+  const katanLocale = toKatanLocale(controller.locale);
+  const storage = useMemo(() => browserStorage(), []);
+  const audioEngine = useMemo(() => getAudioEngine(), []);
+  const [portalRoot, setPortalRoot] = useState<HTMLDivElement | null>(null);
+
+  return (
+    <div ref={setPortalRoot} className="katan-table-root katan-room-page" data-testid="katan-room-page">
+      {portalRoot && (
+        <PortalTargetContext.Provider value={portalRoot}>
+          <LocaleProvider locale={katanLocale}>
+            <AudioProvider engine={audioEngine} storage={storage}>
+              <KatanRoomPageInner controller={controller} />
+            </AudioProvider>
+          </LocaleProvider>
+        </PortalTargetContext.Provider>
+      )}
+    </div>
+  );
+}
+
+export function KatanMatchPage({
+  controller,
+}: {
+  controller: MatchController<KatanHostedView, KatanCommand, GameEvent>;
+}) {
+  return (
+    <div className="katan-match-page" data-testid="katan-match-page" data-mode={controller.mode}>
+      <PlatformStatusBanner controller={controller} />
+      <PlatformMenuButton controller={controller} position="top-right" />
+      <div className="katan-match-page__table">
+        <KatanHostedTable
+          view={controller.view}
+          viewer={controller.viewer}
+          legal={controller.legal}
+          pending={controller.pending}
+          deadlines={controller.deadlines}
+          banks={controller.banks}
+          timeBankMs={controller.timeBankMs}
+          events={controller.events}
+          eventSeq={controller.eventSeq}
+          queued={controller.queued}
+          seats={controller.seats}
+          locale={controller.locale}
+          t={controller.t}
+          serverNow={controller.serverNow}
+          send={controller.send}
+          mode={controller.mode}
+        />
+      </div>
+      {controller.mode === 'replay' && controller.replay && (
+        <PlatformReplayBar controller={controller.replay} onBack={controller.actions.returnToLobby} />
+      )}
+    </div>
+  );
+}
+
+const NOOP_ACTIONS: TableActions = {
+  bootstrap: async () => undefined,
+  setLocale: () => undefined,
+  submitNickname: async () => undefined,
+  refreshRooms: async () => undefined,
+  createRoom: async () => undefined,
+  joinRoom: async () => undefined,
+  takeSeat: async () => undefined,
+  setReady: async () => undefined,
+  updateSettings: async () => undefined,
+  addBot: async () => null,
+  removeBot: async () => undefined,
+  proposePolicy: async () => undefined,
+  respondPolicy: async () => undefined,
+  startGame: async () => undefined,
+  leaveRoom: async () => undefined,
+  closeRoom: async () => undefined,
+  openGame: async () => undefined,
+  refreshSnapshot: async () => undefined,
+  submitCommand: async () => null,
+  resolveCommand: async () => undefined,
+  retryCommand: async () => undefined,
+  clearCommand: () => undefined,
+  saveGame: async () => undefined,
+  suspendGame: async () => false,
+  respondSuspend: async () => undefined,
+  proposeRegenerate: async () => false,
+  respondRegenerate: async () => undefined,
+  endGame: async () => false,
+  respondAbandon: async () => undefined,
+  withdrawGame: async () => false,
+  retractWithdrawal: async () => false,
+  resumeTable: async () => undefined,
+  loadChat: async () => undefined,
+  sendChat: async () => undefined,
+  retryChat: async () => undefined,
+  setChatDraft: () => undefined,
+  toggleMute: () => undefined,
+  setTradeAutoDecline: () => undefined,
+  markNewsSeen: () => undefined,
+  selectTarget: () => undefined,
+  setDevCardChoice: () => undefined,
+  cancelSelection: () => undefined,
+  confirmSelection: async () => undefined,
+  setDrawer: () => undefined,
+  reclaimControl: async () => undefined,
+};
+
+export function KatanResultsPage(props: ResultsPageProps<KatanHostedView>) {
+  const katanLocale = toKatanLocale(props.locale);
+  const storage = useMemo(() => browserStorage(), []);
+  const audioEngine = useMemo(() => getAudioEngine(), []);
+  const [portalRoot, setPortalRoot] = useState<HTMLDivElement | null>(null);
+  const view = props.view ?? props.end.view;
+
+  const controller = useMemo<TableController | null>(() => {
+    if (!view) return null;
+    const tableSeats: TableSeat[] = props.seats.map((s) => ({
+      ...s,
+      connected: true,
+      autopilot: false,
+      left: false,
+    }));
+    const selfSeat = props.meId ? props.seats.find((s) => s.userId === props.meId)?.seat ?? null : null;
+    const selfId = selfSeat !== null ? `p${selfSeat}` : null;
+    const roomId = `room-${view.matchTag || 'katan'}`;
+    const gameId = `hosted-${view.matchTag || 'katan'}:result`;
+    const enriched = enrichView(view, tableSeats, view.events ?? [], true);
+    const room = buildSyntheticRoom(view, tableSeats, selfId, roomId, gameId, true);
+    const base = initialTableState(katanLocale, '');
+    return {
+      state: {
+        ...base,
+        locale: katanLocale,
+        room,
+        game: {
+          gameId,
+          roomId,
+          revision: view.seq,
+          view: enriched,
+        },
+      },
+      dispatch: () => undefined,
+      actions: NOOP_ACTIONS,
+    };
+  }, [view, props.seats, props.meId, katanLocale]);
+
+  return (
+    <div ref={setPortalRoot} className="katan-table-root katan-results-page" data-testid="katan-results-page">
+      {portalRoot && (
+        <PortalTargetContext.Provider value={portalRoot}>
+          <LocaleProvider locale={katanLocale}>
+            <AudioProvider engine={audioEngine} storage={storage}>
+              {controller ? (
+                <ResultScreen
+                  controller={controller}
+                  hosted
+                  onRematch={props.onRematch}
+                  onReplay={props.onReplay}
+                  onLeave={props.onReturnToLobby}
+                />
+              ) : (
+                <div className="card katan-results-fallback" data-testid="katan-results-fallback">
+                  {props.outcome ? (
+                    <KatanResultsSummary
+                      outcome={props.outcome}
+                      seats={[...props.seats]}
+                      locale={props.locale}
+                      t={props.t}
+                    />
+                  ) : (
+                    <p>{props.t('match.aborted')}</p>
+                  )}
+                  <div className="form-actions">
+                    {props.onRematch && (
+                      <button type="button" className="button button--primary" data-testid="result-rematch" onClick={props.onRematch}>
+                        {props.t('results.rematch')}
+                      </button>
+                    )}
+                    <button type="button" className="button" data-testid="result-replay" onClick={props.onReplay}>
+                      {props.t('results.replay')}
+                    </button>
+                    <button type="button" className="button button--ghost" data-testid="back-to-lobby" onClick={props.onReturnToLobby}>
+                      {props.t('results.backToLobby')}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </AudioProvider>
+          </LocaleProvider>
+        </PortalTargetContext.Provider>
+      )}
     </div>
   );
 }
@@ -847,6 +1679,17 @@ export const katanClient: GameClientModule<KatanHostedView, KatanCommand, GameEv
   ResultsSummary: KatanResultsSummary,
   messages: KATAN_MESSAGES,
   quickPhrases: KATAN_QUICK_PHRASES,
+  ui: {
+    preset: 'custom',
+    RoomPage: KatanRoomPage,
+    MatchPage: KatanMatchPage,
+    ResultsPage: KatanResultsPage,
+    handlesReplayControls: true,
+    theme: {
+      accent: '#e3bd79',
+      surface: '#0c1d27',
+    },
+  },
   optionFields: [
     {
       key: 'setupMode',
