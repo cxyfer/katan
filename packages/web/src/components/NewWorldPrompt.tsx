@@ -19,7 +19,7 @@ export function worldPortLabel(t: (id: string, params?: Record<string, unknown>)
  * 以及房主提議重新產生版圖的入口（全體真人同意才成立，見 `RegeneratePanel`）。
  * 選邊本身由棋盤的目標提示處理（SVG 與 3D 都可操作，手機可用目標清單）。
  */
-export function NewWorldPrompt({ controller }: { controller: TableController }) {
+export function NewWorldPrompt({ controller, hosted = false }: { controller: TableController; hosted?: boolean }) {
   const t = useT();
   const { state, actions } = controller;
   const view = state.game?.view ?? null;
@@ -53,7 +53,7 @@ export function NewWorldPrompt({ controller }: { controller: TableController }) 
       )}
       {mine && <p className="muted" data-testid="world-harbor-choose">{t('sf.world.choose')}</p>}
       {mine && edges.length === 0 && <p className="muted">{t('sf.world.noEdges')}</p>}
-      {world.canRegenerate && !proposal && (isHost
+      {!hosted && world.canRegenerate && !proposal && (isHost
         ? <button type="button" className="button" data-testid="world-regenerate" disabled={busy || blocked} onClick={() => void propose()}>{t('sf.world.regenerate')}</button>
         : <p className="muted" data-testid="world-regenerate-note">{t('sf.world.regenerateHost')}</p>)}
       {world.rerolls > 0 && <p className="muted" data-testid="world-rerolls">{t('sf.world.rerolls', { count: world.rerolls })}</p>}

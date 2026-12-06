@@ -17,7 +17,7 @@ import '../styles/seafarers.css';
  * switch for a starting settlement or Road Building. Renders nothing in base
  * games (no `hints.modules.seafarers`).
  */
-export function SeafarersPrompt({ controller }: { controller: TableController }) {
+export function SeafarersPrompt({ controller, hosted = false }: { controller: TableController; hosted?: boolean }) {
   const t = useT();
   const { state, actions } = controller;
   const view = state.game?.view ?? null;
@@ -51,7 +51,7 @@ export function SeafarersPrompt({ controller }: { controller: TableController })
   const roadsOpen = (view.hints?.legalRoads.length ?? 0) > 0;
 
   return <>
-    <NewWorldPrompt controller={controller} />
+    <NewWorldPrompt controller={controller} hosted={hosted} />
     {pending?.kind === 'seafarers.gold' && sea.goldRequired > 0 && (
       <GoldPicker key={`${view.seq}`} count={sea.goldRequired} bank={sea.goldBank ?? shownBank(state) ?? view.bank} disabled={blocked}
         onSubmit={(resources) => void actions.submitCommand({ type: 'gold.choose', resources }, 'play.pending.seafarers.gold')} />

@@ -1,8 +1,9 @@
-@layer base, pregame, table;
+@layer base, pregame, table, result;
 @import './styles/pregame.css' layer(pregame);
 @import './styles/table.css' layer(table);
 @import './styles/table-interactions.css' layer(table);
 @import './styles/board-visual.css' layer(table);
+@import './styles/result-layout.css' layer(result);
 @import './styles/board-targets.css';
 @import './styles/board-3d-effects.css';
 @import './styles/safe-area.css';

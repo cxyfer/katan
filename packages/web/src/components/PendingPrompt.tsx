@@ -22,7 +22,7 @@ import { canPlayDevCard, ownYearOfPlenty } from './useDevCardChoice.ts';
  * cannot be hidden by opening hand/trade/chat/help. It stays in the document
  * until the engine's pending effect is resolved.
  */
-export function PendingPrompt({ controller }: { controller: TableController }) {
+export function PendingPrompt({ controller, hosted = false }: { controller: TableController; hosted?: boolean }) {
   const t = useT();
   const { state, actions } = controller;
   const view = state.game?.view ?? null;
@@ -187,7 +187,7 @@ export function PendingPrompt({ controller }: { controller: TableController }) {
         <p className="muted">{t('play.pending.freeRoads', { remaining: pending.remaining })}</p>
       )}
 
-      <SeafarersPrompt controller={controller} />
+      <SeafarersPrompt controller={controller} hosted={hosted} />
       <ExplorersPiratesPrompt controller={controller} />
       <CitiesKnightsPrompt controller={controller} />
 

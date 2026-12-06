@@ -16,9 +16,13 @@ import { LanguageSwitch } from './LanguageSwitch.tsx';
 import { SoundSettings } from './SoundSettings.tsx';
 import { GameBrand, GameIcon, PregameScene } from './GameArt.tsx';
 import { PolicyProposalPanel } from './PolicyProposalPanel.tsx';
+import { SeatColorPicker } from './SeatColorPicker.tsx';
 import type { ScreenProps } from './props.ts';
 
-const COLORS = ['red', 'blue', 'orange', 'white', 'green', 'brown'] as const;
+export interface LobbyScreenProps extends ScreenProps {
+  /** 託管模式隱藏 standalone 專屬的語系切換、伺服器邀請碼、政策提案與關閉房間控制。 */
+  hosted?: boolean;
+}
 
 
 /**
@@ -32,7 +36,7 @@ const COLORS = ['red', 'blue', 'orange', 'white', 'green', 'brown'] as const;
  * - 開局前房主可從空位加入電腦座位，逐一設定名稱與難度；電腦座位永遠已準備，
  *   不顯示準備與連線狀態。
  */
-export function LobbyScreen({ controller }: ScreenProps) {
+export function LobbyScreen({ controller, hosted = false }: LobbyScreenProps) {
   const t = useT();
   const { state, actions } = controller;
   const room = state.room;
@@ -144,13 +148,13 @@ export function LobbyScreen({ controller }: ScreenProps) {
   };
 
   return (
-    <main className="screen screen--lobby pregame" id="main">
+    <main className="screen screen--lobby pregame" id="main" data-hosted={hosted ? 'true' : undefined}>
       <PregameScene />
       <header className="pregame__topbar">
         <GameBrand compact />
         <div className="pregame__topbar-end">
           <SoundSettings />
-          <LanguageSwitch onChange={actions.setLocale} />
+          {!hosted && <LanguageSwitch onChange={actions.setLocale} />}
         </div>
       </header>
 
@@ -295,24 +299,10 @@ export function LobbyScreen({ controller }: ScreenProps) {
             )}
 
             {!selfMember && (
-              <fieldset className="seat-picker">
-                <legend>{t('lobby.selectSeat')}</legend>
-                <ul className="color-list">
-                  {COLORS.map((color) => (
-                    <li key={color}>
-                      <button
-                        type="button"
-                        className={`button button--chip color-choice color-choice--${color}`}
-                        data-testid={`seat-color-${color}`}
-                        disabled={takenColors.has(color)}
-                        onClick={() => void actions.takeSeat(color)}
-                      >
-                        {t('lobby.color.' + color)}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </fieldset>
+              <SeatColorPicker
+                taken={takenColors}
+                onSelect={(color) => void actions.takeSeat(color)}
+              />
             )}
 
             {selfMember && (
@@ -332,10 +322,11 @@ export function LobbyScreen({ controller }: ScreenProps) {
           </section>
 
           {profile?.paired && <p className="lobby__paired-note">{t('lobby.pairedNote')}</p>}
-          <PolicyProposalPanel controller={controller} />
+          {!hosted && <PolicyProposalPanel controller={controller} />}
         </div>
 
         <div className="lobby__aside">
+          {!hosted && (
           <section className="lobby-invite" aria-labelledby="invite-heading">
             <h2 id="invite-heading" className="lobby-invite__label">{t('lobby.inviteCode')}</h2>
             <p className="lobby-invite__code"><code data-testid="room-code">{room.code}</code></p>
@@ -361,6 +352,7 @@ export function LobbyScreen({ controller }: ScreenProps) {
               </p>
             )}
           </section>
+          )}
           <section className="plaque lobby-start" aria-labelledby="start-heading">
             <h2 id="start-heading">{t('lobby.start')}</h2>
             {startBlockers.length > 0 ? (
@@ -390,7 +382,7 @@ export function LobbyScreen({ controller }: ScreenProps) {
               <button type="button" className="button button--ghost" data-testid="leave-room" onClick={() => void actions.leaveRoom()}>
                 {t('lobby.leave')}
               </button>
-              {isHost && (
+              {!hosted && isHost && (
                 <button type="button" className="button button--ghost" data-testid="close-room" onClick={() => void actions.closeRoom()}>
                   {t('lobby.closeRoom')}
                 </button>
@@ -472,6 +464,7 @@ export function LobbyScreen({ controller }: ScreenProps) {
               </button>
             </div>
           </section>
+          {!hosted && (
           <section className="plaque lobby-policy" aria-labelledby="policy-heading">
             <div className="section-heading">
               <span className="section-heading__icon"><GameIcon name="settings" size={23} /></span>
@@ -530,6 +523,7 @@ export function LobbyScreen({ controller }: ScreenProps) {
               {room.status === 'lobby' ? t('lobby.policy.save') : t('lobby.policyPropose')}
             </button>
           </section>
+          )}
         </div>
       </div>
 

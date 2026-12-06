@@ -114,13 +114,13 @@ export function KatanTable({
                 <button type="button" className="button" data-testid="reclaim-control" onClick={() => void controller.actions.reclaimControl()}>{t('app.reclaimControl')}</button>
               </div>
             )}
-            <PendingPrompt controller={controller} />
+            <PendingPrompt controller={controller} hosted={hosted} />
             {!hosted && interrupted && <div className="notice" data-testid="resume-bar">
               <p>{t('play.interrupted')}</p>
               <button type="button" className="button" data-testid="resume-ready" onClick={() => void controller.actions.resumeTable(true)}>{t('play.resumeReady')}</button>
             </div>}
             {!hosted && <SuspendPanel controller={controller} />}
-            <RegeneratePanel controller={controller} />
+            {!hosted && <RegeneratePanel controller={controller} />}
             {state.command?.status !== 'accepted' && <CommandStatus controller={controller} />}
             {!hosted && <PolicyProposalPanel controller={controller} />}
             {!hosted && <AbandonPanel controller={controller} onPropose={proposeEnd} />}

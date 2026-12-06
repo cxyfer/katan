@@ -7,7 +7,15 @@ import { GameStatsPanel } from './GameStats.tsx';
 import { BotBadge } from './BotBadge.tsx';
 import { botLevelsOf } from '../state/bots.ts';
 import type { TableController } from '../state/useTable.ts';
-import '../styles/result-layout.css';
+
+export interface ResultScreenProps {
+  controller: TableController;
+  /** 託管模式隱藏 standalone `StatusStrip`，改由外部平台提供外殼控制。 */
+  hosted?: boolean;
+  onRematch?: () => void;
+  onReplay?: () => void;
+  onLeave?: () => void;
+}
 
 /**
  * Terminal view (docs/SPEC.md §4.7).
@@ -17,7 +25,7 @@ import '../styles/result-layout.css';
  * server chose to publish is rendered. Post-game statistics appear only once
  * the server includes them with the terminal view.
  */
-export function ResultScreen({ controller }: { controller: TableController }) {
+export function ResultScreen({ controller, hosted = false, onRematch, onReplay, onLeave }: ResultScreenProps) {
   const t = useT();
   const { state, actions } = controller;
   const view = state.game?.view;
@@ -38,10 +46,12 @@ export function ResultScreen({ controller }: { controller: TableController }) {
   const wonderComplete = result?.cause === 'wonderComplete';
   // 電腦座位由房間成員推得；房間尚未載入時不標示。
   const bots = botLevelsOf(state.room);
+  const handleLeave = () => (onLeave ? onLeave() : void actions.leaveRoom());
+  const hasExtraActions = Boolean(onRematch || onReplay);
 
   return (
-    <div className="screen screen--result" id="main">
-      <StatusStrip controller={controller} />
+    <div className="screen screen--result" id="main" data-hosted={hosted ? 'true' : undefined}>
+      {!hosted && <StatusStrip controller={controller} />}
       <section className="card result-hero" aria-labelledby="result-heading" data-testid="result-screen">
         <div>
         <span className="result-hero__emblem"><GameIcon name={result?.reason === 'victory' ? 'crown' : 'anchor'} size={42} /></span>
@@ -80,14 +90,47 @@ export function ResultScreen({ controller }: { controller: TableController }) {
             {t('play.resultTarget', { target: formatNumber(state.locale, view?.victoryTarget ?? 0) })}
           </>}
         </p>
-        <button
-          type="button"
-          className="button button--primary"
-          data-testid="back-to-lobby"
-          onClick={() => void actions.leaveRoom()}
-        >
-          {t('play.resultBackToLobby')}
-        </button>
+        {hasExtraActions ? (
+          <div className="form-actions result-hero__actions">
+            {onRematch && (
+              <button
+                type="button"
+                className="button button--primary"
+                data-testid="result-rematch"
+                onClick={onRematch}
+              >
+                {t('play.resultRematch')}
+              </button>
+            )}
+            {onReplay && (
+              <button
+                type="button"
+                className="button"
+                data-testid="result-replay"
+                onClick={onReplay}
+              >
+                {t('play.resultReplay')}
+              </button>
+            )}
+            <button
+              type="button"
+              className={`button${onRematch ? '' : ' button--primary'}`}
+              data-testid="back-to-lobby"
+              onClick={handleLeave}
+            >
+              {t('play.resultBackToLobby')}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="button button--primary"
+            data-testid="back-to-lobby"
+            onClick={handleLeave}
+          >
+            {t('play.resultBackToLobby')}
+          </button>
+        )}
         </div>
         <IslandIllustration />
       </section>

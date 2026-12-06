@@ -1,7 +1,9 @@
-@layer base, pregame, table;
+@layer base, pregame, table, result;
+@import './hosted-pregame.css' layer(pregame);
 @import './table.css' layer(table);
 @import './table-interactions.css' layer(table);
 @import './board-visual.css' layer(table);
+@import './hosted-result.css' layer(result);
 @import './board-targets.css';
 @import './board-3d-effects.css';
 
@@ -359,6 +361,7 @@
   .katan-table-root .field > input:not([type='checkbox']) { width: 100%; }
   .katan-table-root .field--checkbox { flex-direction: row; align-items: center; }
   .katan-table-root .field--checkbox label { flex: 1; }
+  .katan-table-root .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
   .katan-table-root .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-height: 150px; padding: 1.4rem; color: var(--text-muted); background: #0d222a77; border: 1px dashed #3f5960; border-radius: 9px; font-size: .9rem; }
   .katan-table-root .empty-state > .game-icon { color: #9ba88d; margin-bottom: .65rem; }
   .katan-table-root .empty-state p { margin: .3rem 0; }
@@ -394,6 +397,7 @@
     .katan-table-root .card,
     .katan-table-root .panel { padding: 1rem; border-radius: 11px; }
     .katan-table-root h1 { font-size: 1.6rem; }
+    .katan-table-root .form-grid { grid-template-columns: minmax(0, 1fr); }
     .katan-table-root .toast { right: 1rem; bottom: .5rem; }
   }
   @media (prefers-reduced-motion: reduce) {

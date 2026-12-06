@@ -123,3 +123,11 @@ export function expansionLabelIds(choice: ExpansionChoice): string[] {
 export function scenarioLabelIds(choice: ScenarioChoice): string[] {
   return [`scenario.${choice.scenario ?? 'standard'}`, ...choice.variants.map((id) => `variant.${id}`)];
 }
+
+/** 反推單一規則集對應的擴充鍵與劇本鍵，方便房內規則選擇器與外部狀態同步。 */
+export function selectionFromProfile(profile: Pick<ProfileView, 'expansions' | 'scenario' | 'variants'>): Pick<RulesetSelection, 'expansionKey' | 'scenarioKey'> {
+  return {
+    expansionKey: expansionKey(profile.expansions),
+    scenarioKey: scenarioKey(profile.scenario, profile.variants),
+  };
+}

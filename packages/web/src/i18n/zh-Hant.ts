@@ -596,6 +596,8 @@ export const zhHant: Catalog = {
   'play.resultReason.abandoned': '無勝者結束',
   'play.resultReason.expired': '因長時間無人活動而結束',
   'play.resultBackToLobby': '回到大廳',
+  'play.resultRematch': '再來一局',
+  'play.resultReplay': '觀看重播',
   'play.resultFinalBoard': '最終棋盤',
 
   // --- post-game statistics ------------------------------------------------
