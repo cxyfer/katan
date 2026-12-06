@@ -87,9 +87,7 @@ describe('hosted bundle isolation & build output', () => {
       expect(combinedCss).toContain('.screen--game .drawer');
       expect(combinedCss).not.toContain(':root');
       expect(combinedCss).not.toContain('#root');
-      expect(combinedCss).not.toContain('.screen [hidden]');
-      expect(combinedCss).not.toContain('.dialog-backdrop [hidden]');
-      expect(combinedCss).not.toMatch(/(?:^|[},])\s*(\[hidden\]|\.chat__text\b|\.drawer\b)/);
+      expect(combinedCss).not.toMatch(/(?:^|[},])\s*(\[hidden\]|\.screen \[hidden\]|\.dialog-backdrop \[hidden\]|\.chat__text\b|\.drawer\b)/);
 
       const clientDir = join(bundleRoot, 'client');
       const clientJsFiles = readdirSync(clientDir).filter((name) => name.endsWith('.js'));

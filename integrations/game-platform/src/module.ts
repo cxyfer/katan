@@ -55,6 +55,7 @@ import {
   type RulesetDef,
   type SeatId,
   type SeatInit,
+  type SeatMeta,
   type Viewer,
 } from '@platform/game-sdk';
 import { z } from 'zod';
@@ -438,14 +439,33 @@ function nextRng(seed: RngTuple): { rng: KatanRng; nextState: () => RngTuple } {
   return { rng, nextState: () => [st[0], st[1], st[2], st[3]] };
 }
 
+export const seatMetaSchema = z.strictObject({
+  color: z.enum(PLAYER_COLORS),
+});
+
+export function validateSeatMeta(
+  seats: ReadonlyArray<{ seat: SeatId; occupied: boolean; meta: SeatMeta | undefined }>,
+  _rulesetId: string,
+  _phase?: 'edit' | 'start',
+): string | null {
+  const seen = new Set<string>();
+  for (const s of seats) {
+    if (!s.occupied) continue;
+    const color = s.meta?.color;
+    if (typeof color !== 'string') continue;
+    if (seen.has(color)) return 'katan.err.colorTaken';
+    seen.add(color);
+  }
+  return null;
+}
+
 /** 三階段無衝突配對玩家顏色：第一輪依座位序優先滿足 SDK 6.1 房內明確選色 `seat.meta.color`，第二輪為未分配座位套用 `seat.attributes.preferredColor`，第三輪補上剩餘顏色。 */
 export function resolveSeatColors(seatCount: number, seats?: SeatInit[]): PlayerColor[] {
   const assigned: (PlayerColor | null)[] = Array.from({ length: seatCount }, () => null);
   const used = new Set<PlayerColor>();
   // 第一輪：明確的房內選色（seat.meta.color）優先於其他座位的被動偏好（attributes.preferredColor）
   for (let i = 0; i < seatCount; i++) {
-    const seat = seats?.[i] as (SeatInit & { meta?: { color?: unknown } }) | undefined;
-    const metaColor = seat?.meta?.color;
+    const metaColor = seats?.[i]?.meta?.color;
     if (
       typeof metaColor === 'string' &&
       (PLAYER_COLORS as readonly string[]).includes(metaColor) &&
@@ -1229,6 +1249,8 @@ export const katanModule: GameModule<KatanHostedState, KatanCommand, KatanHosted
   ],
   resume: 'suspend',
   quickPhrases: KATAN_QUICK_PHRASES,
+  seatMetaSchema,
+  validateSeatMeta,
   commandSchema,
   setup,
   pending,

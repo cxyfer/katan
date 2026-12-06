@@ -1,0 +1,106 @@
+/* 託管自訂頁面（SDK 6.1 preset: 'custom'）外殼佈局，全數限定於 .katan-table-root 內避免污染宿主樣式。 */
+
+.katan-table-root.katan-room-page {
+  height: 100%;
+  min-height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.katan-table-root.katan-room-page .katan-room-page__topbar-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.katan-table-root.katan-room-page .katan-room-page__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #1d2622;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.katan-table-root.katan-room-page .katan-room-seat-picker {
+  margin-top: 0.55rem;
+  width: 100%;
+}
+
+.katan-table-root.katan-room-page .katan-room-seat-picker .seat-picker {
+  margin: 0;
+  padding: 0.5rem 0.65rem;
+}
+
+.katan-table-root.katan-room-page .katan-room-seat-picker .color-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.katan-table-root.katan-room-page .katan-room-seat-picker .button--chip {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.76rem;
+}
+
+.katan-table-root.katan-room-page .katan-room-ruleset {
+  margin-bottom: 1rem;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.katan-table-root.katan-room-page .katan-room-conn {
+  margin-bottom: 1rem;
+}
+
+.katan-match-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: #0c1d27;
+}
+
+.katan-match-page__table {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.katan-match-page__table > .katan-table-root {
+  height: 100%;
+  min-height: 0;
+}
+
+.katan-match-page__table > .katan-table-root .screen--game {
+  min-height: 0;
+}
+
+.katan-table-root.katan-results-page {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+}
+
+.katan-table-root.katan-results-page .katan-results-fallback {
+  max-width: 44rem;
+  margin: 2rem auto;
+  padding: 1.5rem;
+}
