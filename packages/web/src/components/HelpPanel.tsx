@@ -13,7 +13,13 @@ export function HelpPanel({ controller }: { controller: TableController }) {
   const t = useT();
   const locale = useLocale();
   const profileId = controller.state.game?.view.profileId ?? '';
+  const topologyId = controller.state.game?.view.board.topologyId ?? '';
   const paired = profileId.includes('paired');
+  const boardVariantKey = topologyId === 'hex-r56-official'
+    ? 'play.boardVariant.hex-r56-official'
+    : topologyId === 'hex-r56'
+      ? 'play.boardVariant.hex-r56'
+      : null;
   const ep = epView(controller.state.game?.view);
   // 四島群島沒有主島也沒有金礦；穿越荒漠有沙漠與未探索區域，設置與島嶼獎勵的說明與 New Shores 不同。
   const scenario = getProfile(profileId)?.scenario;
@@ -48,6 +54,7 @@ export function HelpPanel({ controller }: { controller: TableController }) {
       <p>
         {t(`profile.${profileId}`)} · {wonders ? t('play.resultTarget.wonders', { target: controller.state.game?.view.victoryTarget ?? 10 }) : pirateIslands ? t('play.resultTarget.pirate', { target: controller.state.game?.view.victoryTarget ?? 10 }) : t('play.resultTarget', { target: controller.state.game?.view.victoryTarget ?? 10 })}
       </p>
+      {boardVariantKey && <p className="muted" data-testid="help-board-variant">{t(boardVariantKey)}</p>}
       {paired && <p className="muted">{t('lobby.pairedNote')}</p>}
       <TbHelp controller={controller} />
       {seafarersView(controller.state.game?.view) && (

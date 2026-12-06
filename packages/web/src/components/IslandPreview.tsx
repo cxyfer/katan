@@ -111,7 +111,9 @@ export default function IslandPreview({ initialTopology = 'hex-r2' }: { initialT
         </ol>
         <div className="island-preview__settings">
           <label>島嶼規模<select data-testid="preview-topology" value={topologyId} onChange={(event) => changeTopology(event.target.value as typeof topologyId)}>
-            <option value="hex-r2">經典島嶼 · 19 塊</option><option value="hex-r56">延伸島嶼 · 30 塊</option>
+            <option value="hex-r2">經典島嶼 · 19 塊</option>
+            <option value="hex-r56">延伸島嶼（舊版 5–6 人）· 30 塊</option>
+            <option value="hex-r56-official">官方 5–6 人版圖（對稱）· 30 塊</option>
             <option value="sample-archipelago">示範群島 · 海域與金礦</option>
           </select></label>
           <label>畫面品質<select data-testid="preview-quality" value={quality} onChange={(event) => setQuality(event.target.value as QualityMode)}>

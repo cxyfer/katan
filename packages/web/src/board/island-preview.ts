@@ -1,4 +1,4 @@
-import { archipelagoLayout, buildBaseLayout, getTopology, seededRng, type PublicBoardView } from '@katan/rules';
+import { archipelagoLayout, buildBaseLayout, getTopology, officialPairedLayout, seededRng, type PublicBoardView } from '@katan/rules';
 import type { BoardSceneInput } from './render-contract.ts';
 
 export const ISLAND_PREVIEW_PLAYERS: BoardSceneInput['players'] = [
@@ -8,7 +8,7 @@ export const ISLAND_PREVIEW_PLAYERS: BoardSceneInput['players'] = [
   { id: 'display-white', seat: 3, color: 'white' },
 ];
 
-export type PreviewTopologyId = 'hex-r2' | 'hex-r56' | 'sample-archipelago';
+export type PreviewTopologyId = 'hex-r2' | 'hex-r56' | 'hex-r56-official' | 'sample-archipelago';
 
 /**
  * Deterministic public model display; it has no session, rules state or
@@ -19,7 +19,9 @@ export function createIslandPreviewBoard(topologyId: PreviewTopologyId = 'hex-r2
   const topology = getTopology(topologyId);
   const layout = topologyId === 'sample-archipelago'
     ? archipelagoLayout(topology)
-    : buildBaseLayout({ topology, mode: 'fixed', rng: seededRng(7) });
+    : topologyId === 'hex-r56-official'
+      ? officialPairedLayout(topology, seededRng(7))
+      : buildBaseLayout({ topology, mode: 'fixed', rng: seededRng(7) });
   const board: PublicBoardView = {
     topologyId: layout.topologyId,
     terrain: layout.terrain.slice(), numbers: layout.numbers.slice(),

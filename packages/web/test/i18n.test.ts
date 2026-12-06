@@ -118,6 +118,28 @@ describe('t()', () => {
     expect(translated.text).toBe('The game was abandoned: Ended without a winner.');
   });
 
+  it('localizes paired 5–6 setup modes in game.created so legacy and official boards stay distinct', () => {
+    const fixedZh = translateEvent('zh-Hant', makeEvent(1, 'game.created', {
+      playerIds: ['p1', 'p2', 'p3', 'p4', 'p5'],
+      profileId: 'base-paired-2025',
+      setupMode: 'fixed',
+    }), (id) => id);
+    const officialZh = translateEvent('zh-Hant', makeEvent(1, 'game.created', {
+      playerIds: ['p1', 'p2', 'p3', 'p4', 'p5'],
+      profileId: 'base-paired-2025',
+      setupMode: 'official',
+    }), (id) => id);
+    expect(fixedZh.text).toContain('延伸 5–6 人版圖（固定）');
+    expect(officialZh.text).toContain('官方 5–6 人版圖（對稱）');
+
+    const officialEn = translateEvent('en', makeEvent(1, 'game.created', {
+      playerIds: ['p1', 'p2', 'p3', 'p4', 'p5'],
+      profileId: 'base-paired-2025',
+      setupMode: 'official',
+    }), (id) => id);
+    expect(officialEn.text).toContain('Official 5–6 board (symmetric)');
+  });
+
   it('explains why an offer expired in the reader\'s language', () => {
     const suspended = makeEvent(11, 'trade.expired', { offerId: 'offer-1', reason: 'suspended' });
     expect(translateEvent('en', suspended, (id) => id).text).toBe('An offer expired (the table was paused).');

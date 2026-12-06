@@ -8,7 +8,7 @@
 
 import type { Locale } from '@katan/protocol';
 import type { GameEvent } from '@katan/rules';
-import { t } from './index.ts';
+import { hasMessage, t } from './index.ts';
 import { islandWording } from './islandWording.ts';
 import { formatDice, formatGrantMap, formatResourceMap, formatTradeMap } from './format.ts';
 import { moduleEventParams } from './modules/events.ts';
@@ -45,13 +45,23 @@ export function eventParams(
   const player = () => nameOf(str(p.playerId, ''));
 
   switch (event.type) {
-    case 'game.created':
+    case 'game.created': {
+      const rawProfile = str(p.profileId);
+      const rawSetupMode = str(p.setupMode);
+      const profileKey = `profile.${rawProfile}`;
+      const isOfficialPaired = rawProfile === 'base-paired-2025' || rawProfile === 'ck-paired-2025';
+      const setupKey = isOfficialPaired && rawSetupMode === 'fixed'
+        ? 'lobby.setupMode.pairedFixed'
+        : isOfficialPaired && rawSetupMode === 'variable'
+          ? 'lobby.setupMode.pairedVariable'
+          : `lobby.setupMode.${rawSetupMode}`;
       return {
         playerCount: Array.isArray(p.playerIds) ? p.playerIds.length : 0,
         playerIds: Array.isArray(p.playerIds) ? (p.playerIds as string[]).join('、') : '—',
-        profileId: str(p.profileId),
-        setupMode: str(p.setupMode),
+        profileId: hasMessage(locale, profileKey) ? t(locale, profileKey) : rawProfile,
+        setupMode: hasMessage(locale, setupKey) ? t(locale, setupKey) : rawSetupMode,
       };
+    }
     case 'setup.building':
       return {
         player: player(),
