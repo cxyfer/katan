@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { actionHints, createGame, PROFILES, projectGame, seededRng, type GameView, type GameStats } from '@katan/rules';
+import { actionHints, createGame, createGameStats, PROFILES, projectGame, seededRng, type GameView, type GameStats } from '@katan/rules';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -105,40 +105,17 @@ function makeController(
 }
 
 function makeMinimalStats(playerIds: string[]): GameStats {
-  const zeros = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
-  return {
-    complete: true,
-    turns: 12,
-    rolls: 12,
-    rollHistogram: { 2: 0, 3: 1, 4: 1, 5: 2, 6: 2, 7: 1, 8: 2, 9: 1, 10: 1, 11: 1, 12: 0 },
-    players: Object.fromEntries(
-      playerIds.map((id) => [
-        id,
-        {
-          rolls: 4,
-          production: { ...zeros },
-          goldProduced: 0,
-          robberBlocked: { ...zeros },
-          discarded: { ...zeros },
-          stolenIn: { ...zeros },
-          stolenOut: { ...zeros },
-          bankGiven: { ...zeros },
-          bankReceived: { ...zeros },
-          tradeGiven: { ...zeros },
-          tradeReceived: { ...zeros },
-          tradeCount: 0,
-          built: { road: 2, settlement: 2, city: 0, ship: 0 },
-          devBought: 0,
-          devPlayed: { knight: 0, roadBuilding: 0, yearOfPlenty: 0, monopoly: 0, victoryPoint: 0 },
-          robberMoves: 0,
-          sevensRolled: 0,
-          longestRoadMax: 2,
-          largestArmyMax: 0,
-        },
-      ]),
-    ),
-    timeline: [],
-  };
+  const stats = createGameStats(
+    playerIds.map((id) => ({ id }) as never),
+    true,
+  );
+  stats.turns = 3;
+  stats.dice[6] = 2;
+  stats.timeline = [
+    [2, 2, 2],
+    [10, 3, 4],
+  ];
+  return stats;
 }
 
 function wrap(ui: React.ReactNode) {
@@ -198,7 +175,7 @@ describe('HelpPanel with profileId (no live GameView)', () => {
   it('renders Explorers & Pirates missions and pirate crew cost accurately by scenario', () => {
     wrap(<HelpPanel profileId="ep-land-ho-2025" />);
     const landHo = screen.getByTestId('help-explorers-pirates');
-    expect(landHo.textContent).not.toContain('Crew');
+    expect(landHo.textContent).not.toContain('Build a crew');
     const costList = screen.getByTestId('help-panel').querySelector('.cost-list')!;
     expect(costList.textContent).not.toContain('City');
     expect(costList.textContent).not.toContain('Development card');
@@ -206,7 +183,7 @@ describe('HelpPanel with profileId (no live GameView)', () => {
 
     wrap(<HelpPanel profileId="ep-full-2025" />);
     const fullEp = screen.getByTestId('help-explorers-pirates');
-    expect(fullEp.textContent).toContain('Crew');
+    expect(fullEp.textContent).toContain('Build a crew');
     expect(screen.getByTestId('help-panel').textContent).toContain('17');
   });
 
