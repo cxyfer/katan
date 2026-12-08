@@ -7,6 +7,34 @@
   overscroll-behavior: contain;
 }
 
+/* 託管房間的設定欄包含規則集與時間選項、座位卡內嵌選色器，取消 100dvh 裁切改由外層自然捲動 */
+.katan-table-root.katan-room-page .screen--lobby {
+  flex: 1 0 auto;
+  height: auto;
+  min-height: 100%;
+  overflow: visible;
+  padding-bottom: 1.5rem;
+}
+
+.katan-table-root.katan-room-page .lobby__main,
+.katan-table-root.katan-room-page .lobby__config,
+.katan-table-root.katan-room-page .lobby__aside {
+  overflow: visible;
+}
+
+/* 頂列左側避開平台固定定位的 PlatformSafetyPill（top: 10px; left: 10px） */
+@media (max-width: 1680px) {
+  .katan-table-root.katan-room-page .pregame__topbar {
+    padding-left: max(0px, calc(8rem - clamp(1rem, 4vw, 3.5rem)));
+  }
+}
+
+@media (max-width: 560px) {
+  .katan-table-root.katan-room-page .pregame__topbar {
+    padding-left: 7rem;
+  }
+}
+
 .katan-table-root.katan-room-page .katan-room-page__topbar-actions {
   display: inline-flex;
   flex-wrap: wrap;
@@ -29,37 +57,100 @@
   line-height: 1;
 }
 
+/* 座位卡採 3 欄 grid（50px 頭像 + 名稱 + 座號），內嵌選色器與空位按鈕須橫跨整列，避免被擠進 50px 首欄 */
+.katan-table-root.katan-room-page .lobby-seat {
+  align-content: start;
+}
+
+.katan-table-root.katan-room-page .lobby-seat > .katan-room-seat-picker,
+.katan-table-root.katan-room-page .lobby-seat--empty > .form-actions {
+  grid-column: 1 / -1;
+}
+
+.katan-table-root.katan-room-page .lobby-seat--empty > .form-actions {
+  margin-top: 0.45rem;
+}
+
 .katan-table-root.katan-room-page .katan-room-seat-picker {
-  margin-top: 0.55rem;
+  margin-top: 0.5rem;
   width: 100%;
+  min-width: 0;
 }
 
 .katan-table-root.katan-room-page .katan-room-seat-picker .seat-picker {
   margin: 0;
-  padding: 0.5rem 0.65rem;
+  padding: 0.45rem 0 0;
+  border: 0;
+  border-top: 1px solid #d9b06a2e;
+  border-radius: 0;
+}
+
+.katan-table-root.katan-room-page .katan-room-seat-picker .seat-picker legend {
+  padding: 0;
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #f3d696;
 }
 
 .katan-table-root.katan-room-page .katan-room-seat-picker .color-list {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
+  margin: 0.35rem 0 0;
 }
 
 .katan-table-root.katan-room-page .katan-room-seat-picker .button--chip {
-  min-width: 34px;
-  min-height: 34px;
-  padding: 0.25rem 0.5rem;
-  font-size: 0.76rem;
+  min-width: 0;
+  min-height: 30px;
+  padding: 0.2rem 0.48rem;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.katan-table-root.katan-room-page .katan-room-seat-picker .color-choice::before {
+  width: 11px;
+  height: 13px;
+  flex: 0 0 auto;
 }
 
 .katan-table-root.katan-room-page .katan-room-ruleset {
-  margin-bottom: 1rem;
-  padding-bottom: 0.9rem;
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.7rem;
   border-bottom: 1px solid var(--border);
 }
 
+.katan-table-root.katan-room-page .katan-room-ruleset .form-grid {
+  gap: 0.55rem 0.75rem;
+}
+
+.katan-table-root.katan-room-page .katan-room-ruleset .field {
+  gap: 0.25rem;
+  margin-bottom: 0;
+}
+
+.katan-table-root.katan-room-page .katan-room-ruleset .field label {
+  font-size: 0.78rem;
+}
+
+.katan-table-root.katan-room-page .katan-room-ruleset select,
+.katan-table-root.katan-room-page .lobby-settings__form select {
+  min-height: 38px;
+  padding: 0.4rem 0.65rem;
+  font-size: 0.85rem;
+}
+
+.katan-table-root.katan-room-page .katan-room-ruleset p {
+  margin: 0.45rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
 .katan-table-root.katan-room-page .katan-room-conn {
-  margin-bottom: 1rem;
+  grid-column: 1 / -1;
+  margin-bottom: 0;
 }
 
 .katan-match-page {
@@ -93,6 +184,18 @@
 /* 避開右上角 PlatformMenuButton（position="top-right"），避免倒數計時與選單鈕重疊 */
 .katan-match-page .katan-table-root .hosted-turn-timer {
   right: 5.5rem;
+}
+
+/* 避開左上角 PlatformSafetyPill（fixed top: 10px; left: 10px），避免相機工具列與平台安全按鈕重疊 */
+.katan-match-page .katan-table-root .board--side-controls .board__toolbar--side {
+  left: 8rem;
+}
+
+@media (max-width: 649px) {
+  .katan-match-page .katan-table-root .board--side-controls .board__toolbar--side {
+    top: 3.25rem;
+    left: 6px;
+  }
 }
 
 .katan-table-root.katan-results-page {
