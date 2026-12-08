@@ -1443,7 +1443,7 @@ function KatanRoomPageInner({ controller }: { controller: RoomController }) {
                 </select>
               </div>
               <div className="field">
-                <label htmlFor="hosted-lobby-timing">{t('room.timing')}</label>
+                <label htmlFor="hosted-lobby-timing">{t('settings.timing')}</label>
                 <select
                   id="hosted-lobby-timing"
                   data-testid="lobby-timing"
@@ -1452,7 +1452,7 @@ function KatanRoomPageInner({ controller }: { controller: RoomController }) {
                   onChange={(event) => controller.setTiming(event.target.value as TimingPreset)}
                 >
                   {TIMING_PRESETS.map((preset) => (
-                    <option key={preset} value={preset}>{t(`timing.${preset}`)}</option>
+                    <option key={preset} value={preset}>{t(`settings.timing.${preset}`)}</option>
                   ))}
                 </select>
               </div>

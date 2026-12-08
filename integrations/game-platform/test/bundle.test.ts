@@ -85,6 +85,8 @@ describe('hosted bundle isolation & build output', () => {
       expect(combinedCss).toContain('.katan-table-root [hidden]');
       expect(combinedCss).toContain('.screen--game .chat__text');
       expect(combinedCss).toContain('.screen--game .drawer');
+      expect(combinedCss).toMatch(/\.katan-room-seat-picker[^{]*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
+      expect(combinedCss).toMatch(/\.katan-match-page[^{]*\.board__toolbar--side[^{]*\{[^}]*left:/);
       expect(combinedCss).not.toContain(':root');
       expect(combinedCss).not.toContain('#root');
       expect(combinedCss).not.toMatch(/(?:^|[},])\s*(\[hidden\]|\.screen \[hidden\]|\.dialog-backdrop \[hidden\]|\.chat__text\b|\.drawer\b)/);
